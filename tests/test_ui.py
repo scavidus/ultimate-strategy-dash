@@ -363,6 +363,19 @@ class TestOverlayRenders(unittest.TestCase):
         # ...and the cell is packed with a gap on its text-facing side.
         self.assertGreater(int(self.app.chance_cell.pack_info()["padx"][0]), 0)
 
+    def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
+        # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.
+        self.assertIsNone(self.app.cfg.leader_stops)
+        seen = []
+        for _ in range(5):
+            self.app._cycle_leader_stops()
+            seen.append(self.app.cfg.leader_stops)
+        self.assertEqual(seen, [0, 1, 2, None, 0])
+        # A fact about this race, not a setting: the window must not write
+        # it back on quit.
+        from lmufuel.config import Config
+        self.assertNotIn("leader_stops", Config.UI_OWNED)
+
     def test_the_chance_cell_shows_the_odds(self):
         self.app._render(self.live())
         self.app.update()

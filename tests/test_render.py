@@ -51,6 +51,49 @@ class TestFillLevels(unittest.TestCase):
         self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=None)), "3.0")
 
 
+class TestLeaderStopsText(unittest.TestCase):
+    """'guess' is the word to notice: it means the odds carry a coin flip."""
+
+    def test_the_three_bases(self):
+        from types import SimpleNamespace
+        from lmufuel.render import leader_stops_text
+        self.assertEqual(
+            leader_stops_text(SimpleNamespace(leader_stops_estimated=0,
+                                              leader_stops_basis="guess")),
+            "stops 0? guess (L to set)")
+        self.assertEqual(
+            leader_stops_text(SimpleNamespace(leader_stops_estimated=1,
+                                              leader_stops_basis="set")),
+            "stops 1 set")
+        self.assertEqual(
+            leader_stops_text(SimpleNamespace(leader_stops_estimated=2,
+                                              leader_stops_basis="stints")),
+            "stops 2 stints")
+
+    def test_leading_yourself(self):
+        from types import SimpleNamespace
+        from lmufuel.render import leader_stops_text
+        self.assertIn("you lead", leader_stops_text(SimpleNamespace(i_am_leader=True)))
+
+    def test_it_reaches_the_small_print_and_the_console(self):
+        from lmufuel.app import Readout
+        from lmufuel.estimator import Estimate
+        from lmufuel.render import detail_lines, format_readout
+        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        p = plan_stop(now=0.0, time_remaining=1800.0,
+                      leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+                      fuel_now=25.0,
+                      settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
+                      mc_runs=100, seed=3)
+        e = Estimate(ok=True, energy=26.7, energy_per_lap=7.5, my_pace=232.0,
+                     leader_pace=208.0, time_remaining=1800.0,
+                     leader_stops_estimated=0, leader_stops_basis="guess")
+        self.assertIn("stops 0? guess", " ".join(detail_lines(p, e)))
+        text = format_readout(Readout(ok=True, plan=p, estimate=e))
+        self.assertIn("stops 0? guess", text)
+        self.assertIn("coin flip", text)
+
+
 class TestFormatting(unittest.TestCase):
     def test_clock(self):
         self.assertEqual(clock(0), "0:00")

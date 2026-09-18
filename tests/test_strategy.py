@@ -456,3 +456,83 @@ class TestRefuelOverhead(unittest.TestCase):
                 mc_runs=50, seed=3,
             ).pit_loss
         self.assertAlmostEqual(loss(6.0) - loss(0.0), 6.0, places=1)
+
+
+class TestTheOddsIncludeTheStops(unittest.TestCase):
+    """From the first real race: "<1%" on a race that went one lap longer.
+
+    Lap-time scatter is a few seconds either way. A stop is forty, and the
+    leader's stop count was a guess. Odds built from the scatter alone are
+    odds on the wrong thing, and these pin the two inputs that were missing.
+    """
+
+    S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                     refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
+                     pit_exit_fraction=0.05, pit_lane_fuel=0.3)
+
+    def plan(self, leader=None, settings=None, **kw):
+        base = dict(
+            now=0.0, time_remaining=2100.0,
+            leader=leader or CarTiming(0.5, 210.0), me=CarTiming(0.70, 210.0),
+            fuel_now=25.0, settings=settings or self.S,
+            sigma_leader=2.5, sigma_me=2.5, mc_runs=1500, seed=7,
+        )
+        base.update(kw)
+        return plan_stop(**base)
+
+    def test_scatter_on_the_lane_time_widens_the_odds(self):
+        from dataclasses import replace
+        exact = self.plan()
+        loose = self.plan(settings=replace(self.S, pit_loss_sigma=8.0))
+        # Same expected count; more of the probability is off it.
+        self.assertEqual(exact.laps_to_flag, loose.laps_to_flag)
+        self.assertGreater(loose.extra_lap_probability, exact.extra_lap_probability)
+
+    def test_no_scatter_means_the_same_odds_as_before(self):
+        # The pure maths trusts the figure unless told otherwise, so every
+        # scenario the older tests were tuned on is unchanged.
+        common = dict(now=0.0, time_remaining=2100.0,
+                      leader=CarTiming(0.5, 210.0), me=CarTiming(0.70, 210.0),
+                      sigma_leader=2.5, sigma_me=2.5,
+                      my_stop_delays={1: 75.0}, runs=600, seed=3)
+        self.assertEqual(lap_count_distribution(**common),
+                         lap_count_distribution(sigma_pit_loss=0.0, **common))
+
+    def test_an_unknown_leader_stop_is_treated_as_a_coin_flip(self):
+        # Here the leader's flag lands 30-odd seconds after my crossing, so
+        # one more stop for them - fifty seconds - sends me round again.
+        # If the odds do not carry that, they read as near-certain: the
+        # exact failure this test exists for.
+        known = CarTiming(0.5, 210.0, pit_stops_remaining=0, pit_loss=50.0)
+        unknown = CarTiming(0.5, 210.0, pit_stops_remaining=0, pit_loss=50.0,
+                            pit_stops_uncertain=True)
+        sure = self.plan(leader=known)
+        unsure = self.plan(leader=unknown)
+        self.assertEqual(sure.laps_to_flag, unsure.laps_to_flag)
+        self.assertLess(sure.extra_lap_probability, 0.10)
+        self.assertGreater(unsure.extra_lap_probability, 0.30)
+        # ...and the safe load covers it, as any chance above zero must.
+        self.assertEqual(unsure.recommended_laps, unsure.laps_to_flag + 1)
+
+    def test_the_guess_is_named_in_the_notes(self):
+        unknown = CarTiming(0.5, 210.0, pit_stops_remaining=0, pit_loss=50.0,
+                            pit_stops_uncertain=True)
+        notes = " ".join(self.plan(leader=unknown).notes)
+        self.assertIn("leader's remaining stops unknown", notes)
+        self.assertIn("coin flip", notes)
+        self.assertNotIn("unknown", " ".join(self.plan().notes))
+
+    def test_the_guess_does_not_apply_when_i_lead(self):
+        me_leading = CarTiming(0.70, 210.0, pit_stops_uncertain=True)
+        p = self.plan(leader=me_leading, me=me_leading, i_am_leader=True)
+        self.assertEqual(p.extra_lap_probability, 0.0)
+        self.assertNotIn("unknown", " ".join(p.notes))
+
+    def test_a_stop_that_cannot_flip_the_count_costs_nothing(self):
+        # The leader's extra stop lands inside a buffer that can absorb it:
+        # I am at 0.30, so my crossing is well over a minute clear of their
+        # flag. The coin flip then changes nothing, and RISKY stays honest.
+        far = CarTiming(0.5, 210.0, pit_stops_remaining=0, pit_loss=50.0,
+                        pit_stops_uncertain=True)
+        p = self.plan(leader=far, me=CarTiming(0.30, 210.0))
+        self.assertLess(p.extra_lap_probability, 0.05)

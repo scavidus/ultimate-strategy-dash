@@ -423,6 +423,7 @@ class Overlay(tk.Tk):
         self.bind("<Key-bracketright>", lambda e: self._bump_conf(0.02))
         self.bind("<Key-bracketleft>", lambda e: self._bump_conf(-0.02))
         self.bind("<Key-d>", lambda e: self._toggle_details())
+        self.bind("<Key-l>", lambda e: self._cycle_leader_stops())
         self.bind("<Key-q>", lambda e: self._quit())
         self.bind("<Escape>", lambda e: self._quit())
         self.protocol("WM_DELETE_WINDOW", self._quit)
@@ -445,6 +446,21 @@ class Overlay(tk.Tk):
     def _toggle_details(self) -> None:
         self.cfg.show_details = not self.cfg.show_details
         self._apply_details_visibility()
+
+    # What L steps through: auto (estimate, coin flip while unknown), then
+    # the counts you might actually know, then back to auto.
+    LEADER_STOP_CYCLE = (None, 0, 1, 2)
+
+    def _cycle_leader_stops(self) -> None:
+        """Pin the leader's remaining stops when you know better than the app.
+
+        Not persisted: it is a fact about this race, and `leader_stops` in
+        the file is deliberately left as the user wrote it.
+        """
+        cycle = self.LEADER_STOP_CYCLE
+        current = self.cfg.leader_stops
+        index = cycle.index(current) if current in cycle else 0
+        self.cfg.leader_stops = cycle[(index + 1) % len(cycle)]
 
     def _quit(self) -> None:
         self.cfg.window_x, self.cfg.window_y = self.winfo_x(), self.winfo_y()

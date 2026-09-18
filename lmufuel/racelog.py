@@ -1,0 +1,151 @@
+"""A record of every plan the app made, so a surprise can be diagnosed.
+
+The first real race ended one lap longer than the odds allowed for, and the
+only evidence was memory. This writes one JSON line every couple of seconds
+with what the plan was built from - positions, paces, the stop count assumed
+for the leader, the lane time in force - and an extra line the moment you
+enter or leave the pits, which is what a measured pit loss needs.
+
+Plain text, one file per session, small enough to keep forever:
+%APPDATA%\\lmufuel\\logs\\lmufuel-<source>-<date>.jsonl
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any, Callable, Optional
+
+
+def default_log_dir() -> str:
+    appdata = os.environ.get("APPDATA")
+    base = os.path.join(appdata, "lmufuel") if appdata else \
+        os.path.join(os.path.expanduser("~"), ".config", "lmufuel")
+    return os.path.join(base, "logs")
+
+
+class RaceLog:
+    """Feed it readouts; it decides which are worth a line."""
+
+    def __init__(self, directory: Optional[str] = None, every: float = 2.0,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.directory = directory or default_log_dir()
+        self.every = every
+        self._clock = clock
+        self._last_write = float("-inf")
+        self._last_in_pits: Optional[bool] = None
+        self._fh = None
+        self.path: Optional[str] = None
+        self.failed: Optional[str] = None    # why writing stopped, if it did
+
+    def _open(self, source: str) -> bool:
+        if self._fh is not None:
+            return True
+        if self.failed:
+            return False
+        try:
+            os.makedirs(self.directory, exist_ok=True)
+            tag = "".join(ch for ch in (source or "unknown") if ch.isalnum()) or "unknown"
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            self.path = os.path.join(self.directory, f"lmufuel-{tag}-{stamp}.jsonl")
+            self._fh = open(self.path, "a", encoding="utf-8")
+            return True
+        except OSError as exc:
+            # A log that cannot be written must never take the overlay down.
+            self.failed = str(exc)
+            return False
+
+    def record(self, r) -> bool:
+        """Write a line for this readout if it is due. True if one was written."""
+        now = self._clock()
+        est = r.estimate
+        in_pits = bool(getattr(est, "in_pits", False)) if est else None
+        # An edge needs a previous state to be an edge against: the first
+        # readout sets the baseline, it is not a "pit out".
+        pit_edge = (in_pits is not None and self._last_in_pits is not None
+                    and in_pits != self._last_in_pits)
+        if not pit_edge and now - self._last_write < self.every:
+            return False
+        source = (r.source or "").split(" ")[0].split(":")[0]
+        if not self._open(source):
+            return False
+        line = self.row(r)
+        if pit_edge:
+            line["event"] = "pit in" if in_pits else "pit out"
+        try:
+            self._fh.write(json.dumps(line, separators=(",", ":")) + "\n")
+            self._fh.flush()
+        except OSError as exc:
+            self.failed = str(exc)
+            self.close()
+            return False
+        self._last_write = now
+        self._last_in_pits = in_pits
+        return True
+
+    @staticmethod
+    def row(r) -> dict[str, Any]:
+        """Everything a post-mortem needs, flat, one line's worth."""
+        out: dict[str, Any] = {
+            "t": round(time.time(), 1),
+            "ok": bool(r.ok),
+            "status": r.status,
+            "lane": getattr(r, "pit_lane_text", ""),
+        }
+        est = r.estimate
+        if est is not None:
+            out.update({
+                "elapsed": round(est.session_elapsed, 1),
+                "remaining": round(est.time_remaining, 1),
+                "my_frac": round(est.my_fraction, 4),
+                "my_laps": est.my_laps_completed,
+                "my_pace": _r(est.my_pace),
+                "my_sigma": round(est.my_sigma, 2),
+                "ld_frac": round(est.leader_fraction, 4),
+                "ld_laps": est.leader_laps_completed,
+                "ld_pace": _r(est.leader_pace),
+                "ld_sigma": round(est.leader_sigma, 2),
+                "ld_class": est.leader_class,
+                "ld_stops": est.leader_stops_estimated,
+                "ld_stops_basis": est.leader_stops_basis,
+                "ld_since_stop": est.leader_laps_since_stop,
+                "energy": round(est.energy, 2),
+                "energy_per_lap": _r(est.energy_per_lap, 3),
+                "fuel": round(est.fuel, 2),
+                "ratio": _r(est.fuel_ratio, 4),
+                "in_pits": bool(est.in_pits),
+                "i_lead": bool(est.i_am_leader),
+            })
+        snap = r.snapshot
+        if snap is not None:
+            out["track"] = snap.track_name
+        p = r.plan
+        if p is not None:
+            end = p.race_end
+            out.update({
+                "laps_to_flag": p.laps_to_flag,
+                "rec_laps": p.recommended_laps,
+                "p_extra": round(p.extra_lap_probability, 4),
+                "buffer": round(end.buffer, 1),
+                "ld_finish_in": round(end.leader_finish_time - (est.session_elapsed if est else 0.0), 1),
+                "fill_to": round(p.fill_to, 2),
+                "fill_exact": round(p.fill_to_exact, 2),
+                "stop_s": round(p.stop_time, 1),
+                "pit_loss": round(p.pit_loss, 1),
+                "stop_on": p.laps_before_stop,
+                "dist": {str(k): round(v, 3) for k, v in p.lap_probabilities.items()},
+            })
+        if r.warnings:
+            out["warn"] = r.warnings[0][:120]
+        return out
+
+    def close(self) -> None:
+        if self._fh is not None:
+            try:
+                self._fh.close()
+            finally:
+                self._fh = None
+
+
+def _r(value: Optional[float], places: int = 2) -> Optional[float]:
+    return None if value is None else round(value, places)

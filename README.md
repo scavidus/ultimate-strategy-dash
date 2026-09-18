@@ -267,7 +267,8 @@ incomplete lap is worse than no number.
 | --- | --- |
 | `+` / `-` | Pit on a later / earlier crossing of the line |
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
-| `d` | Show / hide the small print (pace, ratio, refuel rate) |
+| `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops) |
+| `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -296,6 +297,9 @@ run.bat --write-config
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Tyres/driver change; runs in parallel with fuelling |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
+| `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
+| `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
+| `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\lmufuel\logs`) |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
@@ -423,10 +427,47 @@ app said 14 laps where the game said 7. So neither input is taken on trust:
   they disagree by more than 5%, the API field is the suspect and the timed
   value wins, with a warning.
 
+## What the odds are odds on
+
+The extra-lap chance is a Monte Carlo over everything that can move the
+leader's flag relative to your crossing. Lap-time scatter is the small part —
+a few seconds either way over the laps left. Two things move it by far more,
+and after the first real race ended a lap longer than a "<1%" allowed for,
+both are sampled too:
+
+- **Every stop's lane time**, yours and the leader's, is drawn around its
+  figure with `pit_loss_uncertainty` (5 s). A table entry is not a
+  measurement, and a stop ten seconds quicker than planned moves your
+  crossing ten seconds.
+- **The leader's stop count**, when it is a guess. The app can only estimate
+  it once it has seen the leader pit twice, which in a sprint race it never
+  does. Until then half the simulated races give them one more stop — a
+  quarter of a lap — and the odds say so. The small print reads
+  `stops 0? guess (L to set)`; if you can see the Hypercar leader has just
+  pitted and cannot need another, press `l` and the coin flip goes away.
+
+The practical effect: in a short race with the leader's stops unknown, RISKY
+is rarely offered, because it genuinely is a gamble. Pin the stops and it
+comes back.
+
+## The race log
+
+Every session writes `%APPDATA%\lmufuel\logs\lmufuel-<source>-<date>.jsonl`:
+one JSON line every two seconds with what the plan was built from (positions,
+paces, the stop count assumed for the leader, the lane time, the odds) and a
+line the moment you enter or leave the pits. If a race ends a lap longer or
+shorter than the app said, this is what the reason is found in. Set
+`log_races` to `false` to switch it off.
+
 ## Limits worth knowing
 
-- The leader's remaining stops are a guess from their observed stint length.
-  If you know better, set `leader_stops` in the config.
+- The lane times are the time *spent* in the lane, worked out from its
+  length. The true loss against staying out is a few seconds less, since the
+  lane replaces a stretch of track that also takes time to drive. Measuring
+  it from your own stops — in-lap plus out-lap against your pace — is the
+  next step; the race log now records what that needs.
+- The leader's remaining stops are a guess until two of their stops have
+  been seen. Set `leader_stops` in the config or press `l` if you know.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.

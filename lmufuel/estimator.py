@@ -329,7 +329,16 @@ class Estimate:
     leader_laps_completed: int = 0
     leader_stint_laps: Optional[int] = None
     leader_stops_estimated: int = 0
+    # Where the stop count came from: "set" (config or hotkey), "stints"
+    # (their observed stint length), or "guess" - nothing to go on, in which
+    # case the odds treat one more stop as a coin flip.
+    leader_stops_basis: str = "guess"
+    leader_laps_since_stop: int = 0
     i_am_leader: bool = False
+
+    @property
+    def leader_stops_uncertain(self) -> bool:
+        return self.leader_stops_basis == "guess" and not self.i_am_leader
     in_pits: bool = False
     my_place: int = 0
     my_class: str = ""
@@ -465,14 +474,20 @@ class Estimator:
                 est.energy_per_lap = provisional
                 est.energy_provisional = True
 
+        since = leader.laps_completed - (ld_tr.pit_visits[-1] if ld_tr.pit_visits else 0)
+        est.leader_laps_since_stop = max(0, since)
         if leader_stops_override is not None:
             est.leader_stops_estimated = max(0, leader_stops_override)
+            est.leader_stops_basis = "set"
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
-            since = leader.laps_completed - (ld_tr.pit_visits[-1] if ld_tr.pit_visits else 0)
             est.leader_stops_estimated = estimate_remaining_stops(
                 laps_left, since, ld_tr.stint_laps
             )
+            # A stint length needs two visits to measure. Before that, the
+            # zero above is not an estimate, it is an absence of one - and
+            # the plan has to be told the difference.
+            est.leader_stops_basis = "stints" if ld_tr.stint_laps else "guess"
 
         missing = []
         if est.energy_per_lap is None:

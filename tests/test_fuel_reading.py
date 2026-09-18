@@ -124,7 +124,8 @@ class TestPlanningIsRatioFree(unittest.TestCase):
         src = SimSource(duration=6 * 3600.0, speed=0.0, start_at=5.4 * 3600.0,
                         fuel_ratio=ratio, player_energy=38.0)
         eng = Engine(Config(source="sim", manual_energy_per_lap=7.4,
-                            manual_my_pace=232.0, manual_leader_pace=208.0),
+                            manual_my_pace=232.0, manual_leader_pace=208.0,
+                            log_races=False),
                      source=src)
         eng.poll()
         return eng.readout()

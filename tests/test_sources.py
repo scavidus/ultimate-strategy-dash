@@ -385,7 +385,7 @@ class TestRatioWarnings(unittest.TestCase):
         return RatioStub()
 
     def test_disagreeing_sources_are_reported_on_the_first_frame(self):
-        eng = Engine(Config(source="sim"),
+        eng = Engine(Config(source="sim", log_races=False),
                      source=self.stub(ratio=0.84, capacity_ratio=0.92))
         eng.poll()
         r = eng.readout()
@@ -394,7 +394,8 @@ class TestRatioWarnings(unittest.TestCase):
                         r.warnings)
 
     def test_no_warning_when_the_car_is_consistent(self):
-        eng = Engine(Config(source="sim"), source=self.stub(ratio=0.84))
+        eng = Engine(Config(source="sim", log_races=False),
+                     source=self.stub(ratio=0.84))
         eng.poll()
         self.assertFalse(any("fuel ratio" in w for w in eng.readout().warnings),
                          eng.readout().warnings)
@@ -409,7 +410,7 @@ class TestRatioWarnings(unittest.TestCase):
                     track_length=13626.0, virtual_energy=50.0,
                     cars=[car(), car(player=True, place=2)], source="stub",
                 )
-        eng = Engine(Config(source="sim"), source=NoRatio())
+        eng = Engine(Config(source="sim", log_races=False), source=NoRatio())
         eng.poll()
         r = eng.readout()
         self.assertTrue(any("not readable from the car" in w for w in r.warnings),

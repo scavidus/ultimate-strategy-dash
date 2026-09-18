@@ -119,7 +119,7 @@ class TestInTheEngine(unittest.TestCase):
         from lmufuel.app import Engine
         from lmufuel.config import Config
         from lmufuel.model import Snapshot
-        eng = Engine(Config(source="rest"))
+        eng = Engine(Config(source="rest", log_races=False))
         eng._last_snapshot = Snapshot(track_name="Circuit of the Americas")
         r = eng.readout()
         self.assertTrue(any("pit lane time for 'Circuit of the Americas'" in w
@@ -130,7 +130,7 @@ class TestInTheEngine(unittest.TestCase):
         # Before the first snapshot there is no name to complain about.
         from lmufuel.app import Engine
         from lmufuel.config import Config
-        r = Engine(Config(source="rest")).readout()
+        r = Engine(Config(source="rest", log_races=False)).readout()
         self.assertFalse(any("pit lane" in w for w in r.warnings))
 
     def test_the_small_print_shows_the_lane_in_force(self):

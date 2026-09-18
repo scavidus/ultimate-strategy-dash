@@ -34,6 +34,11 @@ class CarTiming:
     lap_time: float              # representative green-flag lap, seconds
     pit_stops_remaining: int = 0
     pit_loss: float = 0.0        # seconds lost per remaining stop vs a racing lap
+    # True when `pit_stops_remaining` is a guess rather than an observation
+    # or a setting. The odds then treat one stop MORE than that as a coin
+    # flip. A stop is a quarter of a lap; assuming it away because it has
+    # not been seen is how "<1%" once turned into an extra lap.
+    pit_stops_uncertain: bool = False
 
     def validate(self) -> None:
         if not math.isfinite(self.lap_time) or self.lap_time <= 0:
@@ -188,6 +193,12 @@ class FuelSettings:
     other_service_time: float = 0.0   # tyres / driver change, runs in parallel
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
     pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
+    # How far the lane time may be off, one sigma, in seconds. It goes into
+    # the odds: a stop that turns out ten seconds quicker than planned moves
+    # your crossing ten seconds, and that is more than lap-time scatter ever
+    # does. Zero means "trust the figure exactly", which the pure maths
+    # defaults to and the app never does.
+    pit_loss_sigma: float = 0.0
 
     def validate(self) -> None:
         if not math.isfinite(self.fuel_per_lap) or self.fuel_per_lap <= 0:
@@ -316,12 +327,23 @@ def lap_count_distribution(
     my_stop_delays: Optional[dict[int, float]] = None,
     runs: int = 1500,
     seed: Optional[int] = None,
+    sigma_pit_loss: float = 0.0,
 ) -> dict[int, float]:
-    """P(you have to complete N more laps), over lap-time variation.
+    """P(you have to complete N more laps), over everything that is uncertain.
 
     Both timelines are sums of noisy laps, and the answer is whichever side of
     your crossing the leader's flag happens to fall on.  Sampling is the
     honest way to see how close to that boundary you are.
+
+    Lap-time scatter is the small part. Two things move the flag by more
+    than it ever does, and both are sampled here too, because a number built
+    without them once read "<1%" on a race that went one lap longer:
+
+    - every stop's time, yours and the leader's, is drawn around its figure
+      with `sigma_pit_loss` - a lane time is a table entry, not a measurement;
+    - when the leader's stop count is a guess (`pit_stops_uncertain`), half
+      the runs give them one more. A stop is a quarter of a lap, so the flag
+      lands on the other side of your crossing in a good share of those.
     """
     leader.validate()
     me.validate()
@@ -333,25 +355,39 @@ def lap_count_distribution(
     leader_delays = spread_stop_delays(
         leader.pit_stops_remaining, leader.pit_loss, est_laps
     )
+    one_more = spread_stop_delays(
+        leader.pit_stops_remaining + 1, leader.pit_loss, est_laps
+    ) if leader.pit_stops_uncertain else None
+
+    def stop(delays: dict[int, float], lap: int, jitter: float) -> float:
+        planned = delays.get(lap, 0.0)
+        return max(0.0, planned + jitter) if planned else 0.0
 
     counts: dict[int, int] = {}
     for _ in range(runs):
+        delays = one_more if one_more is not None and rng.random() < 0.5 \
+            else leader_delays
+        # One draw per car per run: the same lane is the same lane at every
+        # stop, and it is the figure that is uncertain, not each visit.
+        jitter_leader = rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0
+        jitter_me = rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0
+
         # Leader runs until the first crossing on or after the hour.
         t = now + (1.0 - leader.lap_fraction) * _sample_lap(rng, leader.lap_time, sigma_leader)
         lap = 1
-        t += leader_delays.get(lap, 0.0)
+        t += stop(delays, lap, jitter_leader)
         while t < zero_hour and lap < _MAX_LAPS:
             lap += 1
-            t += _sample_lap(rng, leader.lap_time, sigma_leader) + leader_delays.get(lap, 0.0)
+            t += _sample_lap(rng, leader.lap_time, sigma_leader) + stop(delays, lap, jitter_leader)
         leader_finish = t
 
         # You run until your first crossing on or after that.
         t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
         lap = 1
-        t += my_stop_delays.get(lap, 0.0)
+        t += stop(my_stop_delays, lap, jitter_me)
         while t < leader_finish and lap < _MAX_LAPS:
             lap += 1
-            t += _sample_lap(rng, me.lap_time, sigma_me) + my_stop_delays.get(lap, 0.0)
+            t += _sample_lap(rng, me.lap_time, sigma_me) + stop(my_stop_delays, lap, jitter_me)
         counts[lap] = counts.get(lap, 0) + 1
 
     return {laps: n / runs for laps, n in sorted(counts.items())}
@@ -442,6 +478,7 @@ def plan_stop(
             now, time_remaining, leader, me, sigma_leader, sigma_me,
             my_stop_delays={laps_before_stop: pit_loss},
             runs=mc_runs, seed=seed,
+            sigma_pit_loss=settings.pit_loss_sigma,
         )
     else:
         dist = {}
@@ -505,6 +542,12 @@ def plan_stop(
         notes.append(
             f"Still {laps_to_flag} laps from the flag - too far out to put odds "
             f"on the lap count."
+        )
+    elif leader.pit_stops_uncertain and not i_am_leader:
+        notes.append(
+            f"leader's remaining stops unknown (assuming "
+            f"{leader.pit_stops_remaining}) - the odds count one more as a "
+            f"coin flip; set them if you know"
         )
 
     return StopPlan(

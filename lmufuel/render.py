@@ -244,6 +244,21 @@ def tank_reading(est) -> tuple[str, str]:
     return (derived or ""), "~"
 
 
+def leader_stops_text(est) -> str:
+    """The leader's remaining stops and how sure we are: 'stops 1 set'.
+
+    'guess' is the one to notice - it means the odds are counting one more
+    stop as a coin flip, and the L key can settle it.
+    """
+    if getattr(est, "i_am_leader", False):
+        return "stops n/a (you lead)"
+    n = getattr(est, "leader_stops_estimated", 0)
+    basis = getattr(est, "leader_stops_basis", "guess")
+    if basis == "guess":
+        return f"stops {n}? guess (L to set)"
+    return f"stops {n} {basis}"
+
+
 def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     """The small print under the headline, as plain strings.
 
@@ -274,7 +289,8 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
         + (f"  {tank_sep} {tank_l}" if tank_l else "")
         + f"   use {per_lap} %/lap   at stop {plan.fuel_at_stop:.1f} %",
         f"clock {clock(est.time_remaining)}   you {laptime(est.my_pace)}   "
-        f"leader {laptime(est.leader_pace)} ({est.leader_class or '?'})",
+        f"leader {laptime(est.leader_pace)} ({est.leader_class or '?'})"
+        f"   {leader_stops_text(est)}",
         f"stop on {ordinal(plan.laps_before_stop)} crossing   "
         f"energy lasts to {ordinal(plan.latest_possible_stop)}   "
         + ("last stop" if plan.is_last_stop else "another stop needed"),
@@ -393,8 +409,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
-    if e.leader_stops_estimated:
-        out.append(f"  Assuming the leader still stops {e.leader_stops_estimated}x")
+    out.append(f"  Leader {leader_stops_text(e)}"
+               + ("   - the odds count one more as a coin flip"
+                  if e.leader_stops_uncertain else ""))
     for w in r.warnings[:4]:
         out.append(f"  ! {w}")
     return "\n".join(out)

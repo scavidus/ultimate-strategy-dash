@@ -30,6 +30,7 @@ lmufuel/estimator.py     turns telemetry snapshots into steady inputs (pace, bur
 lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-rate learner
 lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
+lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
@@ -79,6 +80,20 @@ These were each arrived at the hard way. Do not relax them without asking.
     axis ratios: growing by the larger pushes the margin bar off the bottom.
     If a size ever needs its own arrangement, change this one — do not add a
     branch.
+13. **The odds must carry the stops, not just the lap-time scatter.** The
+    first real race ended one lap longer than a "<1%" allowed for. Scatter
+    is a few seconds; a stop is forty, and the leader's count was a guess.
+    `lap_count_distribution` now draws every stop's lane time around its
+    figure (`pit_loss_sigma`, from `pit_loss_uncertainty`) and, when the
+    leader's stop count is a guess (`CarTiming.pit_stops_uncertain`, set from
+    `Estimate.leader_stops_basis == "guess"`), gives them one more stop in
+    half the runs. The pure maths defaults both to off so the tuned test
+    scenarios stand; the app always turns them on. Never let an estimate of
+    zero stops that is really an absence of evidence reach the plan as a
+    certainty again.
+14. **Fill-to levels round UP to whole numbers** (`fill_percent`,
+    `fill_litres`); readings keep their decimals. The pit menu takes whole
+    percents and a level rounded to nearest is a fill short by design.
 12. **Reading order, top to bottom: the load, the call, the margin bar.** The
     bar and the status strip hold the bottom edge, so `main` is packed last
     and is the only thing that expands — spare pixels go to the numbers
@@ -113,6 +128,9 @@ to a quarter of that monitor. Two things about this machine bite:
   `FIT` (900x690, the floor `minsize` holds it to) and one larger, to prove
   the type actually grows. Never let a UI test size itself from the real
   screen - it would pass or fail according to the machine it ran on.
+- Any test that calls `Engine.readout()` with a source attached passes
+  `Config(..., log_races=False)`, or it writes a race log into the user's
+  real `%APPDATA%\lmufuel\logs`. A bare `Engine` (no source) never logs.
 - **One `Overlay` alive at a time.** It is a `tk.Tk`, and with two roots up
   the geometry calls answer for the wrong one: a 1920x1080 layout measured
   while a 1280x720 one was still open reported as needing *less* height. Use

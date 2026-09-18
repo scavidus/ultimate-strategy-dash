@@ -1,0 +1,117 @@
+"""Tests for the per-session race log."""
+import json
+import os
+import tempfile
+import unittest
+
+from lmufuel.app import Readout
+from lmufuel.estimator import Estimate
+from lmufuel.racelog import RaceLog
+from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+
+
+def live(in_pits=False):
+    plan = plan_stop(
+        now=100.0, time_remaining=1800.0,
+        leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+        fuel_now=30.0,
+        settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
+        mc_runs=100, seed=3,
+    )
+    est = Estimate(ok=True, session_elapsed=100.0, time_remaining=1800.0,
+                   energy=30.0, energy_per_lap=7.4, fuel=25.2, fuel_ratio=0.84,
+                   my_pace=232.0, leader_pace=208.0, leader_class="Hypercar",
+                   my_fraction=0.6, leader_fraction=0.4, in_pits=in_pits,
+                   leader_stops_basis="guess")
+    return Readout(ok=True, status="live", plan=plan, estimate=est,
+                   source="rest: localhost:6397", pit_lane_text="36s Spa-Francorchamps",
+                   warnings=["refuel rate is the baseline"])
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+class TestRaceLog(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.clock = FakeClock()
+        self.log = RaceLog(self.dir, every=2.0, clock=self.clock)
+
+    def tearDown(self):
+        self.log.close()
+
+    def lines(self):
+        with open(self.log.path, encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
+
+    def test_a_line_holds_what_the_plan_was_built_from(self):
+        self.assertTrue(self.log.record(live()))
+        self.assertTrue(self.log.path.endswith(".jsonl"))
+        self.assertIn("lmufuel-rest-", os.path.basename(self.log.path))
+        (row,) = self.lines()
+        for key in ("elapsed", "remaining", "my_frac", "my_pace", "ld_frac",
+                    "ld_pace", "ld_stops", "ld_stops_basis", "energy",
+                    "laps_to_flag", "p_extra", "buffer", "fill_to", "pit_loss",
+                    "lane", "dist", "warn"):
+            self.assertIn(key, row, key)
+        self.assertEqual(row["ld_stops_basis"], "guess")
+        self.assertEqual(row["lane"], "36s Spa-Francorchamps")
+
+    def test_it_is_throttled(self):
+        self.assertTrue(self.log.record(live()))
+        self.assertFalse(self.log.record(live()))       # too soon
+        self.clock.t += 2.5
+        self.assertTrue(self.log.record(live()))
+        self.assertEqual(len(self.lines()), 2)
+
+    def test_entering_and_leaving_the_pits_is_never_throttled(self):
+        self.assertTrue(self.log.record(live()))
+        self.assertTrue(self.log.record(live(in_pits=True)))      # pit in
+        self.assertFalse(self.log.record(live(in_pits=True)))     # still in
+        self.assertTrue(self.log.record(live(in_pits=False)))     # pit out
+        rows = self.lines()
+        self.assertEqual([r.get("event") for r in rows],
+                         [None, "pit in", "pit out"])
+
+    def test_a_waiting_readout_is_logged_too(self):
+        r = Readout(ok=False, status="waiting for energy per lap", source="rest")
+        self.assertTrue(self.log.record(r))
+        (row,) = self.lines()
+        self.assertFalse(row["ok"])
+        self.assertIn("waiting", row["status"])
+        self.assertNotIn("laps_to_flag", row)
+
+    def test_an_unwritable_folder_never_raises(self):
+        # A file where the folder should be: makedirs fails.
+        blocker = os.path.join(self.dir, "blocked")
+        with open(blocker, "w") as fh:
+            fh.write("x")
+        log = RaceLog(blocker, every=0.0, clock=self.clock)
+        self.assertFalse(log.record(live()))
+        self.assertIsNotNone(log.failed)
+        self.assertFalse(log.record(live()))          # and does not retry forever
+
+
+class TestEngineWiring(unittest.TestCase):
+    def test_off_by_config(self):
+        from lmufuel.app import Engine
+        from lmufuel.config import Config
+        self.assertIsNone(Engine(Config(log_races=False)).log)
+
+    def test_on_by_default_but_silent_without_a_source(self):
+        from lmufuel.app import Engine
+        from lmufuel.config import Config
+        d = tempfile.mkdtemp()
+        eng = Engine(Config(log_dir=d))
+        self.assertIsNotNone(eng.log)
+        eng.readout()
+        self.assertEqual(os.listdir(d), [])            # nothing to log yet
+
+
+if __name__ == "__main__":
+    unittest.main()

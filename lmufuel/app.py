@@ -9,6 +9,7 @@ from .config import Config
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import Estimate, Estimator
 from .model import Snapshot
+from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_stop
 from .tracks import pit_lane_loss as track_pit_lane_loss
@@ -133,6 +134,7 @@ class Engine:
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
         self._tried: list[str] = []
+        self.log: Optional[RaceLog] = RaceLog(cfg.log_dir) if cfg.log_races else None
 
     def connect(self) -> str:
         if self.source is None:
@@ -204,6 +206,14 @@ class Engine:
                 self._try_other_source()
 
     def readout(self) -> Readout:
+        r = self._readout()
+        # Nothing to log until a source is attached: an engine built bare,
+        # as the tests do, must not leave files in the user's log folder.
+        if self.log is not None and self.source is not None:
+            self.log.record(r)
+        return r
+
+    def _readout(self) -> Readout:
         cfg = self.cfg
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
 
@@ -286,12 +296,14 @@ class Engine:
             other_service_time=cfg.other_service_time,
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=cfg.pit_lane_energy,
+            pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
         )
         leader = CarTiming(
             lap_fraction=est.leader_fraction,
             lap_time=leader_pace,
             pit_stops_remaining=est.leader_stops_estimated,
             pit_loss=lane.leader_seconds,
+            pit_stops_uncertain=est.leader_stops_uncertain,
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
 
@@ -344,5 +356,7 @@ class Engine:
         )
 
     def close(self) -> None:
+        if self.log is not None:
+            self.log.close()
         if self.source is not None:
             self.source.close()

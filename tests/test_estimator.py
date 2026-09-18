@@ -105,6 +105,60 @@ class TestRemainingStops(unittest.TestCase):
         self.assertEqual(estimate_remaining_stops(60, 0, None), 0)
 
 
+class TestLeaderStopsBasis(unittest.TestCase):
+    """The plan has to be told whether the leader's stop count is a guess."""
+
+    def race(self, leader_pit_laps=(), override=None, laps=30):
+        e = Estimator()
+        for lap in range(laps):
+            e.update(Snapshot(
+                session_elapsed=lap * 90.0, session_time_remaining=3600.0,
+                track_length=TRACK, virtual_energy=100.0 - lap * 2.0,
+                fuel_ratio=0.83, fuel=(100.0 - lap * 2.0) * 0.83,
+                cars=[car(slot=1, laps=lap, last=90.0 if lap else -1, place=1,
+                          pits=lap in leader_pit_laps),
+                      car(slot=2, laps=lap, last=90.0 if lap else -1, place=5,
+                          player=True)],
+            ))
+        return e.estimate(leader_stops_override=override)
+
+    def test_nothing_seen_is_a_guess_not_a_zero(self):
+        est = self.race()
+        self.assertEqual(est.leader_stops_estimated, 0)
+        self.assertEqual(est.leader_stops_basis, "guess")
+        self.assertTrue(est.leader_stops_uncertain)
+
+    def test_one_stop_seen_is_still_a_guess(self):
+        # A stint length takes two visits to measure.
+        est = self.race(leader_pit_laps=(12,))
+        self.assertEqual(est.leader_stops_basis, "guess")
+        self.assertEqual(est.leader_laps_since_stop, 29 - 12)
+
+    def test_two_stops_seen_make_it_an_estimate(self):
+        est = self.race(leader_pit_laps=(10, 20))
+        self.assertEqual(est.leader_stops_basis, "stints")
+        self.assertFalse(est.leader_stops_uncertain)
+
+    def test_a_setting_overrides_everything(self):
+        est = self.race(override=1)
+        self.assertEqual(est.leader_stops_estimated, 1)
+        self.assertEqual(est.leader_stops_basis, "set")
+        self.assertFalse(est.leader_stops_uncertain)
+
+    def test_leading_yourself_is_never_uncertain(self):
+        e = Estimator()
+        for lap in range(6):
+            e.update(Snapshot(
+                session_elapsed=lap * 90.0, session_time_remaining=3600.0,
+                track_length=TRACK, virtual_energy=100.0 - lap * 2.0,
+                cars=[car(slot=2, laps=lap, last=90.0 if lap else -1, place=1,
+                          player=True)],
+            ))
+        est = e.estimate()
+        self.assertTrue(est.i_am_leader)
+        self.assertFalse(est.leader_stops_uncertain)
+
+
 class TestEstimator(unittest.TestCase):
     RATIO = 0.83
 

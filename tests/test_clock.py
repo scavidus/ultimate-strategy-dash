@@ -166,7 +166,8 @@ class TestEngineRefusesABadClock(unittest.TestCase):
                                       last_lap_time=232.0)],
                 )
         eng = Engine(Config(source="rest", manual_energy_per_lap=7.4,
-                            manual_my_pace=232.0, manual_leader_pace=208.0),
+                            manual_my_pace=232.0, manual_leader_pace=208.0,
+                            log_races=False),
                      source=Stuck())
         eng.poll()
         r = eng.readout()

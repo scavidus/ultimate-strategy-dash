@@ -102,7 +102,14 @@ REST API is on localhost, so it cannot watch the game from another machine.
      +  /  -     plan for a stop one lap later / earlier
      [  /  ]     lower / raise the confidence level
      d           show / hide the small print
+     l           pin the leader's remaining stops: auto, 0, 1, 2, auto
      q  or Esc   quit (saves the window position)
+
+   About "l": until the app has seen the leader pit twice it cannot know
+   whether they stop again, and a stop is a quarter of a lap. So the odds
+   treat one more stop as a coin flip, and RISKY is rarely offered. If you
+   can see the leader has just pitted and cannot need another, press l
+   until the small print says "stops 0 set" and the coin flip goes away.
 
    What you see, top to bottom: the %VE to take (huge), the call in colour,
    three tiles (laps to flag / margin / laps you can stay out), and the bar.

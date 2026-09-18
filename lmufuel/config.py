@@ -68,7 +68,16 @@ class Config:
     mc_runs: int = 1500
     mc_max_laps: int = 25       # only put odds on the lap count inside this
 
-    # Leader assumptions. null = estimate from their observed stint length.
+    # One sigma on any stop's lane time, in seconds, fed into the odds. The
+    # table figures are worked out from lane lengths, not measured, and a
+    # stop ten seconds quicker than planned moves your crossing ten seconds -
+    # more than lap-time scatter does. 0 trusts the figure exactly.
+    pit_loss_uncertainty: float = 5.0
+
+    # Leader assumptions. null = estimate from their observed stint length -
+    # and until two of their stops have been seen there is nothing to
+    # estimate from, so the odds count one more stop as a coin flip. Set a
+    # number here, or with the L key during the race, when you know better.
     leader_stops: Optional[int] = None
     # The leader's whole stop, lane and service. When the track is known the
     # lane part is taken from the table and only the difference between this
@@ -96,6 +105,12 @@ class Config:
     # primary and reports the size of.
     window_w: Optional[int] = None
     window_h: Optional[int] = None
+
+    # One JSON line every couple of seconds with what each plan was built
+    # from, plus a line on entering and leaving the pits. What a surprise at
+    # the flag gets diagnosed from. Default folder: %APPDATA%\lmufuel\logs.
+    log_races: bool = True
+    log_dir: Optional[str] = None
 
     rest_field_overrides: dict = field(default_factory=dict)
 
