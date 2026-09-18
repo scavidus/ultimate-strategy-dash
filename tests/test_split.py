@@ -1,7 +1,7 @@
 """Tests for showing SAFE and RISKY loads side by side at low odds."""
 import unittest
 
-from lmufuel.render import advice
+from lmufuel.render import advice, fill_percent
 from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
 
 S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
@@ -31,7 +31,7 @@ class TestSplitAdvice(unittest.TestCase):
         self.assertTrue(tip.detail.split("\n")[1].startswith("RISKY"))
         # Both loads are on screen already: the band must not repeat them.
         for value in (tip.safe, tip.risky):
-            self.assertNotIn(f"{value:.1f}", tip.headline + tip.detail)
+            self.assertNotIn(f"{fill_percent(value)}%", tip.headline + tip.detail)
 
     def test_the_safe_load_remains_the_one_recommended(self):
         tip = advice(plan(0.70))
@@ -75,8 +75,10 @@ class TestSplitConsole(unittest.TestCase):
         text = format_readout(Readout(ok=True, plan=p, estimate=est))
         self.assertIn("SAFE", text)
         self.assertIn("RISKY", text)
-        self.assertIn(f"{p.fill_to_exact:.1f}", text)
-        self.assertIn(f"{p.fill_to:.1f}", text)
+        # As the pit menu takes them: whole numbers, rounded up.
+        self.assertIn(f"{fill_percent(p.fill_to_exact)} % VE", text)
+        self.assertIn(f"{fill_percent(p.fill_to)} % VE", text)
+        self.assertNotIn(f"{p.fill_to:.1f} % VE", text)
         self.assertIn("FILL TO", text)
 
 

@@ -1,10 +1,42 @@
 """Formatting helpers shared by the console and the window."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Optional
 
 from .app import Readout
+
+
+def fill_percent(ve: float) -> str:
+    """A level to FILL TO, as the whole number the pit menu takes.
+
+    Always rounded UP: the level is what keeps you out of trouble, and the
+    menu cannot take 81.8, so 82 it is. Rounding to nearest would hand back
+    81 on 81.4 - a fill that is short by design. Readings of what is in the
+    tank right now are a different thing and keep their decimals.
+    """
+    return f"{math.ceil(round(ve, 6)):.0f}"
+
+
+def fill_litres(ve: Optional[float], ratio: Optional[float]) -> str:
+    """The litres a fill-to level corresponds to, rounded up like the level."""
+    if ve is None or not ratio:
+        return ""
+    return f"{math.ceil(round(ve * ratio, 6)):.0f} L"
+
+
+def laps_to_flag_text(plan, est) -> str:
+    """Laps of driving still to do, to a tenth, counting down as you go.
+
+    `laps_to_flag` counts CROSSINGS, the lap in progress included, so it sits
+    at 11 for the whole lap and drops to 10 on the line. What you want on a
+    tile is the distance: at seven tenths of the way round, 11 crossings is
+    10.3 laps of driving. The estimate is re-read every frame, so this ticks
+    down continuously.
+    """
+    fraction = min(max(getattr(est, "my_fraction", 0.0) or 0.0, 0.0), 1.0)
+    return f"{max(plan.laps_to_flag - fraction, 0.0):.1f}"
 
 
 def clock(seconds: float) -> str:
@@ -91,8 +123,9 @@ def advice(plan, ratio: Optional[float] = None,
     and what covering them costs - the things the numbers alone cannot.
     """
     def amount(ve):
-        litres = as_litres(ve, ratio)
-        return f"{ve:.1f}%" + (f" / {litres}" if litres else "")
+        # A level to fill to, so it is shown the way the headline shows it.
+        litres = fill_litres(ve, ratio)
+        return f"{fill_percent(ve)}%" + (f" / {litres}" if litres else "")
 
     if plan.finishes_before_stop:
         return Advice("info", "NO STOP NEEDED",
@@ -268,18 +301,22 @@ def format_readout(r: Readout, width: int = 66) -> str:
         text = as_litres(ve, ratio)
         return f"  ({text})" if text else ""
 
+    def fill(ve):
+        text = fill_litres(ve, ratio)
+        return f"{fill_percent(ve):>3s} % VE" + (f"  ({text})" if text else "")
+
     tip = advice(p, ratio, r.split_threshold)
     marker = {"risk": "!!", "covered": " *", "ok": "  ", "info": "  "}[tip.level]
     out.append(line)
     # Levels to fill TO, as the pit menu asks; the add is shown as a delta.
     if tip.split:
-        out.append(f"  FILL TO  SAFE {tip.safe:5.1f} % VE{litres(tip.safe)}"
-                   f"    RISKY {tip.risky:5.1f} % VE{litres(tip.risky)}"
+        out.append(f"  FILL TO  SAFE {fill(tip.safe)}"
+                   f"    RISKY {fill(tip.risky)}"
                    f"      [{word}]")
         out.append(f"           (adds {p.recommended_add:.1f}% / {p.add:.1f}%; "
                    f"arriving on {p.fuel_at_stop:.1f}%)")
     else:
-        out.append(f"  FILL TO {p.fill_to:5.1f} % VE{litres(p.fill_to)}"
+        out.append(f"  FILL TO {fill(p.fill_to)}"
                    f"   (adds {p.recommended_add:.1f}%, arriving on "
                    f"{p.fuel_at_stop:.1f}%)      [{word}]")
     out.append(line)
@@ -292,15 +329,15 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  Covers {p.recommended_laps} more {plural} ({basis}). {why}.")
     out.append("")
 
+    to_go = laps_to_flag_text(p, e)
     if p.tank_limited:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag}"
+        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to go)"
                    f"   (fills the tank at 100% - not enough to finish)")
     else:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag}"
-                   f"   (fill to {p.fill_to_exact:.1f}%{litres(p.fill_to_exact)})")
+        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to go)"
+                   f"   (fill to {fill(p.fill_to_exact)})")
         out.append(f"  If it goes one lap longer : {p.laps_to_flag + 1}"
-                   f"   (fill to {p.fill_to_one_more:.1f}%"
-                   f"{litres(p.fill_to_one_more)}, "
+                   f"   (fill to {fill(p.fill_to_one_more)}, "
                    f"+{p.extra_lap_seconds:.1f}s in the pits)")
 
     dist = sorted(p.lap_probabilities.items())

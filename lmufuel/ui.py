@@ -13,8 +13,9 @@ from typing import Optional
 
 from .app import Engine, Readout
 from .config import Config
-from .render import (advice, as_litres, detail_lines, margin_position,
-                     risk_label, wrap_width)
+from .render import (advice, detail_lines, fill_litres, fill_percent,
+                     laps_to_flag_text, margin_position, risk_label,
+                     wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
@@ -534,14 +535,15 @@ class Overlay(tk.Tk):
             col, tag = BAD, "MAX  -  FILL TO"
         else:
             col, tag = SAFE, "SAFE  -  FILL TO"
-        litres = as_litres(p.fill_to, e.fuel_ratio)
+        # Whole numbers, rounded up: what the pit menu takes, never short.
+        litres = fill_litres(p.fill_to, e.fuel_ratio)
         self.lbl_tag.config(text=tag, fg=col)
-        self.lbl_add.config(text=f"{p.fill_to:.1f}", fg=col)
+        self.lbl_add.config(text=fill_percent(p.fill_to), fg=col)
         self.lbl_litres.config(text=litres or "", fg=col)
         self.lbl_laps.config(text=f"{p.recommended_laps} laps", fg=col)
         if tip.split:
-            risky_l = as_litres(p.fill_to_exact, e.fuel_ratio)
-            self.lbl_add_risky.config(text=f"{p.fill_to_exact:.1f}", fg=RISKY)
+            risky_l = fill_litres(p.fill_to_exact, e.fuel_ratio)
+            self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
             self.lbl_litres_risky.config(text=risky_l or "", fg=RISKY)
             self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)
         self.lbl_risk.config(text=word, fg=risk_colour)
@@ -553,7 +555,8 @@ class Overlay(tk.Tk):
             pct = (f"{p.extra_lap_probability * 100:.0f}%"
                    if p.extra_lap_probability >= 0.005 else "<1%")
             extra = f"  +1 possible ({pct})"
-        self._set_tile(self.tile_laps, str(p.laps_to_flag),
+        # Laps of driving left, to a tenth, ticking down round the lap.
+        self._set_tile(self.tile_laps, laps_to_flag_text(p, e),
                        "LAPS TO FLAG" + ("\n" + extra.strip() if extra else ""),
                        risk_colour)
         if end.i_am_leader:

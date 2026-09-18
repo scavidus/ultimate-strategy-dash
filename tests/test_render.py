@@ -5,6 +5,52 @@ from lmufuel.render import clock, laptime, margin_position, ordinal, risk_label
 from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
 
 
+class TestFillLevels(unittest.TestCase):
+    """A level to fill to is a whole number, and never rounded down.
+
+    The pit menu takes whole percents, and a level rounded to nearest would
+    hand back 81 on 81.4 - a fill that is short by design. Readings of the
+    tank keep their decimals; only the level you are told to set rounds up.
+    """
+
+    def test_rounds_up_never_to_nearest(self):
+        from lmufuel.render import fill_percent
+        self.assertEqual(fill_percent(81.4), "82")
+        self.assertEqual(fill_percent(81.8), "82")
+        self.assertEqual(fill_percent(81.01), "82")
+
+    def test_a_whole_number_stays_put(self):
+        from lmufuel.render import fill_percent
+        self.assertEqual(fill_percent(82.0), "82")
+        self.assertEqual(fill_percent(100.0), "100")
+        # 82 arrived at through arithmetic, a hair over: still 82, not 83.
+        self.assertEqual(fill_percent(81.99999999), "82")
+        self.assertEqual(fill_percent(82.00000001), "82")
+
+    def test_litres_round_up_like_the_level(self):
+        from lmufuel.render import fill_litres
+        self.assertEqual(fill_litres(81.8, 0.84), "69 L")      # 68.7
+        self.assertEqual(fill_litres(81.8, None), "")
+        self.assertEqual(fill_litres(None, 0.84), "")
+
+    def test_laps_to_flag_counts_down_round_the_lap(self):
+        from types import SimpleNamespace
+        from lmufuel.render import laps_to_flag_text
+        plan = SimpleNamespace(laps_to_flag=11)
+        # 11 crossings left: at the line that is 11.0 laps of driving, seven
+        # tenths of the way round it is 10.3.
+        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=0.0)), "11.0")
+        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=0.7)), "10.3")
+        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=1.0)), "10.0")
+
+    def test_laps_to_flag_survives_a_missing_fraction(self):
+        from types import SimpleNamespace
+        from lmufuel.render import laps_to_flag_text
+        plan = SimpleNamespace(laps_to_flag=3)
+        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace()), "3.0")
+        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=None)), "3.0")
+
+
 class TestFormatting(unittest.TestCase):
     def test_clock(self):
         self.assertEqual(clock(0), "0:00")

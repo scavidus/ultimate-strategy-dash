@@ -173,10 +173,13 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.readout(ok=True, status="live", plan=p, estimate=est))
         self.app.update()
         self.assertTrue(self.app.col_risky.winfo_manager())       # shown
-        # Levels to fill TO, not amounts to add.
-        self.assertEqual(self.app.lbl_add.cget("text"), f"{p.fill_to:.1f}")
-        self.assertEqual(self.app.lbl_add_risky.cget("text"), f"{p.fill_to_exact:.1f}")
-        self.assertNotEqual(self.app.lbl_add.cget("text"), f"{p.recommended_add:.1f}")
+        # Levels to fill TO, not amounts to add - whole numbers, rounded up,
+        # because that is what the pit menu takes.
+        from lmufuel.render import fill_percent
+        self.assertEqual(self.app.lbl_add.cget("text"), fill_percent(p.fill_to))
+        self.assertEqual(self.app.lbl_add_risky.cget("text"), fill_percent(p.fill_to_exact))
+        self.assertNotEqual(self.app.lbl_add.cget("text"), fill_percent(p.recommended_add))
+        self.assertNotIn(".", self.app.lbl_add.cget("text"))
         # SAFE and RISKY head their columns; the litres line is just litres.
         self.assertTrue(self.app.lbl_tag.cget("text").startswith("SAFE"))
         self.assertIn("FILL TO", self.app.lbl_tag.cget("text"))

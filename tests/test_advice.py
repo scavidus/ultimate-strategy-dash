@@ -5,7 +5,7 @@ energy will be needed must be stated outright, with what covering it costs.
 """
 import unittest
 
-from lmufuel.render import advice
+from lmufuel.render import advice, fill_percent
 from lmufuel.strategy import CarTiming, FuelSettings, StopPlan, plan_stop
 
 S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
@@ -35,7 +35,7 @@ class TestNoRiskAtAll(unittest.TestCase):
         self.assertIn("certain", tip.detail)
         self.assertAlmostEqual(tip.take, p.fill_to)
         # The level is on screen in large type; the band must not repeat it.
-        self.assertNotIn(f"{p.fill_to:.1f}", tip.headline)
+        self.assertNotIn(f"{fill_percent(p.fill_to)}%", tip.headline)
 
 
 class TestExtraLapIsAlwaysStated(unittest.TestCase):
@@ -99,11 +99,13 @@ class TestExtraLapIsAlwaysStated(unittest.TestCase):
         p = self.edge(0.70)                    # split: RISKY is on screen
         tip = advice(p)
         self.assertTrue(tip.split)
-        self.assertNotIn(f"{p.fill_to_exact:.1f}", tip.headline + tip.detail)
+        self.assertNotIn(f"{fill_percent(p.fill_to_exact)}%", tip.headline + tip.detail)
         p.extra_lap_probability = 0.3          # not split: name the gamble
         tip = advice(p)
         self.assertFalse(tip.split)
-        self.assertIn(f"{p.fill_to_exact:.1f}%", tip.detail)
+        # Named the way the headline shows a level: whole, rounded up.
+        self.assertIn(f"{fill_percent(p.fill_to_exact)}%", tip.detail)
+        self.assertNotIn(f"{p.fill_to_exact:.1f}%", tip.detail)
         self.assertIn("gamble", tip.detail)
 
     def test_confidence_cannot_argue_the_extra_lap_away(self):
