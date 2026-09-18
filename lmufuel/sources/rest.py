@@ -1,0 +1,605 @@
+"""Le Mans Ultimate's own REST API, served on localhost:6397.
+
+LMU's in-game UI talks to this, and it is on by default.  The exact JSON key
+names have moved between builds, so nothing here hardcodes a schema: fields
+are looked up by a list of candidate names, and `lmufuel discover` prints
+whatever the game is actually serving so the mapping can be corrected.
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Iterable, Optional
+
+from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
+from ..model import CarSnapshot, Snapshot
+from .base import SourceError, TelemetrySource
+
+DEFAULT_BASE = "http://localhost:6397"
+
+# Endpoints seen across LMU builds, tried in order until one answers.
+STANDINGS_PATHS = [
+    "/rest/watch/standings",
+    "/rest/watch/standings/live",
+    "/rest/sessions/getStandings",
+]
+SESSION_PATHS = [
+    "/rest/watch/sessionInfo",
+    "/rest/sessions/getSessionInfo",
+    "/rest/watch/trackInfo",
+    "/rest/sessions/GetSessionState",
+]
+SWAGGER_PATHS = [
+    "/swagger/v1/swagger.json",
+    "/swagger/v1/swagger.yaml",
+    "/swagger/index.html",
+]
+# Where the garage keeps the fuel ratio. Probed in order; the first that
+# yields a plausible ratio wins.
+GARAGE_PATHS = [
+    "/rest/garage/UIScreen/RepairAndRefuel",
+    "/rest/garage/UIScreen/FuelAndStrategy",
+    "/rest/garage/getPlayerGarageData",
+    "/rest/garage/UIScreen/Garage",
+    "/rest/strategy/pitstop",
+    "/rest/garage/PitMenu/loadPitMenu",
+]
+# Key names the ratio has appeared under.
+FUEL_RATIO_KEYS = [
+    "fuelRatio", "fuel_ratio", "FUEL RATIO", "fuelratio",
+    "fuelRatioValue", "VM_FUEL_RATIO", "virtualEnergyFuelRatio",
+]
+
+
+def _norm(key: str) -> str:
+    return "".join(ch for ch in key.lower() if ch.isalnum())
+
+
+def find_deep(obj: Any, candidates: Iterable[str], _depth: int = 0) -> Any:
+    """Search a whole JSON tree for a key, however deeply it is buried.
+
+    Garage payloads nest settings several levels down and the shape differs
+    between builds, so a flat lookup is not enough.
+    """
+    if _depth > 8:
+        return None
+    if isinstance(obj, dict):
+        hit = find_key(obj, candidates)
+        if hit is not None:
+            return hit
+        # The rF2 pattern: {"name": "FUEL RATIO", "value"/"setting": ...}
+        name = obj.get("name") or obj.get("Name")
+        if isinstance(name, str) and _norm(name) in {_norm(c) for c in candidates}:
+            for value_key in ("value", "stringValue", "setting", "currentSetting",
+                              "selected", "text"):
+                if value_key in obj:
+                    return obj[value_key]
+        for value in obj.values():
+            hit = find_deep(value, candidates, _depth + 1)
+            if hit is not None:
+                return hit
+    elif isinstance(obj, list):
+        for item in obj:
+            hit = find_deep(item, candidates, _depth + 1)
+            if hit is not None:
+                return hit
+    return None
+
+
+def as_fuel_ratio(value: Any) -> Optional[float]:
+    """Normalise whatever the garage reports into litres per 1% of VE.
+
+    Seen as 0.83, as "0.83", and as 83 meaning the same thing.
+    """
+    if isinstance(value, str):
+        cleaned = value.strip().replace(",", ".")
+        cleaned = "".join(c for c in cleaned if c.isdigit() or c in ".-")
+        if not cleaned:
+            return None
+        value = cleaned
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num or num <= 0:
+        return None
+    if 0.2 <= num <= 2.0:
+        return num
+    if 20.0 <= num <= 200.0:        # reported as litres for a full tank
+        return num / 100.0
+    return None
+
+
+def find_key(obj: dict, candidates: Iterable[str], default: Any = None) -> Any:
+    """First value whose key matches any candidate, ignoring case and spacing."""
+    if not isinstance(obj, dict):
+        return default
+    normed = {_norm(k): v for k, v in obj.items()}
+    for cand in candidates:
+        if _norm(cand) in normed:
+            return normed[_norm(cand)]
+    return default
+
+
+def _num(value: Any, default: float = 0.0) -> float:
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return default
+    return f if f == f else default   # reject NaN
+
+
+class PercentScale:
+    """Works out once whether a field is a 0-1 fraction or a 0-100 percentage.
+
+    Deciding per reading is not safe: a raw 1.0 is a full tank on one build and
+    1% of energy - nearly empty - on another, and guessing wrong at the last
+    stop is exactly the mistake this app exists to prevent.  So the scale is
+    latched the first time a value above 1.0 proves it is a percentage, and
+    everything before that is read as a fraction (which a full tank is).
+    """
+
+    def __init__(self) -> None:
+        self.is_percent = False
+
+    def __call__(self, value: Any) -> Optional[float]:
+        val = _num(value, -1.0)
+        if val < 0 or val > 100.0:
+            return None
+        if val > 1.0:
+            self.is_percent = True
+        return val if self.is_percent else val * 100.0
+
+
+def interpret_fuel(raw: Any, ve: Optional[float] = None,
+                   tank_capacity: float = 0.0) -> tuple[Optional[float], str]:
+    """Turn whatever the API calls "fuel" into litres.
+
+    Builds report this as litres, as a 0-1 fraction of the tank, or as a
+    percentage, under key names that do not reliably say which. Virtual energy
+    settles it: if the value really is litres, dividing by VE gives a sane fuel
+    ratio, and if it is a fraction it gives something absurd.
+
+    Returns (litres, how) where `how` is one of "litres", "fraction",
+    "percent" or "unknown".
+    """
+    val = _num(raw, -1.0)
+    if raw is None or val < 0:
+        return None, "unknown"
+
+    if ve is not None and ve > 5.0:
+        # Best evidence: the tank size says what litres SHOULD be at this VE.
+        if tank_capacity > 0:
+            expected = ve * tank_capacity / VE_FULL
+            if expected > 0 and abs(val - expected) / expected <= 0.25:
+                return val, "litres"
+        # A fraction of the tank cannot exceed 1.
+        if val <= 1.0 and tank_capacity > 0:
+            return val * tank_capacity, "fraction"
+        # Otherwise: does reading it as litres imply a believable ratio?
+        if RATIO_MIN <= val / ve <= RATIO_MAX:
+            return val, "litres"
+        # Last resort. Rare, and where a percentage and litres would give
+        # nearly the same answer anyway, litres above has already won.
+        if val <= 100.0 and tank_capacity > 0:
+            return val / VE_FULL * tank_capacity, "percent"
+        return None, "unknown"
+
+    # No VE to check against: a value above 1 cannot be a fraction.
+    if val > 1.0:
+        if val <= 250.0:
+            return val, "litres"
+        return None, "unknown"
+    if tank_capacity > 0:
+        return val * tank_capacity, "fraction"
+    return None, "unknown"
+
+
+def _truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value > 0
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "yes", "1", "in", "pit", "pitting"}
+    return False
+
+
+class LmuRestSource(TelemetrySource):
+    name = "rest"
+
+    # Candidate key names per field. Extend from config if a build differs.
+    FIELDS = {
+        "position":   ["position", "place", "rank", "overallPosition", "pos"],
+        "driver":     ["driverName", "driver", "name", "fullName"],
+        "vehicle":    ["vehicleName", "carName", "vehicle", "carNumber"],
+        "car_class":  ["carClass", "vehicleClass", "class", "carType"],
+        "laps":       ["lapsCompleted", "totalLaps", "laps", "lapCount", "lap"],
+        "lap_dist":   ["lapDistance", "distanceIntoLap", "lapDist", "trackDistance"],
+        "time_lap":   ["timeIntoLap", "currentLapTime", "lapTime"],
+        "last_lap":   ["lastLapTime", "last", "lastLap"],
+        "best_lap":   ["bestLapTime", "best", "bestLap"],
+        "in_pits":    ["inPits", "pitting", "inPitLane", "isInPit", "pitState"],
+        "is_player":  ["isPlayer", "player", "isLocalPlayer", "focus"],
+        "slot":       ["slotID", "slotId", "id", "carId", "vehicleId"],
+        "fuel_frac":  ["fuelFraction", "fuel", "fuelLevel", "fuelPercent"],
+        # Virtual energy is the number that matters for an LMGT3 stint.
+        "energy":     ["virtualEnergy", "virtualEnergyFraction", "energyLevel",
+                       "veFraction", "nrg", "ve"],
+        "finished":   ["finishStatus", "hasFinished", "finished"],
+    }
+    SESSION_FIELDS = {
+        "elapsed":    ["currentEventTime", "currentET", "eventTime",
+                       "sessionElapsed", "sessionTime", "elapsedTime",
+                       "currentTime", "raceTime"],
+        "end":        ["endEventTime", "endET", "sessionEndTime", "eventEndTime",
+                       "sessionLength", "maximumTime", "sessionDuration",
+                       "raceLength"],
+        "remaining":  ["timeRemaining", "sessionTimeRemaining", "remainingTime",
+                       "timeLeft", "sessionTimeLeft", "eventTimeRemaining"],
+        "track_len":  ["lapDistance", "trackLength", "lapDist"],
+        "track_name": ["trackName", "track", "circuitName"],
+        "max_laps":   ["maximumLaps", "maxLaps", "raceLaps"],
+        "session":    ["session", "sessionType", "sessionName"],
+    }
+
+    def __init__(self, base: str = DEFAULT_BASE, timeout: float = 1.5,
+                 tank_capacity: float = 0.0,
+                 field_overrides: Optional[dict] = None) -> None:
+        self.base = base.rstrip("/")
+        self.timeout = timeout
+        self.tank_capacity = tank_capacity
+        # The ratio is always read from the car - never configured.
+        self.detected_ratio: Optional[float] = None
+        self._ratio_path: Optional[str] = None
+        self._ratio_at = 0.0
+        self._ratio_backoff = 5.0
+        self._ve_scale = PercentScale()
+        self._fuel_reading = "unknown"   # how the fuel field was interpreted
+        self.session_keys: list = []
+        self.clock_fields: dict = {}
+        self.standings_path: Optional[str] = None
+        self.session_path: Optional[str] = None
+        if field_overrides:
+            for key, names in field_overrides.items():
+                if key in self.FIELDS:
+                    self.FIELDS[key] = list(names) + self.FIELDS[key]
+                elif key in self.SESSION_FIELDS:
+                    self.SESSION_FIELDS[key] = list(names) + self.SESSION_FIELDS[key]
+
+    # -- plumbing ----------------------------------------------------------
+
+    def get(self, path: str) -> Any:
+        url = self.base + path
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return raw
+
+    def _first_working(self, paths: list[str]) -> Optional[str]:
+        for path in paths:
+            try:
+                data = self.get(path)
+            except (urllib.error.URLError, OSError, TimeoutError):
+                continue
+            if data not in (None, "", [], {}):
+                return path
+        return None
+
+    def alive(self) -> tuple[bool, str]:
+        """Is something answering on this port?
+
+        An HTTP error is still an answer: LMU serves nothing at "/" and returns
+        404 there, which says the server is up, not that it is missing. Only a
+        refused connection or a timeout means nothing is listening.
+        """
+        for path in ["/"] + SWAGGER_PATHS + STANDINGS_PATHS:
+            try:
+                self.get(path)
+                return True, f"responded at {path}"
+            except urllib.error.HTTPError as exc:
+                return True, f"HTTP {exc.code} at {path} - the server is up"
+            except (urllib.error.URLError, OSError, TimeoutError) as exc:
+                last = str(exc)
+        return False, last
+
+    def open(self) -> None:
+        ok, detail = self.alive()
+        if not ok:
+            raise SourceError(
+                f"no LMU REST API at {self.base} - is the game running? ({detail})"
+            )
+        self.standings_path = self._first_working(STANDINGS_PATHS)
+        self.session_path = self._first_working(SESSION_PATHS)
+        if not self.standings_path:
+            raise SourceError(
+                f"reached {self.base} but found no standings endpoint. "
+                f"Run 'lmufuel discover --source rest' and send me the output."
+            )
+
+    # -- parsing -----------------------------------------------------------
+
+    def _rows(self, data: Any) -> list[dict]:
+        """Standings come back either as a bare list or wrapped in an object."""
+        if isinstance(data, list):
+            return [r for r in data if isinstance(r, dict)]
+        if isinstance(data, dict):
+            for value in data.values():
+                if isinstance(value, list) and value and isinstance(value[0], dict):
+                    return value
+        return []
+
+    def _car(self, row: dict, index: int, track_length: float) -> CarSnapshot:
+        f = self.FIELDS
+        laps = int(_num(find_key(row, f["laps"]), 0))
+        dist = _num(find_key(row, f["lap_dist"]), 0.0)
+
+        # Time into the lap over the last lap time is a better fraction than
+        # distance over length, and it needs no track length at all.
+        fraction = None
+        t_lap = _num(find_key(row, f["time_lap"]), -1.0)
+        last = _num(find_key(row, f["last_lap"]), -1.0)
+        if t_lap >= 0 and last > 0:
+            fraction = min(max(t_lap / last, 0.0), 1.0)
+        elif track_length > 0 and dist > 0:
+            fraction = min(max(dist / track_length, 0.0), 1.0)
+        pit_raw = find_key(row, f["in_pits"])
+        return CarSnapshot(
+            slot_id=int(_num(find_key(row, f["slot"], index), index)),
+            driver=str(find_key(row, f["driver"], "") or ""),
+            vehicle=str(find_key(row, f["vehicle"], "") or ""),
+            car_class=str(find_key(row, f["car_class"], "") or ""),
+            place_overall=int(_num(find_key(row, f["position"]), index + 1)),
+            is_player=_truthy(find_key(row, f["is_player"])),
+            laps_completed=laps,
+            lap_distance=_num(dist),
+            last_lap_time=_num(find_key(row, f["last_lap"]), -1.0),
+            best_lap_time=_num(find_key(row, f["best_lap"]), -1.0),
+            in_pits=_truthy(pit_raw),
+            pit_state=int(_num(pit_raw, 0)) if isinstance(pit_raw, (int, float)) else 0,
+            finished=_truthy(find_key(row, f["finished"])),
+            lap_fraction_direct=fraction,
+        )
+
+    def refresh_fuel_ratio(self, now: float,
+                           in_pits: bool = False) -> Optional[float]:
+        """Ask the car what Fuel Ratio it is set to.
+
+        Polled rather than cached forever, because it can be changed during a
+        race - and checked much more often while the car is in the pits, which
+        is where it would be changed. The endpoint that worked is remembered;
+        if none answer, it backs off rather than hammering the game.
+        """
+        if self._ratio_path is not None:
+            interval = 2.0 if in_pits else 10.0
+            if now - self._ratio_at < interval:
+                return self.detected_ratio
+            self._ratio_at = now
+            try:
+                found = as_fuel_ratio(
+                    find_deep(self.get(self._ratio_path), FUEL_RATIO_KEYS))
+            except Exception:
+                found = None
+            if found:
+                self.detected_ratio = found
+            return self.detected_ratio
+
+        if now - self._ratio_at < self._ratio_backoff:
+            return self.detected_ratio
+        self._ratio_at = now
+        for path in GARAGE_PATHS:
+            try:
+                found = as_fuel_ratio(find_deep(self.get(path), FUEL_RATIO_KEYS))
+            except Exception:
+                continue
+            if found:
+                self._ratio_path = path
+                self.detected_ratio = found
+                self._ratio_backoff = 5.0
+                return found
+        # Nothing offered one; try again later, less often each time.
+        self._ratio_backoff = min(self._ratio_backoff * 2.0, 120.0)
+        return self.detected_ratio
+
+    def read(self) -> Optional[Snapshot]:
+        if not self.standings_path:
+            raise SourceError("source not opened")
+        standings = self.get(self.standings_path)
+        session: dict = {}
+        if self.session_path:
+            try:
+                got = self.get(self.session_path)
+                if isinstance(got, dict):
+                    session = got
+            except (urllib.error.URLError, OSError, TimeoutError):
+                session = {}
+
+        sf = self.SESSION_FIELDS
+        track_length = _num(find_key(session, sf["track_len"]), 0.0)
+        raw_elapsed = find_key(session, sf["elapsed"])
+        raw_end = find_key(session, sf["end"])
+        raw_remaining = find_key(session, sf["remaining"])
+        elapsed = _num(raw_elapsed, 0.0)
+        end = _num(raw_end, 0.0)
+        if raw_remaining is not None:
+            remaining = _num(raw_remaining, 0.0)
+        elif raw_elapsed is not None and raw_end is not None:
+            remaining = max(0.0, end - elapsed)
+        else:
+            # Do NOT treat a missing elapsed time as zero: that reports the
+            # full race length as remaining and doubles every lap count.
+            remaining = 0.0
+        self.session_keys = sorted(session.keys()) if isinstance(session, dict) else []
+        self.clock_fields = {
+            "elapsed": raw_elapsed is not None,
+            "end": raw_end is not None,
+            "remaining": raw_remaining is not None,
+        }
+
+        rows = self._rows(standings)
+        cars = [self._car(r, i, track_length) for i, r in enumerate(rows)]
+
+        # The ratio may be sitting in what we already fetched; that is free.
+        # Otherwise ask the car - more eagerly while it is in the pits, since
+        # that is when the ratio would be changed.
+        me_row = next((c for c in cars if c.is_player), None)
+        in_pits = bool(me_row and me_row.in_pits)
+        for payload in (session, standings):
+            found = as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS))
+            if found:
+                self.detected_ratio = found
+                break
+        ratio = self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
+
+        # Fuel and energy. Builds differ on whether these come back as a
+        # fraction (0-1) or a percentage (0-100), so both are normalised.
+        fuel = 0.0
+        fuel_reported = False
+        energy: Optional[float] = None
+        me = next((c for c in cars if c.is_player), None)
+        if me is not None and rows:
+            row = rows[cars.index(me)]
+
+            raw_ve = find_key(row, self.FIELDS["energy"])
+            if raw_ve is not None:
+                energy = self._ve_scale(raw_ve)
+
+            raw = find_key(row, self.FIELDS["fuel_frac"])
+            litres, how = interpret_fuel(raw, energy, self.tank_capacity)
+            if litres is not None:
+                fuel, fuel_reported = litres, True
+                self._fuel_reading = how
+            elif energy is not None and ratio:
+                # Nothing usable reported: fall back on VE and the ratio, and
+                # remember that this figure is derived, not measured.
+                fuel, fuel_reported = energy * ratio, False
+
+        return Snapshot(
+            session_elapsed=elapsed,
+            session_end_time=end,
+            session_time_remaining=max(0.0, remaining),
+            max_laps=int(_num(find_key(session, sf["max_laps"]), 0)),
+            track_name=str(find_key(session, sf["track_name"], "") or ""),
+            track_length=track_length,
+            session_type=str(find_key(session, sf["session"], "") or ""),
+            fuel=fuel,
+            fuel_capacity=self.tank_capacity,
+            virtual_energy=energy,
+            fuel_is_reported=fuel_reported,
+            fuel_ratio=ratio,
+            cars=cars,
+            source="rest",
+        )
+
+    def validate(self) -> tuple[bool, list[str]]:
+        """Check this build actually serves what the strategy needs.
+
+        Being reachable is not the same as being useful: a build that never
+        reports energy or fuel is no good to us however cleanly it answers.
+        An empty field, though, just means no session is running yet - that is
+        not a reason to reject the source.
+        """
+        problems: list[str] = []
+        try:
+            snap = self.read()
+        except Exception as exc:
+            return False, [f"could not read standings: {exc}"]
+        if snap is None:
+            return False, ["no data"]
+        if not snap.cars:
+            return True, []          # not in a session yet; nothing to judge
+        if snap.player is None:
+            problems.append("no car flagged as the player")
+        if snap.virtual_energy is None and snap.fuel <= 0:
+            problems.append(
+                "reports neither virtual energy nor fuel for your car"
+            )
+        me = snap.player
+        if me is not None and not me.has_position(snap.track_length):
+            problems.append("no lap position: neither track length nor lap time")
+        if not (self.clock_fields.get("remaining")
+                or (self.clock_fields.get("elapsed") and self.clock_fields.get("end"))):
+            problems.append(
+                "could not read the race clock - session fields seen: "
+                + ", ".join(self.session_keys[:20])
+            )
+        return not problems, problems
+
+    def describe(self) -> str:
+        return f"LMU REST API at {self.base} ({self.standings_path})"
+
+    # -- discovery ---------------------------------------------------------
+
+    def discover(self) -> dict:
+        """Everything we can learn about this build's API, for diagnosis."""
+        out: dict = {"base": self.base, "endpoints": {}}
+        alive, detail = self.alive()
+        out["reachable"] = alive
+        out["reachable_detail"] = detail
+        if not alive:
+            out["hint"] = ("Nothing is listening. Start LMU and get into a "
+                           "session, then run this again.")
+            return out
+
+        # The endpoint list is the single most useful thing here: it says
+        # exactly what this build serves, including where the fuel ratio lives.
+        for path in SWAGGER_PATHS:
+            try:
+                spec = self.get(path)
+            except Exception:
+                continue
+            if isinstance(spec, dict) and "paths" in spec:
+                out["swagger_source"] = path
+                out["swagger_paths"] = sorted(spec["paths"].keys())
+                break
+            if isinstance(spec, str) and spec.strip():
+                out["swagger_html"] = path
+
+        for path in STANDINGS_PATHS + SESSION_PATHS + GARAGE_PATHS:
+            try:
+                out["endpoints"][path] = self.get(path)
+            except urllib.error.HTTPError as exc:
+                out["endpoints"][path] = f"<HTTP {exc.code}>"
+            except Exception as exc:
+                out["endpoints"][path] = f"<error: {exc}>"
+
+        # What we would actually end up using.
+        found_ratio = None
+        for path, payload in out["endpoints"].items():
+            if isinstance(payload, str):
+                continue
+            hit = as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS))
+            if hit:
+                found_ratio = {"path": path, "fuel_ratio": hit}
+                break
+        out["fuel_ratio_found"] = found_ratio or (
+            "not found in any probed endpoint - set fuel_ratio in the config, "
+            "and send the swagger_paths list so the right endpoint can be added"
+        )
+        try:
+            self.open()
+            snap = self.read()
+            out["session_fields_seen"] = self.session_keys
+            out["clock_fields_found"] = self.clock_fields
+            out["parsed"] = {
+                "cars": len(snap.cars),
+                "elapsed": snap.session_elapsed,
+                "player": snap.player.driver if snap.player else None,
+                "leader": snap.leader.driver if snap.leader else None,
+                "virtual_energy": snap.virtual_energy,
+                "fuel": snap.fuel,
+                "fuel_ratio": snap.fuel_ratio,
+                "track": snap.track_name,
+                "track_length": snap.track_length,
+                "time_remaining": snap.session_time_remaining,
+            }
+            ok, problems = self.validate()
+            out["validation"] = "PASS" if ok else problems
+        except Exception as exc:
+            out["parsed"] = f"<error: {exc}>"
+        return out

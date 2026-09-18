@@ -1,0 +1,303 @@
+"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Optional
+
+from .config import Config
+from .energy import DEFAULT_REFUEL_RATE, VE_FULL
+from .estimator import Estimate, Estimator
+from .model import Snapshot
+from .sources.base import SourceError, TelemetrySource
+from .strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+
+
+@dataclass
+class Readout:
+    """Everything the display needs for one frame."""
+
+    ok: bool = False
+    status: str = "starting"
+    source: str = ""
+    estimate: Optional[Estimate] = None
+    plan: Optional[StopPlan] = None
+    snapshot: Optional[Snapshot] = None
+    warnings: list[str] = field(default_factory=list)
+    split_threshold: float = 0.10
+
+
+# LMU's own REST API first: it is on by default, needs no plugin installed,
+# and can report virtual energy directly. Shared memory backs it up.
+AUTO_ORDER = ("rest", "sharedmem")
+
+
+def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
+    which = which or cfg.source
+    if which == "sim":
+        from .sources.sim import SimSource
+        # Joins with ~35 minutes left holding about five laps of energy with
+        # nine to run: the final stop is a live decision from the first frame.
+        return SimSource(duration=6 * 3600.0, speed=120.0, start_at=5.4 * 3600.0,
+                         fuel_ratio=0.84, player_energy=38.0)
+    if which == "rest":
+        from .sources.rest import LmuRestSource
+        return LmuRestSource(cfg.rest_base, tank_capacity=cfg.tank_capacity,
+                             field_overrides=cfg.rest_field_overrides)
+    if which == "sharedmem":
+        from .sources.sharedmem import LmuSharedMemorySource
+        return LmuSharedMemorySource(tank_capacity=cfg.tank_capacity)
+    raise SourceError(f"unknown source {which!r}")
+
+
+def connect(cfg: Config) -> tuple[TelemetrySource, list[str]]:
+    """Open the configured source, or try each in turn when set to auto."""
+    notes: list[str] = []
+    order = [cfg.source] if cfg.source != "auto" else list(AUTO_ORDER)
+    for which in order:
+        try:
+            src = build_source(cfg, which)
+            src.open()
+        except SourceError as exc:
+            notes.append(f"{which}: {exc}")
+            continue
+        except Exception as exc:                      # a broken source must not
+            notes.append(f"{which}: unexpected error: {exc}")   # kill the app
+            continue
+        # Every source is checked before we trust a single number from it.
+        validate = getattr(src, "validate", None)
+        if validate is not None:
+            ok, problems = validate()
+            if not ok:
+                notes.append(f"{which}: failed validation: {'; '.join(problems)}")
+                src.close()
+                continue
+        notes.extend(getattr(src, "notes", []))
+        return src, notes
+    raise SourceError(
+        "no telemetry source available.\n  " + "\n  ".join(notes)
+        if notes else "no telemetry source available"
+    )
+
+
+class Engine:
+    """Polls a source, keeps estimates warm, and computes the stop plan."""
+
+    # Frames with a player car but no energy reading before we give up on a
+    # source and try the other one. At 4 Hz this is about ten seconds.
+    UNUSABLE_FRAMES_BEFORE_SWITCH = 40
+
+    def __init__(self, cfg: Config, source: Optional[TelemetrySource] = None) -> None:
+        self.cfg = cfg
+        self.source = source
+        spp = cfg.refuel_seconds_per_percent
+        self.estimator = Estimator(
+            default_refuel_rate=(1.0 / spp) if spp > 0 else DEFAULT_REFUEL_RATE,
+        )
+        self.laps_before_stop = 1
+        self.warnings: list[str] = []
+        self._last_read = 0.0
+        self._last_snapshot: Optional[Snapshot] = None
+        self._unusable_frames = 0
+        self._tried: list[str] = []
+
+    def connect(self) -> str:
+        if self.source is None:
+            self.source, notes = connect(self.cfg)
+            # Anything odd found in the config file is worth saying out loud.
+            self.warnings = list(getattr(self.cfg, "load_notes", [])) + notes
+        self._tried = [self.source.name]
+        return self.source.describe()
+
+    def _try_other_source(self) -> None:
+        """Swap to the other source when this one will not give us energy.
+
+        Only on `auto`: an explicitly chosen source is the user's decision and
+        gets left alone, however unhelpful it is being.
+        """
+        if self.cfg.source != "auto":
+            return
+        for which in AUTO_ORDER:
+            if which in self._tried:
+                continue
+            self._tried.append(which)
+            try:
+                candidate = build_source(self.cfg, which)
+                candidate.open()
+                validate = getattr(candidate, "validate", None)
+                if validate is not None:
+                    ok, problems = validate()
+                    if not ok:
+                        self.warnings.append(
+                            f"{which}: {'; '.join(problems)}")
+                        candidate.close()
+                        continue
+            except Exception as exc:
+                self.warnings.append(f"{which}: {exc}")
+                continue
+            old = self.source
+            self.source = candidate
+            self.warnings.append(
+                f"switched to {which}: the previous source never reported energy"
+            )
+            if old is not None:
+                old.close()
+            self._unusable_frames = 0
+            return
+        # Nothing better to move to; stop asking.
+        self._unusable_frames = -10 ** 9
+
+    def poll(self) -> Optional[Snapshot]:
+        if self.source is None:
+            return None
+        snap = self.source.read()
+        if snap is not None:
+            self.estimator.update(snap)
+            self._last_snapshot = snap
+            self._last_read = time.monotonic()
+            self._note_usability(snap)
+        return snap
+
+    def _note_usability(self, snap: Snapshot) -> None:
+        """A source that shows cars but never energy is the wrong source."""
+        if snap.player is None:
+            return          # not in a session; says nothing about the source
+        usable = snap.virtual_energy is not None or snap.fuel > 0
+        if usable:
+            self._unusable_frames = 0
+        else:
+            self._unusable_frames += 1
+            if self._unusable_frames > self.UNUSABLE_FRAMES_BEFORE_SWITCH:
+                self._try_other_source()
+
+    def readout(self) -> Readout:
+        cfg = self.cfg
+        est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
+
+        # Manual overrides stand in for anything telemetry has not learnt yet.
+        energy_per_lap = cfg.manual_energy_per_lap or est.energy_per_lap
+        my_pace = cfg.manual_my_pace or est.my_pace
+        leader_pace = cfg.manual_leader_pace or est.leader_pace
+
+        # Built before anything can return early: a fuel ratio that disagrees
+        # with the car is worth saying while the app is still learning pace,
+        # not only once it has a number to show.
+        base_warnings = list(self.warnings)
+        if est.ratio_disagreement:
+            used, other = est.ratio_disagreement
+            base_warnings.insert(0, (
+                f"the car reports two different fuel ratios ({used:.2f} and "
+                f"{other:.2f}) - litres may be off, %VE is unaffected"
+            ))
+        elif est.fuel_ratio is None:
+            base_warnings.insert(0, (
+                "fuel ratio not readable from the car - showing %VE only"
+            ))
+        elif est.ratio_stale:
+            base_warnings.insert(0, (
+                f"fuel ratio {est.fuel_ratio:.2f} not reconfirmed recently"
+            ))
+
+        missing = [name for name, value in (
+            ("energy per lap", energy_per_lap),
+            ("your lap time", my_pace),
+            ("leader lap time", leader_pace),
+        ) if not value]
+        if missing:
+            return Readout(
+                ok=False,
+                status="waiting for " + ", ".join(missing),
+                source=self.source.describe() if self.source else "",
+                estimate=est, snapshot=self._last_snapshot,
+                warnings=base_warnings,
+            )
+
+        if est.clock_ok is False:
+            # Every lap count derives from this clock. Better nothing than 2x.
+            return Readout(
+                ok=False, status=f"not trusting the race clock: {est.clock_problem}",
+                source=self.source.describe() if self.source else "",
+                estimate=est, snapshot=self._last_snapshot,
+                warnings=base_warnings,
+            )
+
+        if est.time_remaining <= 0 and self._last_snapshot is not None:
+            return Readout(
+                ok=False, status="race clock has expired - flag is imminent",
+                source=self.source.describe() if self.source else "",
+                estimate=est, snapshot=self._last_snapshot,
+                warnings=base_warnings,
+            )
+
+        # Planned entirely in virtual energy: the tank is 100%, whatever the
+        # car, and the refuel rate is what a real stop measured.
+        settings = FuelSettings(
+            fuel_per_lap=energy_per_lap,
+            tank_capacity=VE_FULL,
+            reserve=cfg.reserve_energy,
+            refuel_rate=est.refuel_rate,
+            refuel_overhead=cfg.refuel_overhead,
+            pit_lane_loss=cfg.pit_lane_loss,
+            other_service_time=cfg.other_service_time,
+            pit_exit_fraction=cfg.pit_exit_fraction,
+            pit_lane_fuel=cfg.pit_lane_energy,
+        )
+        leader = CarTiming(
+            lap_fraction=est.leader_fraction,
+            lap_time=leader_pace,
+            pit_stops_remaining=est.leader_stops_estimated,
+            pit_loss=cfg.leader_pit_loss,
+        )
+        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
+
+        try:
+            plan = plan_stop(
+                now=est.session_elapsed,
+                time_remaining=est.time_remaining,
+                leader=leader, me=me,
+                fuel_now=est.energy, settings=settings,
+                laps_before_stop=self.laps_before_stop,
+                i_am_leader=est.i_am_leader,
+                sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
+                confidence=cfg.confidence, mc_runs=cfg.mc_runs,
+                mc_max_laps=cfg.mc_max_laps,
+            )
+        except ValueError as exc:
+            return Readout(ok=False, status=f"cannot compute: {exc}",
+                           estimate=est, snapshot=self._last_snapshot,
+                           source=self.source.describe() if self.source else "",
+                           warnings=base_warnings)
+
+        warnings = base_warnings + list(plan.notes)
+        if est.clock_ok is None:
+            warnings.append("race clock not yet verified against wall time")
+        for who, mm in (("your", est.my_pace_mismatch),
+                        ("the leader's", est.leader_pace_mismatch)):
+            if mm:
+                warnings.insert(0, (
+                    f"{who} reported lap time ({mm[0]:.1f}s) disagrees with "
+                    f"the timed one ({mm[1]:.1f}s) - using the timed one"
+                ))
+        if est.energy_provisional:
+            warnings.append("energy use is a part-lap estimate - it firms up "
+                            "when you next cross the line")
+        elif est.energy_samples < 2 and not cfg.manual_energy_per_lap:
+            warnings.append("energy use still settling - only "
+                            f"{est.energy_samples} lap(s) measured")
+        if not est.refuel_measured:
+            warnings.append(
+                f"refuel rate is the {est.refuel_seconds_per_percent:.2f} s/%VE "
+                f"baseline - it refines once a stop is seen")
+        if est.ratio_source == "inferred":
+            warnings.append("fuel ratio guessed from the tank size - litres are "
+                            "approximate until the car reports it")
+        return Readout(
+            ok=True, status="live", estimate=est, plan=plan,
+            snapshot=self._last_snapshot, split_threshold=cfg.split_threshold,
+            source=self.source.describe() if self.source else "",
+            warnings=warnings,
+        )
+
+    def close(self) -> None:
+        if self.source is not None:
+            self.source.close()

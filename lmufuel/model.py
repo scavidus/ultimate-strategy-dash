@@ -1,0 +1,111 @@
+"""Plain data structures shared between telemetry sources, maths and UI.
+
+Nothing in here knows about rFactor2 shared memory, HTTP or tkinter: sources
+produce a `Snapshot`, everything downstream consumes one.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+
+@dataclass
+class CarSnapshot:
+    """One car as seen at a single instant."""
+
+    slot_id: int
+    driver: str = ""
+    vehicle: str = ""
+    car_class: str = ""
+    place_overall: int = 0
+    place_in_class: int = 0
+    is_player: bool = False
+    laps_completed: int = 0
+    # Distance travelled along the current lap, in metres.
+    lap_distance: float = 0.0
+    last_lap_time: float = -1.0
+    best_lap_time: float = -1.0
+    # Session time at which the current lap started (-1 if unknown).
+    lap_start_et: float = -1.0
+    in_pits: bool = False
+    pit_state: int = 0
+    finished: bool = False
+    # Some sources report how far through the lap a car is directly, without
+    # ever telling us how long the track is. When they do, that reading is
+    # better than distance/length: what the maths wants is the fraction of the
+    # LAP TIME still to run, and a car is not going the same speed everywhere.
+    lap_fraction_direct: Optional[float] = None
+
+    def lap_fraction(self, track_length: float) -> float:
+        """How far around the current lap this car is, as 0.0 - 1.0."""
+        if self.lap_fraction_direct is not None:
+            return min(max(self.lap_fraction_direct, 0.0), 1.0)
+        if track_length <= 0:
+            return 0.0
+        return min(max(self.lap_distance / track_length, 0.0), 1.0)
+
+    def has_position(self, track_length: float) -> bool:
+        return self.lap_fraction_direct is not None or track_length > 0
+
+
+@dataclass
+class Snapshot:
+    """Everything the strategy maths needs, at one instant."""
+
+    # Session clock.
+    session_elapsed: float = 0.0      # seconds since green
+    session_end_time: float = 0.0     # scheduled race duration in seconds
+    session_time_remaining: float = 0.0
+    max_laps: int = 0                 # >0 only for lap-limited races
+    track_name: str = ""
+    track_length: float = 0.0         # metres
+    session_type: str = ""
+    green_flag: bool = True
+
+    # Player car physics.
+    fuel: float = 0.0                 # litres in the tank right now
+    fuel_capacity: float = 0.0        # litres, 0 if unknown
+    # Virtual energy, 0-100%. This is what actually limits an LMGT3 stint;
+    # litres follow from it via the garage's fuel ratio. None when the source
+    # cannot supply it and no ratio is known to derive it.
+    virtual_energy: Optional[float] = None
+    # True when `fuel` is what the game reported, False when we worked it out
+    # from VE and the ratio. Derived litres must never be fed back in as
+    # evidence about the ratio: that would confirm whatever we already assumed.
+    fuel_is_reported: bool = False
+    fuel_ratio: Optional[float] = None   # litres per 1% VE, when the source knows
+    scheduled_stops: int = 0
+
+    cars: list[CarSnapshot] = field(default_factory=list)
+
+    source: str = ""
+    stale: bool = False
+    # How fast the session clock runs relative to wall time. 1.0 for the real
+    # game; the simulator sets its compression factor so the clock check can
+    # still tell a healthy clock from a broken one.
+    clock_scale: float = 1.0
+
+    @property
+    def player(self) -> Optional[CarSnapshot]:
+        for car in self.cars:
+            if car.is_player:
+                return car
+        return None
+
+    @property
+    def leader(self) -> Optional[CarSnapshot]:
+        """The overall race leader: the car whose flag ends the race.
+
+        Deliberately class-agnostic - in a multi-class endurance race the
+        chequered flag is shown when the fastest car overall comes round,
+        whatever class it is in.
+        """
+        running = [c for c in self.cars if not c.finished]
+        pool = running or self.cars
+        if not pool:
+            return None
+        placed = [c for c in pool if c.place_overall > 0]
+        if placed:
+            return min(placed, key=lambda c: c.place_overall)
+        # No positions reported - fall back to furthest along the race.
+        return max(pool, key=lambda c: (c.laps_completed, c.lap_distance))

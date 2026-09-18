@@ -1,0 +1,402 @@
+"""Tests for the REST source and for choosing between sources."""
+import unittest
+
+from lmufuel.app import Engine, build_source
+from lmufuel.config import Config
+from lmufuel.model import CarSnapshot, Snapshot
+from lmufuel.sources.base import SourceError, TelemetrySource
+from lmufuel.sources.rest import LmuRestSource, PercentScale, find_key
+
+STANDINGS = [
+    {"slotID": 1, "position": 1, "driverName": "Fast Bloke", "carClass": "Hypercar",
+     "lapsCompleted": 120, "timeIntoLap": 104.0, "lastLapTime": 208.0,
+     "bestLapTime": 206.0, "inPits": False, "isPlayer": False,
+     "virtualEnergy": 0.71},
+    {"slotID": 9, "position": 12, "driverName": "the owner", "carClass": "LMGT3",
+     "lapsCompleted": 109, "timeIntoLap": 116.0, "lastLapTime": 232.0,
+     "bestLapTime": 230.0, "inPits": False, "isPlayer": True,
+     "virtualEnergy": 0.264},
+]
+SESSION = {"currentET": 19000.0, "endET": 21600.0, "trackName": "Le Mans",
+           "lapDistance": 13626.0, "session": "RACE", "fuelRatio": 0.84}
+
+
+class FakeRest(LmuRestSource):
+    """A REST source wired to canned payloads instead of a socket."""
+
+    def __init__(self, standings=None, session=None, **kw):
+        super().__init__(**kw)
+        self._standings = STANDINGS if standings is None else standings
+        self._session = SESSION if session is None else session
+
+    def get(self, path):
+        if path == "/":
+            return {}
+        if "standings" in path:
+            return self._standings
+        return self._session
+
+    def open(self):
+        self.standings_path = "/rest/watch/standings"
+        self.session_path = "/rest/watch/sessionInfo"
+
+
+class TestRestParsing(unittest.TestCase):
+    def setUp(self):
+        self.src = FakeRest()
+        self.src.open()
+
+    def test_reads_the_field_and_the_session(self):
+        snap = self.src.read()
+        self.assertEqual(len(snap.cars), 2)
+        self.assertEqual(snap.player.driver, "the owner")
+        self.assertEqual(snap.leader.driver, "Fast Bloke")
+        self.assertAlmostEqual(snap.session_time_remaining, 2600.0)
+
+    def test_virtual_energy_is_read_as_a_percentage(self):
+        snap = self.src.read()
+        self.assertAlmostEqual(snap.virtual_energy, 26.4, places=3)
+
+    def test_litres_follow_from_the_ratio(self):
+        snap = self.src.read()
+        self.assertAlmostEqual(snap.fuel, 26.4 * 0.84, places=3)
+
+    def test_lap_fraction_comes_from_time_into_the_lap(self):
+        # 116s into a 232s lap is halfway, and needs no track length.
+        snap = self.src.read()
+        self.assertAlmostEqual(snap.player.lap_fraction(0.0), 0.5, places=4)
+        self.assertAlmostEqual(snap.leader.lap_fraction(0.0), 0.5, places=4)
+
+    def test_works_with_no_track_length_at_all(self):
+        src = FakeRest(session={"currentET": 100.0, "endET": 200.0})
+        src.open()
+        snap = src.read()
+        self.assertEqual(snap.track_length, 0.0)
+        self.assertTrue(snap.player.has_position(0.0))
+
+    def test_field_names_are_matched_loosely(self):
+        self.assertEqual(find_key({"Last Lap Time": 91.2}, ["lastLapTime"]), 91.2)
+        self.assertEqual(find_key({"in_pits": True}, ["inPits"]), True)
+        self.assertIsNone(find_key({"nope": 1}, ["inPits"]))
+
+
+class TestRestValidation(unittest.TestCase):
+    """Reachable is not the same as usable."""
+
+    def test_a_good_build_validates(self):
+        src = FakeRest()
+        src.open()
+        ok, problems = src.validate()
+        self.assertTrue(ok, problems)
+
+    def test_a_build_with_no_energy_or_fuel_is_rejected(self):
+        rows = [dict(r) for r in STANDINGS]
+        for r in rows:
+            r.pop("virtualEnergy")
+        src = FakeRest(standings=rows)
+        src.open()
+        ok, problems = src.validate()
+        self.assertFalse(ok)
+        self.assertTrue(any("virtual energy" in p for p in problems))
+
+    def test_an_empty_grid_is_not_a_failure(self):
+        # Sitting in the menus before a session is not the API's fault.
+        src = FakeRest(standings=[])
+        src.open()
+        ok, problems = src.validate()
+        self.assertTrue(ok, problems)
+
+    def test_no_player_is_rejected(self):
+        rows = [dict(STANDINGS[0])]
+        src = FakeRest(standings=rows)
+        src.open()
+        ok, problems = src.validate()
+        self.assertFalse(ok)
+
+
+class TestPercentScale(unittest.TestCase):
+    def test_a_fraction_build_scales_up(self):
+        s = PercentScale()
+        self.assertEqual([s(v) for v in (1.0, 0.624)], [100.0, 62.4])
+
+    def test_a_percent_build_is_latched_by_a_value_above_one(self):
+        s = PercentScale()
+        self.assertEqual(s(100.0), 100.0)
+        # 1.0 now means 1%, not a full tank - the difference that strands you.
+        self.assertEqual(s(1.0), 1.0)
+
+    def test_nonsense_is_rejected(self):
+        s = PercentScale()
+        self.assertIsNone(s(-1))
+        self.assertIsNone(s(101))
+        self.assertIsNone(s("x"))
+
+
+# -- source selection -------------------------------------------------------
+
+def car(player=False, place=1):
+    return CarSnapshot(slot_id=1 if not player else 2, is_player=player,
+                       place_overall=place, lap_fraction_direct=0.5,
+                       last_lap_time=200.0, laps_completed=10)
+
+
+class StubSource(TelemetrySource):
+    def __init__(self, name, energy=None, fuel=0.0, cars=None):
+        self.name = name
+        self._energy = energy
+        self._fuel = fuel
+        self._cars = cars if cars is not None else [car(), car(player=True, place=2)]
+        self.closed = False
+
+    def read(self):
+        return Snapshot(session_elapsed=100.0, session_time_remaining=1000.0,
+                        track_length=13626.0, fuel=self._fuel,
+                        virtual_energy=self._energy, cars=self._cars,
+                        source=self.name)
+
+    def close(self):
+        self.closed = True
+
+    def describe(self):
+        return self.name
+
+
+class TestSourcePreference(unittest.TestCase):
+    def test_auto_tries_the_rest_api_first(self):
+        from lmufuel.app import AUTO_ORDER
+        self.assertEqual(AUTO_ORDER[0], "rest")
+        self.assertIn("sharedmem", AUTO_ORDER)
+
+    def test_an_explicit_source_is_built_as_asked(self):
+        cfg = Config(source="sim")
+        self.assertEqual(build_source(cfg).name, "sim")
+        with self.assertRaises(SourceError):
+            build_source(cfg, "nonsense")
+
+    def test_a_source_that_never_reports_energy_is_abandoned(self):
+        cfg = Config(source="auto")
+        eng = Engine(cfg, source=StubSource("rest"))
+        eng._tried = ["rest"]
+        swapped = StubSource("sharedmem", fuel=40.0)
+
+        def fake_build(_cfg, which):
+            return swapped
+        import lmufuel.app as app_mod
+        original = app_mod.build_source
+        app_mod.build_source = fake_build
+        try:
+            for _ in range(Engine.UNUSABLE_FRAMES_BEFORE_SWITCH + 2):
+                eng.poll()
+        finally:
+            app_mod.build_source = original
+        self.assertIs(eng.source, swapped)
+        self.assertTrue(any("switched to" in w for w in eng.warnings))
+
+    def test_a_working_source_is_kept(self):
+        cfg = Config(source="auto")
+        src = StubSource("rest", energy=42.0)
+        eng = Engine(cfg, source=src)
+        eng._tried = ["rest"]
+        for _ in range(Engine.UNUSABLE_FRAMES_BEFORE_SWITCH + 5):
+            eng.poll()
+        self.assertIs(eng.source, src)
+
+    def test_an_explicitly_chosen_source_is_never_swapped(self):
+        cfg = Config(source="rest")
+        src = StubSource("rest")
+        eng = Engine(cfg, source=src)
+        eng._tried = ["rest"]
+        for _ in range(Engine.UNUSABLE_FRAMES_BEFORE_SWITCH + 5):
+            eng.poll()
+        self.assertIs(eng.source, src)
+
+    def test_an_empty_grid_does_not_count_against_a_source(self):
+        cfg = Config(source="auto")
+        src = StubSource("rest", cars=[])
+        eng = Engine(cfg, source=src)
+        eng._tried = ["rest"]
+        for _ in range(Engine.UNUSABLE_FRAMES_BEFORE_SWITCH + 5):
+            eng.poll()
+        self.assertIs(eng.source, src)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestReachability(unittest.TestCase):
+    """A 404 means the server answered, not that it is absent."""
+
+    def make(self, behaviour):
+        class Probe(LmuRestSource):
+            def get(self, path):
+                return behaviour(path)
+        return Probe()
+
+    def test_a_404_at_the_root_still_counts_as_alive(self):
+        import urllib.error
+
+        def behaviour(path):
+            raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+        alive, detail = self.make(behaviour).alive()
+        self.assertTrue(alive)
+        self.assertIn("404", detail)
+
+    def test_a_refused_connection_is_not_alive(self):
+        import urllib.error
+
+        def behaviour(path):
+            raise urllib.error.URLError("Connection refused")
+        alive, _ = self.make(behaviour).alive()
+        self.assertFalse(alive)
+
+    def test_a_working_root_is_alive(self):
+        alive, _ = self.make(lambda path: {}).alive()
+        self.assertTrue(alive)
+
+    def test_open_reports_a_dead_port_clearly(self):
+        import urllib.error
+
+        def behaviour(path):
+            raise urllib.error.URLError("Connection refused")
+        with self.assertRaises(SourceError) as ctx:
+            self.make(behaviour).open()
+        self.assertIn("is the game running", str(ctx.exception))
+
+
+class TestFuelRatioFromApi(unittest.TestCase):
+    """The ratio is set in the car, so read it from the car."""
+
+    def test_finds_a_plain_key(self):
+        from lmufuel.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
+        self.assertAlmostEqual(
+            as_fuel_ratio(find_deep({"fuelRatio": 0.83}, FUEL_RATIO_KEYS)), 0.83)
+
+    def test_finds_one_buried_in_a_garage_payload(self):
+        from lmufuel.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
+        payload = {"screen": {"groups": [
+            {"name": "TYRES", "settings": []},
+            {"name": "FUEL", "settings": [
+                {"name": "FUEL RATIO", "currentSetting": 3, "value": "0.83"},
+            ]},
+        ]}}
+        self.assertAlmostEqual(
+            as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS)), 0.83)
+
+    def test_accepts_litres_for_a_full_tank(self):
+        from lmufuel.sources.rest import as_fuel_ratio
+        self.assertAlmostEqual(as_fuel_ratio(83), 0.83)
+        self.assertAlmostEqual(as_fuel_ratio("83.0"), 0.83)
+
+    def test_rejects_values_that_cannot_be_a_ratio(self):
+        from lmufuel.sources.rest import as_fuel_ratio
+        for bad in (0, -1, "", "abc", 5.0, 1000, None):
+            self.assertIsNone(as_fuel_ratio(bad), bad)
+
+    def test_a_detected_ratio_reaches_the_snapshot(self):
+        class WithGarage(FakeRest):
+            def get(self, path):
+                if "RepairAndRefuel" in path:
+                    return {"fuelRatio": 0.84}
+                return super().get(path)
+        src = WithGarage()
+        src.open()
+        snap = src.read()
+        self.assertAlmostEqual(snap.fuel_ratio, 0.84)
+        self.assertAlmostEqual(snap.fuel, 26.4 * 0.84, places=3)
+
+    def test_there_is_no_way_to_configure_a_ratio_on_the_source(self):
+        import inspect
+        params = inspect.signature(LmuRestSource.__init__).parameters
+        self.assertNotIn("fuel_ratio", params)
+
+    def test_a_ratio_changed_in_the_car_is_picked_up(self):
+        class Changing(FakeRest):
+            ratio = 0.84
+
+            def get(self, path):
+                if "RepairAndRefuel" in path:
+                    return {"fuelRatio": self.ratio}
+                if "standings" in path:
+                    return self._standings
+                return {"currentET": 19000.0, "endET": 21600.0}
+        src = Changing()
+        src.open()
+        self.assertAlmostEqual(src.read().fuel_ratio, 0.84)
+        src.ratio = 0.92                 # changed in the pit menu mid-race
+        src._ratio_at = 0.0              # let it re-poll
+        self.assertAlmostEqual(src.read().fuel_ratio, 0.92)
+
+    def test_it_re_reads_far_more_often_while_in_the_pits(self):
+        src = FakeRest()
+        src.open()
+        src._ratio_path = "/rest/garage/UIScreen/RepairAndRefuel"
+        src._ratio_at = 1000.0
+        # Five seconds later: too soon on track, due in the pits.
+        src.refresh_fuel_ratio(1005.0, in_pits=False)
+        self.assertEqual(src._ratio_at, 1000.0)
+        src.refresh_fuel_ratio(1005.0, in_pits=True)
+        self.assertEqual(src._ratio_at, 1005.0)
+
+    def test_it_backs_off_when_no_endpoint_offers_a_ratio(self):
+        import time as _t
+        # A build that reports no ratio anywhere: stop asking so often.
+        src = FakeRest(session={"currentET": 1.0, "endET": 2.0})
+        src.open()
+        src.read()
+        first = src._ratio_backoff
+        src._ratio_at = 0.0
+        src.refresh_fuel_ratio(_t.monotonic())
+        self.assertGreater(src._ratio_backoff, first)
+        self.assertIsNone(src.detected_ratio)
+
+
+class TestRatioWarnings(unittest.TestCase):
+    """Anything doubtful about the ratio must be said, and said early."""
+
+    def stub(self, ratio=0.84, capacity_ratio=None):
+        class RatioStub(TelemetrySource):
+            name = "stub"
+
+            def read(_self):
+                return Snapshot(
+                    session_elapsed=100.0, session_time_remaining=1000.0,
+                    track_length=13626.0, fuel=50.0 * ratio,
+                    fuel_capacity=(capacity_ratio or ratio) * 100.0,
+                    virtual_energy=50.0, fuel_ratio=ratio,
+                    cars=[car(), car(player=True, place=2)], source="stub",
+                )
+        return RatioStub()
+
+    def test_disagreeing_sources_are_reported_on_the_first_frame(self):
+        eng = Engine(Config(source="sim"),
+                     source=self.stub(ratio=0.84, capacity_ratio=0.92))
+        eng.poll()
+        r = eng.readout()
+        self.assertFalse(r.ok)              # nothing learnt yet
+        self.assertTrue(any("two different fuel ratios" in w for w in r.warnings),
+                        r.warnings)
+
+    def test_no_warning_when_the_car_is_consistent(self):
+        eng = Engine(Config(source="sim"), source=self.stub(ratio=0.84))
+        eng.poll()
+        self.assertFalse(any("fuel ratio" in w for w in eng.readout().warnings),
+                         eng.readout().warnings)
+
+    def test_an_unreadable_ratio_is_reported(self):
+        class NoRatio(TelemetrySource):
+            name = "stub"
+
+            def read(_self):
+                return Snapshot(
+                    session_elapsed=100.0, session_time_remaining=1000.0,
+                    track_length=13626.0, virtual_energy=50.0,
+                    cars=[car(), car(player=True, place=2)], source="stub",
+                )
+        eng = Engine(Config(source="sim"), source=NoRatio())
+        eng.poll()
+        r = eng.readout()
+        self.assertTrue(any("not readable from the car" in w for w in r.warnings),
+                        r.warnings)
+
+

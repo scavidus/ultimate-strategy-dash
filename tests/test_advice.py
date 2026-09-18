@@ -1,0 +1,270 @@
+"""Tests for the advice band - the call the overlay actually makes.
+
+The requirement these encode: any chance above zero that an extra lap of
+energy will be needed must be stated outright, with what covering it costs.
+"""
+import unittest
+
+from lmufuel.render import advice
+from lmufuel.strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+
+S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                 refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
+                 pit_exit_fraction=0.05, pit_lane_fuel=0.3)
+
+
+def make_plan(**kw):
+    base = dict(
+        now=0.0, time_remaining=1800.0,
+        leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+        fuel_now=25.0, settings=S, sigma_leader=1.6, sigma_me=2.2,
+        confidence=0.90, mc_runs=1200, seed=7,
+    )
+    base.update(kw)
+    return plan_stop(**base)
+
+
+class TestNoRiskAtAll(unittest.TestCase):
+    def test_a_certain_lap_count_is_stated_as_certain(self):
+        p = make_plan(sigma_leader=0.0, sigma_me=0.0)
+        self.assertEqual(p.extra_lap_probability, 0.0)
+        tip = advice(p)
+        self.assertEqual(tip.level, "ok")
+        self.assertIn("LAST STOP", tip.headline)
+        self.assertIn("SETTLED", tip.headline)
+        self.assertIn("certain", tip.detail)
+        self.assertAlmostEqual(tip.take, p.fill_to)
+        # The level is on screen in large type; the band must not repeat it.
+        self.assertNotIn(f"{p.fill_to:.1f}", tip.headline)
+
+
+class TestExtraLapIsAlwaysStated(unittest.TestCase):
+    """Any probability above zero has to be visible."""
+
+    # Positions on track that put the leader's flag near my own crossing.
+    # Verified by sweep: 0.84 lands on the boundary, 0.70 leaves a small
+    # uncovered risk at 90% confidence.
+    def edge(self, my_fraction, **kw):
+        return make_plan(leader=CarTiming(0.5, 210.0),
+                         me=CarTiming(my_fraction, 210.0),
+                         sigma_leader=2.5, sigma_me=2.5,
+                         time_remaining=2100.0, **kw)
+
+    def test_the_chance_is_named_in_the_advice(self):
+        p = self.edge(0.84)
+        self.assertGreater(p.extra_lap_probability, 0.0)
+        tip = advice(p)
+        self.assertIn(tip.level, ("covered", "risk"))
+        self.assertIn("%", tip.headline + tip.detail)
+        self.assertIn("lap", (tip.headline + tip.detail).lower())
+
+    def test_a_coin_flip_is_reported_as_such(self):
+        p = self.edge(0.84)
+        self.assertGreater(p.extra_lap_probability, 0.5)
+        # The chance has a cell of its own - whatever this run's sample
+        # rounds to - and the headline no longer repeats it.
+        tip = advice(p)
+        self.assertAlmostEqual(tip.chance, p.extra_lap_probability)
+        self.assertEqual(tip.chance_text, f"{p.extra_lap_probability * 100:.0f}%")
+        self.assertNotIn("%", tip.headline)
+
+    def test_a_covered_risk_says_it_is_covered_and_what_it_cost(self):
+        p = self.edge(0.77)
+        self.assertGreater(p.recommended_laps, p.laps_to_flag)
+        tip = advice(p)
+        self.assertEqual(tip.level, "covered")
+        self.assertIn("CHANCE OF ONE MORE LAP", tip.headline)
+        self.assertIn("covers", tip.detail)
+        self.assertIn("s in the pits", tip.detail)
+        self.assertAlmostEqual(tip.take, p.fill_to)
+
+    def test_even_a_one_percent_chance_puts_the_extra_lap_in_the_headline(self):
+        # The rule as asked for: any chance above zero, the load covers it -
+        # whatever the confidence level would have said on its own.
+        p = self.edge(0.70)
+        self.assertGreater(p.extra_lap_probability, 0.0)
+        self.assertLess(p.extra_lap_probability, 0.05)
+        self.assertEqual(p.recommended_laps, p.laps_to_flag + 1)
+        self.assertAlmostEqual(p.recommended_add, p.add_one_more_lap)
+        tip = advice(p)
+        self.assertEqual(tip.level, "covered")
+        # At these odds both loads are offered; the SAFE one is the call.
+        self.assertTrue(tip.split)
+        self.assertIn("CHANCE OF ONE MORE LAP", tip.headline)
+        self.assertIn("SAFE covers it", tip.detail)
+        self.assertAlmostEqual(tip.take, p.fill_to)
+        self.assertAlmostEqual(p.fill_to, p.fill_to_one_more)
+
+    def test_the_gamble_is_named_only_when_it_is_not_already_on_screen(self):
+        p = self.edge(0.70)                    # split: RISKY is on screen
+        tip = advice(p)
+        self.assertTrue(tip.split)
+        self.assertNotIn(f"{p.fill_to_exact:.1f}", tip.headline + tip.detail)
+        p.extra_lap_probability = 0.3          # not split: name the gamble
+        tip = advice(p)
+        self.assertFalse(tip.split)
+        self.assertIn(f"{p.fill_to_exact:.1f}%", tip.detail)
+        self.assertIn("gamble", tip.detail)
+
+    def test_confidence_cannot_argue_the_extra_lap_away(self):
+        low = self.edge(0.70, confidence=0.50)
+        self.assertEqual(low.recommended_laps, low.laps_to_flag + 1)
+
+    def test_a_tank_that_cannot_hold_it_is_the_only_red_case(self):
+        # Size the tank so the exact amount fits but the extra lap does not.
+        probe = self.edge(0.70)
+        cap = probe.fuel_at_stop + (probe.add + probe.add_one_more_lap) / 2.0
+        tight = FuelSettings(fuel_per_lap=7.4, tank_capacity=cap, reserve=1.0,
+                             refuel_rate=2.5, refuel_overhead=3.0,
+                             pit_lane_loss=45.0, pit_exit_fraction=0.05,
+                             pit_lane_fuel=0.3)
+        p = self.edge(0.70, settings=tight)
+        self.assertTrue(p.is_last_stop)            # the exact load fits...
+        self.assertTrue(p.recommended_limited)     # ...the safety lap does not
+        self.assertFalse(p.extra_lap_covered)
+        tip = advice(p)
+        self.assertEqual(tip.level, "risk")
+        self.assertIn("cannot hold", tip.detail)
+        self.assertIn("full tank", tip.detail)
+        self.assertAlmostEqual(tip.take, p.fill_to)      # a level, capped at 100
+
+    def test_a_tiny_chance_is_still_shown_rather_than_rounded_to_nothing(self):
+        p = make_plan()
+        p.extra_lap_probability = 0.002
+        p.recommended_laps = p.laps_to_flag + 1
+        p.extra_lap_covered = True
+        p.distribution_available = True
+        p.is_last_stop = True
+        tip = advice(p)
+        self.assertEqual(tip.level, "covered")
+        self.assertEqual(tip.chance_text, "<1%")
+
+
+class TestOtherSituations(unittest.TestCase):
+    def test_no_stop_needed(self):
+        p = make_plan(time_remaining=60.0, laps_before_stop=3)
+        self.assertTrue(p.finishes_before_stop)
+        tip = advice(p)
+        self.assertEqual(tip.level, "info")
+        self.assertIn("NO STOP NEEDED", tip.headline)
+
+    def test_not_the_last_stop_is_said_plainly(self):
+        small = FuelSettings(fuel_per_lap=7.4, tank_capacity=20.0, reserve=1.0,
+                             refuel_rate=2.5, pit_exit_fraction=0.0,
+                             pit_lane_fuel=0.0)
+        p = make_plan(settings=small, fuel_now=10.0, time_remaining=7200.0)
+        tip = advice(p)
+        self.assertEqual(tip.level, "info")
+        self.assertIn("NOT THE LAST STOP", tip.headline)
+
+    def test_early_in_the_race_it_does_not_pretend_to_know(self):
+        # A frugal car, so the tank could still cover the distance and the
+        # "not the last stop" branch does not fire first.
+        thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0,
+                               reserve=1.0, refuel_rate=2.5,
+                               pit_exit_fraction=0.0, pit_lane_fuel=0.0)
+        p = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
+        self.assertFalse(p.distribution_available)
+        self.assertTrue(p.is_last_stop)
+        tip = advice(p)
+        self.assertEqual(tip.level, "info")
+        self.assertIn("TOO EARLY", tip.headline)
+
+    def test_litres_accompany_the_gamble_when_the_ratio_is_known(self):
+        p = make_plan(sigma_leader=0.0, sigma_me=0.0)
+        p.extra_lap_probability = 0.3          # not split: the gamble is named
+        p.recommended_laps = p.laps_to_flag + 1
+        self.assertIn("/", advice(p, ratio=0.84).detail)
+        self.assertNotIn("/", advice(p, ratio=None).detail)
+
+
+class TestProbabilityField(unittest.TestCase):
+    def test_it_is_the_mass_above_the_expected_lap_count(self):
+        p = make_plan(leader=CarTiming(0.5, 210.0), me=CarTiming(0.5, 210.0),
+                      sigma_leader=2.5, sigma_me=2.5, time_remaining=2100.0)
+        expected = sum(prob for laps, prob in p.lap_probabilities.items()
+                       if laps > p.laps_to_flag)
+        self.assertAlmostEqual(p.extra_lap_probability, expected)
+
+    def test_it_is_zero_when_there_is_no_scatter(self):
+        self.assertEqual(make_plan(sigma_leader=0.0, sigma_me=0.0)
+                         .extra_lap_probability, 0.0)
+
+
+class TestChanceCell(unittest.TestCase):
+    """The band's cell shows the chance in every state, never a stale value."""
+
+    def test_settled_reads_zero(self):
+        tip = advice(make_plan(sigma_leader=0.0, sigma_me=0.0))
+        self.assertEqual((tip.chance, tip.chance_text), (0.0, "0%"))
+
+    def test_no_lap_count_reads_dashes(self):
+        p = make_plan(time_remaining=60.0, laps_before_stop=3)   # no stop needed
+        self.assertEqual(advice(p).chance_text, "--")
+        thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0, reserve=1.0,
+                               refuel_rate=2.5, pit_exit_fraction=0.0,
+                               pit_lane_fuel=0.0)
+        early = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
+        self.assertEqual(advice(early).chance_text, "--")
+
+    def test_labels_round_sensibly(self):
+        from lmufuel.render import chance_label
+        self.assertEqual(chance_label(None), "--")
+        self.assertEqual(chance_label(0.0), "0%")
+        self.assertEqual(chance_label(0.004), "<1%")
+        self.assertEqual(chance_label(0.009), "1%")
+        self.assertEqual(chance_label(0.617), "62%")
+
+
+class TestFillToLevels(unittest.TestCase):
+    """The headline is the level you LEAVE with, as the pit menu asks."""
+
+    def test_fill_to_is_arrival_plus_add(self):
+        p = make_plan(sigma_leader=0.0, sigma_me=0.0)
+        self.assertAlmostEqual(p.fill_to, p.fuel_at_stop + p.recommended_add, places=6)
+        self.assertAlmostEqual(p.fill_to_exact, p.fuel_at_stop + p.add, places=6)
+        self.assertAlmostEqual(p.fill_to_one_more,
+                               p.fuel_at_stop + p.add_one_more_lap, places=6)
+
+    def test_never_above_a_full_tank(self):
+        p = make_plan(time_remaining=6 * 3600.0)     # far more than a tank
+        self.assertTrue(p.tank_limited)
+        self.assertAlmostEqual(p.fill_to, 100.0)
+
+    def test_advice_hands_over_levels_not_deltas(self):
+        p = make_plan(leader=CarTiming(0.5, 210.0), me=CarTiming(0.70, 210.0),
+                      sigma_leader=2.5, sigma_me=2.5, time_remaining=2100.0)
+        tip = advice(p)
+        self.assertTrue(tip.split)
+        self.assertAlmostEqual(tip.safe, p.fill_to)
+        self.assertAlmostEqual(tip.risky, p.fill_to_exact)
+        self.assertGreater(tip.safe, p.recommended_add)     # level > delta
+
+    def test_running_dry_before_the_pits_does_not_inflate_the_level(self):
+        # Arriving "below empty" cannot mean adding the deficit on top.
+        p = make_plan(fuel_now=2.0, leader=CarTiming(0.5, 210.0),
+                      me=CarTiming(0.10, 210.0), sigma_leader=0.0, sigma_me=0.0)
+        self.assertLess(p.fuel_at_stop, 0.0)
+        self.assertAlmostEqual(p.fill_to_exact, p.fuel_needed, places=6)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestFewerLapWording(unittest.TestCase):
+    """'Certain' must not be claimed when one fewer lap is still on the cards."""
+
+    def test_a_fewer_lap_chance_is_mentioned_but_stays_green(self):
+        p = make_plan(sigma_leader=0.0, sigma_me=0.0)
+        p.lap_probabilities = {p.laps_to_flag - 1: 0.2, p.laps_to_flag: 0.8}
+        p.extra_lap_probability = 0.0
+        tip = advice(p)
+        self.assertEqual(tip.level, "ok")
+        self.assertNotIn("certain", tip.detail)
+        self.assertIn("one fewer", tip.detail)
+        self.assertIn("20%", tip.detail)
+
+    def test_a_single_outcome_is_still_called_certain(self):
+        p = make_plan(sigma_leader=0.0, sigma_me=0.0)
+        self.assertIn("certain", advice(p).detail)

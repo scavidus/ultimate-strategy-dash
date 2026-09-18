@@ -1,0 +1,418 @@
+# LMU Fuel — last-stop fuel calculator for timed endurance races
+
+Tells you, live, **how much virtual energy to put in at your next stop**, for
+a timed Le Mans Ultimate race where the flag is thrown by a car in a faster
+class. Litres are shown alongside.
+
+![The overlay](docs/overlay.png)
+
+## The problem it solves
+
+A timed race does not end when the clock hits zero. It ends when the **overall
+leader** next crosses the start/finish line — and every other car takes the
+flag at *its* next crossing after that. Your class is irrelevant: a Hypercar
+decides when your GT3 race is over.
+
+So the only thing that sets your fuel load is an integer:
+
+> how many more times will I cross the line?
+
+And that integer flips on a knife edge. If the leader takes the flag a few
+seconds before you reach the line, you are done. If they take it a few seconds
+*after* you crossed, you have a whole extra lap to cover — and if you fuelled
+exactly, you do not finish.
+
+This app predicts the leader's final crossing from their pace and their
+position on track, works out which side of it you land on, and converts that
+into energy. It also tells you what the safety lap costs, so *you* decide
+whether to carry it.
+
+## Virtual energy, not litres
+
+LMGT3 cars are limited by virtual energy, so that is what the app plans in.
+The tank is **100% of VE** whatever the car, and the **Fuel Ratio** you set in
+the garage decides how much physical fuel that is: a ratio of `0.83` means a
+full tank of energy is 83 litres.
+
+    litres = VE% x fuel_ratio
+
+So VE is the headline number and litres follow from it.
+
+**The ratio is always read from the car, and there is deliberately no setting
+for it.** It belongs to the garage, it can be changed between stints or in the
+pit menu mid-race, and a copy kept in a config file would silently scale every
+litre figure the app shows. It is re-read continuously — much more often while
+you are in the pits, which is where it would change — and the app says which
+source it came from:
+
+| shown as | meaning |
+| --- | --- |
+| `telemetry` | the car reported it. Trust this |
+| `observed` | derived exactly from VE and litres seen together |
+| `inferred` | guessed from the tank size. Litres are approximate |
+| `unknown` | no ratio available — %VE still works, litres are not shown |
+
+If two sources disagree, or nothing has confirmed the ratio for a while, it
+says so.
+
+### What the ratio is and is not used for
+
+| quantity | where it comes from |
+| --- | --- |
+| how much energy is in the tank | read from the game |
+| **how much fuel is in the tank** | **read from the game** |
+| laps to the flag, %VE to add | pure energy arithmetic — the ratio plays no part |
+| litres to put in at the stop | %VE to add x ratio |
+
+So the ratio only ever converts an *amount to add* into litres. The current
+level is measured, not calculated: the app takes the litres the game reports
+and shows them as `= 31.9 L`. Only if no fuel reading is available at all does
+it fall back on `VE x ratio`, and it marks that with a tilde: `~ 31.9 L`.
+
+That distinction matters for more than display. Litres the app derived itself
+are never used as evidence about the ratio — feeding `VE x ratio` back in would
+"confirm" whatever ratio was already assumed and make a wrong one look settled.
+Only independently reported litres are allowed to pin it.
+
+**%VE is never affected by any of this.** The number you type into the pit menu
+is right even when the ratio is unknown and no litres can be shown at all.
+
+## Reading it at speed
+
+The window is laid out for a glance on a straight, top to bottom:
+
+1. **The number** — the %VE to fill *to*, exactly as the pit menu asks for
+   it: the level you leave the stall with, not the amount added. Litres
+   beneath it are what will be in the tank.
+2. **The call** — one coloured line saying what to do (below).
+3. **Three tiles** — laps to the flag (coloured by how sure that is), your
+   margin before an extra lap, and how many more laps you can stay out.
+4. **The bar** — where you sit between a knife edge and a wasted lap.
+
+Everything else — pace, fuel ratio, refuel rate, which crossing you are
+stopping on — is small print, hidden until you press `d`.
+
+## The call it makes for you
+
+Above the numbers is a single colour-coded line telling you what to do:
+
+Every colour means one thing, wherever it appears:
+
+| colour | means | where |
+| --- | --- | --- |
+| green | safe | the SAFE level; the chance cell when it reads 0%; the chip when settled |
+| yellow | a risk exists | the RISKY level; the chance cell whenever the odds are above zero; the chip and the laps tile |
+| red | danger | the chance cell and the single level (tagged MAX) when the tank cannot hold the safe load |
+| neutral | prose | the band's text panel, and states with no lap count to judge |
+
+The band's text panel deliberately carries no colour of its own. The chance
+cell beside it is the signal - a big yellow number next to a yellow RISKY
+level says "these are the same fact" - while a coloured panel next to a green
+SAFE number read as a contradiction.
+
+| | when | reads |
+| --- | --- | --- |
+| cell green | no extra lap is possible | `LAST STOP - LAP COUNT SETTLED` |
+| cell yellow | an extra lap is possible; SAFE covers it | `LAST STOP - CHANCE OF ONE MORE LAP` - *SAFE covers it (+7.4%, +3.0s in the pits). RISKY runs dry if it happens.* |
+| cell red | an extra lap is possible and the **tank cannot hold** enough for it | `LAST STOP - CHANCE OF ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
+
+**The rule is simple: any chance of an extra lap above zero, and the number
+on screen includes it.** A 1% chance is still a chance of running dry on the
+last lap, and the extra energy costs a few seconds of pit time; the app never
+trades one for the other on your behalf.
+
+At low odds the gamble is a legitimate call, though, so **up to a 10% chance
+the overlay shows both levels side by side**: `SAFE - FILL TO 78.7%` (covers
+the extra lap) and `RISKY - FILL TO 71.3%` (exact - runs dry if it happens).
+The safe one is the recommendation; the risky one is there so you can take it
+with your eyes open. Above 10% only the safe level is shown. `split_threshold`
+in the config moves the cut-off.
+
+Both are **levels to fill to**, because that is what LMU's pit menu asks for.
+The band still quotes the extra energy as a delta (`+7.4%`), since that is
+what covering the extra lap costs you.
+
+The confidence setting can only push the count *higher* (a real chance of two
+extra laps); it can never argue the extra lap away.
+
+It also says plainly when there is nothing to decide: `NO STOP NEEDED` if you
+take the flag first, or `not the last stop` if the tank cannot cover the rest
+either way.
+
+## What it shows
+
+```
+  ADD  41.4 % VE  (34.4 L)      [SETTLED]
+
+  Covers 9 more laps (90% confidence). the lap count is not in doubt.
+
+  Expected laps to the flag : 9    (exactly enough: 41.4%  (34.4 L))
+  If it goes one lap longer : 10   (49.0%  (40.7 L), +3.0s in the pits)
+  Lap count odds            : 9 laps 97.8%   10 laps 2.2%
+
+  Leader (Hypercar) takes the flag on their lap 104
+  Clock left 30:08   leader finishes in 32:17
+  You take the flag 184s after them
+  One MORE lap if they finish 184s later   |   one FEWER if 46s earlier
+
+  Energy  26.7 % VE  = 22.1 L   use 7.51 %/lap  = 6.2 L/lap
+  At the stop 19.2 %  (15.9 L)   stop 20s (0.40 s/%VE baseline)
+  Your pace 3:50.4 (+/-1.5s)   leader 3:28.0 (+/-1.3s)
+  Stop on your 1st crossing   energy lasts to your 3rd   (last stop)
+  Fuel ratio 0.830 (config)   full tank 83.0 L
+```
+
+The two margins are the heart of it:
+
+- **"one MORE lap if they finish 180s later"** — your cushion. Big number,
+  safe.
+- **"one FEWER if 50s earlier"** — how close you came to not needing this lap
+  at all. Small number, and you are carrying nearly a lap of dead fuel.
+
+The bar in the window plots exactly that, from *knife edge* on the left to
+*lap wasted* on the right.
+
+## Install
+
+Needs **Python 3.10+** on the machine you race on
+([python.org](https://www.python.org/downloads/windows/), tick "Add python.exe
+to PATH"). There are no other dependencies.
+
+1. Copy this folder anywhere.
+2. Double-click `run.bat`.
+
+Optionally `build-exe.bat` produces a standalone `dist\lmufuel.exe` via
+PyInstaller, so Python is not needed to run it afterwards.
+
+### Telemetry
+
+The app tries the REST API first and falls back to shared memory.
+
+**1. LMU's own REST API** on `http://localhost:6397` — on by default, needs no
+plugin installed, and can report virtual energy directly. This is the default
+source. Builds differ on whether VE comes back as a fraction (`0.62`) or a
+percentage (`62.0`); the app works out which from the first reading above 1.0
+and then sticks with it, rather than guessing per reading — a raw `1.0` is a
+full tank on one build and nearly empty on another, and that is not a mistake
+worth risking at the last stop.
+
+Where it can, the app takes your position on track from *time into the lap*
+rather than distance travelled, which is both more accurate for this purpose
+(what matters is the time still to run, and you are not going the same speed
+everywhere) and works even if the build never reports a track length.
+
+**2. Shared memory**, as a fallback. It reports litres rather than VE, so the
+app converts using your fuel ratio.
+
+The struct layout is decided by reading the buffer and seeing which
+interpretation makes sense — the track name is legible, the lap distances are
+on the track, the car names are printable. It deliberately does *not* go by
+buffer size: Windows rounds a shared section up to a 4 KB page, so several
+candidate layouts all map happily out of the same object and the size tells
+you nothing. A layout wrong by four bytes yields a track called
+"uit de Spa-Francorchamps" and lap distances of -1, which is exactly what the
+content check catches.
+
+LMU supports
+TheIronWolf's rFactor 2 plugin, the same one CrewChief uses.
+
+- Put `rFactor2SharedMemoryMapPlugin64.dll` in
+  `…\steamapps\common\Le Mans Ultimate\Plugins\` (create the folder if needed).
+  A known-good copy ships with CrewChief under
+  `CrewChiefV4\plugins\rFactor 2\Bin64\Plugins\`, or take it from
+  [the plugin's releases](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin).
+- Enable it in `…\Le Mans Ultimate\UserData\player\CustomPluginVariables.JSON`:
+
+  ```json
+  "rFactor2SharedMemoryMapPlugin64.dll": { " Enabled": 1, "EnableDirectMemoryAccess": 1 }
+  ```
+
+Being *reachable* is not the same as being *usable*, so a source is checked
+before anything it says reaches the strategy. If the REST API answers cleanly
+but never reports energy or fuel for your car, the app says so and switches to
+shared memory on its own, about ten seconds in. An empty grid does not count
+against it — that just means no session is running yet.
+
+Set `source` in the config to `rest` or `sharedmem` to pin one; a source you
+choose explicitly is never swapped out from under you.
+
+Note that LMU serves nothing at `/` and answers 404 there. That is a live
+server, not a missing one, so the reachability check treats any HTTP response
+as proof of life and only a refused connection as absence.
+
+### Check your setup before you need it
+
+```bat
+discover.bat
+```
+
+Run that with the game in a race session. It writes `discover.txt` describing
+exactly what your install exposes — which buffers exist, whether the layout
+validates, what the REST API serves. **If anything is wrong, that file says
+so.** The app refuses to show a fuel number it cannot stand behind rather than
+guessing, so a failed check means "fix this", not "it silently lied".
+
+## Using it during a race
+
+Leave it running from the green flag. It needs to see you cross the line once
+to set a baseline, and it will show a provisional figure (marked `~`) partway
+round the next lap, firming up to a measured one when you complete it. So:
+roughly one and a half laps from a standing start, or from whenever you open
+it mid-race.
+
+Nothing is shown before that, deliberately - a fuel number invented from an
+incomplete lap is worse than no number.
+
+| Key | Does |
+| --- | --- |
+| `+` / `-` | Pit on a later / earlier crossing of the line |
+| `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
+| `d` | Show / hide the small print (pace, ratio, refuel rate) |
+| drag | Move the window |
+| `q` / `Esc` | Quit (position is saved) |
+
+`+`/`-` is the one you will use. By default it plans for a stop at the end of
+your current lap; press `+` to ask "what if I stay out one more lap first?".
+
+Run it windowed or borderless — an always-on-top window cannot draw over
+exclusive fullscreen.
+
+## Configuration
+
+Written to `%APPDATA%\lmufuel\config.json`. Create it with defaults:
+
+```bat
+run.bat --write-config
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `source` | `auto`, `sharedmem`, `rest` or `sim` |
+| `reserve_energy` | %VE still aboard at the flag. Default 1.0 |
+| `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
+| `refuel_overhead` | Fixed crew seconds on any stop that takes energy. Default 3.0 |
+| `pit_lane_energy` | %VE used crawling through the lane |
+| `pit_lane_loss` | Seconds lost in the lane, service excluded |
+| `other_service_time` | Tyres/driver change; runs in parallel with fuelling |
+| `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
+| `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
+| `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
+| `leader_stops` | `null` estimates from their stint length; set a number to force it |
+| `tank_capacity` | Litres. Only needed by the REST source when it reports fuel as a fraction |
+| `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
+
+### The refuel rate
+
+The community figure is **about 0.4 seconds per 1% of VE** — so a full 100%
+fill is roughly 40 seconds of flow, and every 10% you leave out of the pit menu
+saves about 4 seconds. That is the app's baseline.
+
+It is a baseline, not the last word: the rate moves with class and BoP. So the
+app watches energy rise while you are stationary — ignoring the seconds spent
+idling before the hose goes in and waiting on tyres afterwards — and folds each
+stop it sees into the figure. One stop is a single noisy sample, so it is
+averaged against the baseline rather than replacing it; the measurements take
+over as they accumulate. The display tells you which you are looking at
+(`0.40 s/% base` against `0.40 s/% x3`).
+
+`refuel_overhead` is separate: the fixed crew seconds for placing the car and
+the nozzle, charged once on any stop that takes energy. Because it is fixed, it
+never distorts what one more lap of energy costs you — that stays pure flow
+time.
+
+`pit_lane_loss` is the one worth measuring, since it sets what the safety lap
+costs you in time. There is no fuel ratio setting by design — see above.
+
+## Rehearse it
+
+```bat
+run.bat --source sim
+```
+
+The window is marked **PRACTICE - SIMULATED RACE** while it runs, and nothing
+about a practice session is written back to your config - `run.bat` afterwards
+reads the game as usual.
+
+Runs a simulated six-hour Le Mans at 120x, joining with about half an hour left
+and roughly five laps of energy in the car, so you can see the last-stop call
+play out without waiting for a real race. The simulated cars run on virtual
+energy like the real ones. `run.bat --console --source sim` prints the same
+thing as text.
+
+## How the numbers are worked out
+
+1. **Leader's flag.** Their crossings are projected from their position on
+   track and their recent median pace, and the first one at or after the clock
+   expires is the flag. Their remaining stops, estimated from how often they
+   have been pitting, push it later.
+2. **Your lap count.** The same projection for you, including the time your
+   own upcoming stop costs. Your first crossing at or after their flag is where
+   your race ends. (Being *slower* can genuinely save you a lap — the model
+   accounts for it.)
+3. **Energy.** Laps from pit exit to the flag, times your measured %VE per
+   lap, plus reserve, minus what is still aboard when you reach the pumps.
+   Litres are that figure times the fuel ratio.
+4. **Confidence.** Lap times are not constant, so a few thousand runs are
+   simulated using the spread of your own and the leader's recent laps. That
+   gives the odds on each lap count, and `confidence` picks which one to fuel
+   for.
+
+Steps 1–3 feed each other — more fuel means a longer stop, a longer stop means
+you cross the line later, and crossing later can move you to the other side of
+the leader's flag — so it iterates until it settles.
+
+Pace and burn are medians over recent laps with in-laps, out-laps and traffic
+laps discarded, so one lap stuck behind a slower car does not move the number.
+
+### Not trusting the inputs
+
+Every lap count is `time remaining / lap time`, so a wrong clock or a wrong
+lap time silently doubles or halves the fuel figure while looking perfectly
+plausible. A build that named its elapsed time differently once did exactly
+that: elapsed read as zero, "time remaining" became the whole race, and the
+app said 14 laps where the game said 7. So neither input is taken on trust:
+
+- **The race clock is verified against wall time.** The reported time
+  remaining has to count down at one second per second. If it is frozen, in
+  the wrong units, counting up, or reads as the full race with laps already
+  completed, the app refuses to plan and says why, rather than show a number
+  that is confidently wrong.
+- **Lap times are timed independently.** As well as reading the API's lap
+  time, the app times each lap itself from the session clock at your crossings.
+  The API's figure is used while the two agree (it is the more precise); if
+  they disagree by more than 5%, the API field is the suspect and the timed
+  value wins, with a warning.
+
+## Limits worth knowing
+
+- The leader's remaining stops are a guess from their observed stint length.
+  If you know better, set `leader_stops` in the config.
+- If the leader retires or is passed, the app follows whoever is P1 now.
+- It does not touch the game: it reads telemetry and does arithmetic. Setting
+  the energy in the pit menu is still yours to do.
+- Litres are only as right as the fuel ratio. The app tells you where its
+  ratio came from — `config` means you set it, anything else means it worked
+  it out — and warns you if a ratio you pinned disagrees with the car.
+
+## Tests
+
+```bat
+run.bat selftest
+```
+
+## Seeing what is actually in force
+
+```bat
+config.bat
+```
+
+Prints the config file's location, the settings in force, and anything it had
+to ignore. `"source": "sim"` in a config file is always ignored: practice mode
+runs only from the command line, so a stale entry cannot quietly replay a
+simulation when you meant to read the game.
+
+297 tests covering the race-end maths (including both knife-edge cases), the
+advice the overlay gives, the energy model and live fuel-ratio tracking, the
+refuel-rate baseline and its refinement, source selection and fallback, REST
+parsing and reachability, config persistence, the estimators, the energy
+arithmetic and the shared-memory layout detection.

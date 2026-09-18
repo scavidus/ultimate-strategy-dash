@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+dump/
+discover.txt
+# Claude Code local settings and scratch
+.claude/settings.local.json

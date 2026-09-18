@@ -1,0 +1,111 @@
+# LMU Fuel — project context for Claude Code
+
+Live "how much energy to take at the next stop" overlay for timed, multi-class
+Le Mans Ultimate endurance races. Python 3.10+, **stdlib only** (tkinter for the
+window). Developed on Linux, runs on the Windows PC that runs the game. The
+owner is the owner (they/them), who races LMGT3 and will drive this from here.
+
+Read `README.md` for what the app does and `QUICKSTART.txt` for how it is used.
+This file is about how to work on it without undoing decisions already made.
+
+## Run things
+
+```bat
+run.bat                   the overlay (reads the game)
+practice.bat              the overlay against a simulated race (--source sim)
+discover.bat              probe the game's APIs, write discover.txt   <- see Open items
+config.bat                show the settings in force and where they came from
+run.bat selftest          the test suite  (python -m unittest discover -s tests)
+run.bat --console         same numbers as text, in a terminal
+```
+
+`python -m lmufuel --help` lists everything. `launcher.py` + `build-exe.bat`
+make a PyInstaller exe; optional.
+
+## Layout
+
+```
+lmufuel/strategy.py      race-end prediction + fuel maths. Pure, unit-agnostic, heavily tested.
+lmufuel/estimator.py     turns telemetry snapshots into steady inputs (pace, burn, ratio, clock check)
+lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-rate learner
+lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
+lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
+lmufuel/app.py           Engine: source selection/fallback, readout assembly
+lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
+lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
+tests/                   297 tests. UI tests need a display and skip without one.
+```
+
+## Rules that must survive future changes
+
+These were each arrived at the hard way. Do not relax them without asking.
+
+1. **Plan in virtual energy, never litres.** VE is what limits an LMGT3 stint.
+   `plan_stop` is fed %VE/lap, a 100% tank, %VE/s. Litres are display only.
+2. **The fuel ratio is read from the car, never configured.** There is no
+   `fuel_ratio` setting and there must not be one: it can change mid-race.
+   Precedence: telemetry > observed (VE and litres seen together) > inferred
+   (tank size). Litres the app *derived* itself are never fed back as
+   evidence (`Snapshot.fuel_is_reported`) - that would confirm any wrong ratio.
+3. **The current tank level is read from the game, not computed.** The ratio
+   only converts an *amount of energy* to litres.
+4. **Headline numbers are levels to FILL TO** (arrival + add, capped at 100%),
+   because that is what LMU's pit menu asks for. `plan.fill_to*`, not `plan.add`.
+5. **Any chance of an extra lap above 0% -> the recommended load covers it.**
+   Decided in `strategy.plan_stop`, not in the display. `confidence` can only
+   push the count higher. Up to `split_threshold` (10%) both SAFE and RISKY
+   levels are shown; above it, SAFE only. Red = only when the tank cannot hold
+   the safe load (`recommended_limited`).
+6. **Never trust the inputs blindly.** The race clock is verified against wall
+   time (`ClockMonitor`) and the app refuses to plan if it is wrong - a missing
+   elapsed-time field once doubled every lap count. Lap times are also timed
+   independently from crossings and override the API's value on disagreement.
+7. **`source: "sim"` is never honoured from the config file** (practice mode is
+   command-line only) and the window persists only `Config.UI_OWNED` on quit.
+   Both were bugs that replayed a simulation instead of the real race.
+8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
+   stops (`RefuelRateLearner`), never replaced outright by one sample.
+9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
+   exists, red = the tank cannot hold it, neutral = prose. See `LEVEL_COLOUR`.
+10. **The app refuses to show a number it cannot stand behind** rather than
+    guessing. "waiting for ..." is a feature.
+
+## Testing conventions
+
+- Never pin a Monte Carlo percentage in a test; derive it from the plan
+  (`plan.extra_lap_probability`, `chance_label(...)`). Bitten twice.
+- UI tests: construct `Overlay(..., autostart=False)` so the engine's own tick
+  cannot overwrite a rendered readout; use `settle()` before measuring
+  geometry; the test window must be the size `run_window` opens at (620x675),
+  or Tk's packer starves the last-packed widget.
+- Anything that reaches the window must be tested in `render.py` first
+  (`detail_lines`, `advice`, `tank_reading`) - a renamed field once crashed
+  the overlay mid-session because the tkinter path had no coverage.
+- Scenario positions used across tests: `me` at lap fraction 0.70 vs leader at
+  0.5 (210s laps, 2100s left) gives ~1% extra-lap chance; 0.77 gives ~13%;
+  0.84 a coin flip; 0.20 none. Found by sweep; see tests/test_advice.py.
+
+## Verification status
+
+Verified on the owner's PC (Spa, LMGT3): REST API reachable on localhost:6397;
+shared memory readable with the pack=4 layout, telemetry + fuel present.
+
+**Not yet confirmed on real data:** the REST field names. The parser matches
+candidates loosely (`rest.py: FIELDS`, `SESSION_FIELDS`, `FUEL_RATIO_KEYS`,
+`GARAGE_PATHS`) and `discover.bat` prints what the build actually serves.
+
+## Open items
+
+- Get a fresh `discover.txt` from a race session and pin the exact REST field
+  names (clock, VE, fuel, lap times, fuel ratio) instead of candidate lists.
+- Confirm the fuel ratio is found via the garage endpoints (the `fuel ratio:`
+  line in discover output); if not, the swagger path list says where it is.
+- The refuel-rate learner has only been validated against the simulator.
+- Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
+
+## Style
+
+Match the existing code: comments explain *why*, rarely *what*; docstrings on
+anything with a non-obvious rule; keep modules stdlib-only; batch launchers use
+`if errorlevel` (never `%errorlevel%` inside parentheses). Commits: none yet
+beyond the initial import - history starts on the Windows machine.

@@ -1,0 +1,458 @@
+"""Tests for the race-end and fuel maths.
+
+The scenarios here are the ones that actually cost races: the leader arriving
+a few seconds either side of your own crossing of the line.
+"""
+import unittest
+
+from lmufuel.strategy import (
+    CarTiming,
+    FuelSettings,
+    crossing_times,
+    lap_count_distribution,
+    laps_at_confidence,
+    latest_stop_crossing,
+    plan_stop,
+    predict_race_end,
+    spread_stop_delays,
+)
+
+
+class TestCrossings(unittest.TestCase):
+    def test_partial_lap_then_full_laps(self):
+        t = CarTiming(lap_fraction=0.5, lap_time=60.0)
+        self.assertEqual(crossing_times(0.0, t, 3), [30.0, 90.0, 150.0])
+
+    def test_delay_lands_on_the_lap_that_ends_at_that_crossing(self):
+        t = CarTiming(lap_fraction=0.0, lap_time=60.0)
+        self.assertEqual(crossing_times(0.0, t, 3, {2: 45.0}), [60.0, 165.0, 225.0])
+
+    def test_rejects_nonsense_lap_time(self):
+        with self.assertRaises(ValueError):
+            crossing_times(0.0, CarTiming(0.5, 0.0), 3)
+
+
+class TestRaceEnd(unittest.TestCase):
+    def test_leader_runs_one_lap_past_the_clock(self):
+        # Clock expires at 100s. Leader crosses at 30, 90, 150 -> flag at 150.
+        end = predict_race_end(
+            now=0.0, time_remaining=100.0,
+            leader=CarTiming(0.5, 60.0), me=CarTiming(0.5, 60.0),
+        )
+        self.assertAlmostEqual(end.leader_finish_time, 150.0)
+        self.assertEqual(end.leader_laps_remaining, 3)
+
+    def test_just_behind_the_leader_on_track_saves_a_lap(self):
+        # I am marginally behind the leader, so I reach the line just after
+        # they take the flag: three laps and I am done.
+        end = predict_race_end(
+            now=0.0, time_remaining=100.0,
+            leader=CarTiming(0.50, 60.0), me=CarTiming(0.49, 60.0),
+        )
+        self.assertEqual(end.my_laps_remaining, 3)
+        self.assertAlmostEqual(end.buffer, 0.6, places=6)
+
+    def test_just_ahead_of_the_leader_costs_a_whole_lap(self):
+        # I cross the line moments BEFORE the leader takes the flag, so I am
+        # sent out for a full extra lap. This is the case that strands you.
+        end = predict_race_end(
+            now=0.0, time_remaining=100.0,
+            leader=CarTiming(0.50, 60.0), me=CarTiming(0.51, 60.0),
+        )
+        self.assertEqual(end.my_laps_remaining, 4)
+        self.assertAlmostEqual(end.buffer, 59.4, places=6)
+
+    def test_buffer_is_the_margin_before_an_extra_lap(self):
+        me = CarTiming(0.49, 60.0)
+        end = predict_race_end(0.0, 100.0, CarTiming(0.50, 60.0), me)
+        self.assertAlmostEqual(end.buffer, 0.6, places=6)
+
+        def leader_delayed_by(seconds):
+            # Drop the leader back on track so every crossing lands later.
+            return predict_race_end(
+                0.0, 100.0, CarTiming(0.50 - seconds / 60.0, 60.0), me
+            )
+
+        # Inside the buffer nothing changes; past it I am sent out again.
+        self.assertEqual(leader_delayed_by(0.5).my_laps_remaining,
+                         end.my_laps_remaining)
+        self.assertEqual(leader_delayed_by(0.7).my_laps_remaining,
+                         end.my_laps_remaining + 1)
+
+    def test_going_slower_can_save_you_a_lap(self):
+        # Counter-intuitive but real: dropping a second a lap moves your
+        # crossing to the far side of the leader's flag.
+        fast = predict_race_end(0.0, 100.0, CarTiming(0.5, 60.0), CarTiming(0.51, 60.0))
+        slow = predict_race_end(0.0, 100.0, CarTiming(0.5, 60.0), CarTiming(0.51, 61.0))
+        self.assertEqual(fast.my_laps_remaining, 4)
+        self.assertEqual(slow.my_laps_remaining, 3)
+
+    def test_my_own_pit_stop_delays_my_crossings(self):
+        # A 50s stop on lap 1 pushes my remaining crossings back, which here
+        # drops me onto the far side of the leader's flag.
+        end = predict_race_end(
+            0.0, 100.0, CarTiming(0.5, 60.0), CarTiming(0.51, 60.0),
+            my_stop_delays={1: 50.0},
+        )
+        self.assertEqual(end.my_laps_remaining, 3)
+
+    def test_leader_stop_pushes_the_finish_back(self):
+        no_stop = predict_race_end(0.0, 600.0, CarTiming(0.0, 60.0), CarTiming(0.0, 60.0))
+        one_stop = predict_race_end(
+            0.0, 600.0,
+            CarTiming(0.0, 60.0, pit_stops_remaining=1, pit_loss=45.0),
+            CarTiming(0.0, 60.0),
+        )
+        self.assertGreater(one_stop.leader_finish_time, no_stop.leader_finish_time)
+
+    def test_leader_flag_ends_race_even_if_i_am_a_lap_down(self):
+        # Class-agnostic: a much faster leader still sets the flag, and my slow
+        # car simply finishes its current lap.
+        end = predict_race_end(0.0, 100.0, CarTiming(0.5, 45.0), CarTiming(0.5, 90.0))
+        self.assertGreaterEqual(end.my_laps_remaining, 1)
+        self.assertGreaterEqual(end.my_finish_time, end.leader_finish_time)
+
+    def test_i_am_the_leader(self):
+        end = predict_race_end(0.0, 100.0, CarTiming(0.5, 60.0), CarTiming(0.5, 60.0),
+                               i_am_leader=True)
+        self.assertEqual(end.my_laps_remaining, end.leader_laps_remaining)
+        self.assertEqual(end.buffer, 0.0)
+
+
+class TestStopSpreading(unittest.TestCase):
+    def test_stops_are_spread_and_total_is_preserved(self):
+        d = spread_stop_delays(2, 45.0, 30)
+        self.assertAlmostEqual(sum(d.values()), 90.0)
+        self.assertEqual(len(d), 2)
+
+    def test_no_stops_no_delays(self):
+        self.assertEqual(spread_stop_delays(0, 45.0, 30), {})
+
+
+class TestDistribution(unittest.TestCase):
+    def test_probabilities_sum_to_one(self):
+        d = lap_count_distribution(0.0, 600.0, CarTiming(0.5, 60.0), CarTiming(0.5, 62.0),
+                                   sigma_leader=1.0, sigma_me=1.0, runs=400, seed=1)
+        self.assertAlmostEqual(sum(d.values()), 1.0, places=6)
+
+    def test_knife_edge_splits_the_outcomes(self):
+        # Sitting right on the boundary, both lap counts should be live.
+        d = lap_count_distribution(0.0, 1200.0, CarTiming(0.5, 60.0), CarTiming(0.5, 60.0),
+                                   sigma_leader=2.0, sigma_me=2.0, runs=1500, seed=7)
+        self.assertGreaterEqual(len(d), 2)
+        self.assertLess(max(d.values()), 0.98)
+
+    def test_confidence_picks_the_covering_lap_count(self):
+        self.assertEqual(laps_at_confidence({10: 0.5, 11: 0.45, 12: 0.05}, 0.90), 11)
+        self.assertEqual(laps_at_confidence({10: 0.5, 11: 0.45, 12: 0.05}, 0.99), 12)
+        self.assertEqual(laps_at_confidence({10: 1.0}, 0.90), 10)
+
+
+class TestFuel(unittest.TestCase):
+    def setUp(self):
+        self.s = FuelSettings(
+            fuel_per_lap=4.0, tank_capacity=100.0, reserve=1.0, refuel_rate=2.5,
+            pit_lane_loss=40.0, pit_exit_fraction=0.0, pit_lane_fuel=0.0,
+        )
+
+    def plan(self, **kw):
+        base = dict(
+            now=0.0, time_remaining=600.0,
+            leader=CarTiming(0.5, 60.0), me=CarTiming(0.5, 60.0),
+            fuel_now=20.0, settings=self.s, laps_before_stop=1,
+            sigma_leader=0.0, sigma_me=0.0, mc_runs=50, seed=3,
+        )
+        base.update(kw)
+        return plan_stop(**base)
+
+    def test_fuel_covers_the_laps_left_after_the_stop_plus_reserve(self):
+        p = self.plan()
+        self.assertEqual(p.laps_after_stop, p.laps_to_flag - 1)
+        self.assertAlmostEqual(p.fuel_needed, p.laps_after_stop * 4.0 + 1.0)
+
+    def test_add_accounts_for_fuel_already_aboard(self):
+        p = self.plan(fuel_now=20.0)
+        # Half a lap to the pits burns 2.0 L, so 18 L is still in the tank.
+        self.assertAlmostEqual(p.fuel_at_stop, 18.0)
+        self.assertAlmostEqual(p.add, max(0.0, p.fuel_needed - 18.0))
+
+    def test_one_extra_lap_costs_exactly_one_lap_of_fuel(self):
+        p = self.plan()
+        self.assertAlmostEqual(p.extra_lap_litres, 4.0, places=6)
+        self.assertAlmostEqual(p.extra_lap_seconds, 4.0 / 2.5, places=6)
+
+    def test_tank_capacity_is_respected_and_flagged(self):
+        small = FuelSettings(fuel_per_lap=4.0, tank_capacity=10.0, reserve=1.0,
+                             pit_exit_fraction=0.0, pit_lane_fuel=0.0)
+        p = self.plan(settings=small, fuel_now=5.0, time_remaining=3600.0)
+        self.assertTrue(p.tank_limited)
+        self.assertLessEqual(p.fuel_at_stop + p.add, 10.0 + 1e-9)
+
+    def test_no_fuel_needed_when_the_flag_falls_before_the_stop(self):
+        p = self.plan(time_remaining=10.0, laps_before_stop=3)
+        self.assertTrue(p.finishes_before_stop)
+        self.assertEqual(p.add, 0.0)
+
+    def test_recommended_load_is_never_below_the_expected_load(self):
+        p = self.plan(sigma_leader=2.0, sigma_me=2.0, mc_runs=800)
+        self.assertGreaterEqual(p.recommended_laps, p.laps_to_flag)
+        self.assertGreaterEqual(p.recommended_add, p.add - 1e-9)
+
+    def test_refuel_time_follows_the_litres(self):
+        p = self.plan(fuel_now=5.0)
+        self.assertAlmostEqual(p.refuel_time, p.add / 2.5, places=6)
+
+    def test_longer_stop_is_reflected_in_pit_loss(self):
+        p = self.plan(fuel_now=5.0)
+        self.assertAlmostEqual(p.pit_loss, 40.0 + p.stop_time, places=1)
+
+    def test_tyre_change_absorbs_the_refuel_time(self):
+        s = FuelSettings(fuel_per_lap=4.0, tank_capacity=100.0, reserve=1.0,
+                         refuel_rate=2.5, pit_lane_loss=40.0, other_service_time=30.0,
+                         pit_exit_fraction=0.0, pit_lane_fuel=0.0)
+        p = self.plan(settings=s)
+        self.assertAlmostEqual(p.stop_time, 30.0)
+
+    def test_pit_exit_fraction_shortens_the_out_lap(self):
+        s = FuelSettings(fuel_per_lap=4.0, reserve=0.0, pit_exit_fraction=0.25,
+                         pit_lane_fuel=0.0)
+        p = self.plan(settings=s)
+        self.assertAlmostEqual(p.fuel_needed, (p.laps_after_stop - 0.25) * 4.0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
+
+
+class TestSaveLapMargin(unittest.TestCase):
+    """The other side of the knife edge: fuel you nearly did not need."""
+
+    def test_reports_how_much_earlier_would_have_saved_a_lap(self):
+        # I cross at 29.4 / 89.4 / 149.4 / 209.4; the leader's flag is at 150,
+        # so I am sent out again having crossed just 0.6s too early.
+        end = predict_race_end(0.0, 100.0, CarTiming(0.50, 60.0), CarTiming(0.51, 60.0))
+        self.assertEqual(end.my_laps_remaining, 4)
+        self.assertAlmostEqual(end.save_lap_threshold, 0.6, places=6)
+
+    def test_the_two_margins_add_up_to_a_lap(self):
+        end = predict_race_end(0.0, 100.0, CarTiming(0.50, 60.0), CarTiming(0.51, 60.0))
+        self.assertAlmostEqual(end.buffer + end.save_lap_threshold, 60.0, places=6)
+
+    def test_no_saving_available_on_your_final_lap(self):
+        end = predict_race_end(0.0, 10.0, CarTiming(0.5, 60.0), CarTiming(0.5, 60.0))
+        self.assertEqual(end.my_laps_remaining, 1)
+        self.assertEqual(end.save_lap_threshold, float("inf"))
+
+
+class TestLatestStop(unittest.TestCase):
+    """How much longer you can stay out decides if this really is the last stop."""
+
+    def setUp(self):
+        self.s = FuelSettings(fuel_per_lap=4.0, tank_capacity=100.0,
+                              pit_lane_fuel=0.0, pit_exit_fraction=0.0)
+
+    def test_counts_whole_laps_the_tank_can_still_do(self):
+        # On the line with 14 L at 4 L/lap: cross with 10, 6, 2 left, then dry.
+        # So the third crossing is the last one you can pit on.
+        self.assertEqual(latest_stop_crossing(14.0, 0.0, self.s), 3)
+
+    def test_position_on_the_lap_is_taken_into_account(self):
+        # Half a lap already done means only 2 L to reach the first crossing.
+        self.assertEqual(latest_stop_crossing(14.0, 0.5, self.s), 4)
+        self.assertEqual(latest_stop_crossing(12.0, 0.5, self.s), 3)
+
+    def test_an_exact_fit_still_counts(self):
+        # 14 L from half distance is exactly enough to reach the 4th crossing.
+        self.assertEqual(latest_stop_crossing(14.0, 0.5, self.s), 4)
+
+    def test_nearly_dry_means_pit_now(self):
+        self.assertEqual(latest_stop_crossing(0.5, 0.9, self.s), 1)
+        self.assertEqual(latest_stop_crossing(0.0, 0.5, self.s), 1)
+
+    def test_pit_lane_fuel_is_reserved(self):
+        s = FuelSettings(fuel_per_lap=4.0, pit_lane_fuel=2.5,
+                         pit_exit_fraction=0.0)
+        self.assertEqual(latest_stop_crossing(14.0, 0.0, s), 2)
+
+    def test_plan_reports_it_and_flags_a_genuine_last_stop(self):
+        p = plan_stop(
+            now=0.0, time_remaining=600.0,
+            leader=CarTiming(0.5, 60.0), me=CarTiming(0.0, 60.0),
+            fuel_now=14.0, settings=self.s, sigma_leader=0.0, sigma_me=0.0,
+            mc_runs=50, seed=2,
+        )
+        self.assertEqual(p.latest_possible_stop, 3)
+        self.assertTrue(p.is_last_stop)
+
+    def test_not_the_last_stop_when_the_tank_cannot_cover_the_rest(self):
+        small = FuelSettings(fuel_per_lap=4.0, tank_capacity=8.0,
+                             pit_lane_fuel=0.0, pit_exit_fraction=0.0)
+        p = plan_stop(
+            now=0.0, time_remaining=3600.0,
+            leader=CarTiming(0.5, 60.0), me=CarTiming(0.0, 60.0),
+            fuel_now=8.0, settings=small, sigma_leader=0.0, sigma_me=0.0,
+            mc_runs=50, seed=2,
+        )
+        self.assertFalse(p.is_last_stop)
+
+
+
+
+class TestExtraLapRule(unittest.TestCase):
+    """Any chance of an extra lap, and the recommended load covers it."""
+
+    S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                     refuel_rate=2.5, pit_exit_fraction=0.05, pit_lane_fuel=0.3)
+
+    def plan(self, my_fraction, **kw):
+        base = dict(now=0.0, time_remaining=2100.0,
+                    leader=CarTiming(0.5, 210.0), me=CarTiming(my_fraction, 210.0),
+                    fuel_now=25.0, settings=self.S, sigma_leader=2.5, sigma_me=2.5,
+                    mc_runs=1500, seed=7)
+        base.update(kw)
+        return plan_stop(**base)
+
+    def test_no_chance_means_the_exact_amount(self):
+        p = self.plan(0.20)
+        self.assertEqual(p.extra_lap_probability, 0.0)
+        self.assertEqual(p.recommended_laps, p.laps_to_flag)
+        self.assertFalse(p.extra_lap_covered)
+
+    def test_a_small_chance_still_adds_the_lap(self):
+        p = self.plan(0.70)
+        self.assertTrue(0.0 < p.extra_lap_probability < 0.05)
+        self.assertEqual(p.recommended_laps, p.laps_to_flag + 1)
+        self.assertTrue(p.extra_lap_covered)
+        self.assertAlmostEqual(p.recommended_add, p.add_one_more_lap)
+
+    def test_whatever_the_confidence_level_says(self):
+        for conf in (0.50, 0.75, 0.90, 0.99):
+            p = self.plan(0.70, confidence=conf)
+            self.assertEqual(p.recommended_laps, p.laps_to_flag + 1, conf)
+
+    def test_confidence_can_only_push_higher_never_lower(self):
+        base = self.plan(0.77, confidence=0.90)
+        cautious = self.plan(0.77, confidence=0.999)
+        self.assertGreater(base.extra_lap_probability, 0.0)
+        self.assertGreaterEqual(base.recommended_laps, base.laps_to_flag + 1)
+        self.assertGreaterEqual(cautious.recommended_laps, base.recommended_laps)
+
+    def test_the_stop_is_timed_for_the_load_actually_taken(self):
+        from lmufuel.strategy import service_time
+        p = self.plan(0.77)
+        self.assertGreater(p.recommended_add, p.add)
+        _, stop_for_rec = service_time(p.recommended_add, self.S)
+        self.assertAlmostEqual(p.pit_loss, self.S.pit_lane_loss + stop_for_rec, places=1)
+
+    def test_a_tight_tank_is_still_the_last_stop_but_uncovered(self):
+        probe = self.plan(0.70)
+        cap = probe.fuel_at_stop + (probe.add + probe.add_one_more_lap) / 2.0
+        tight = FuelSettings(fuel_per_lap=7.4, tank_capacity=cap, reserve=1.0,
+                             refuel_rate=2.5, pit_exit_fraction=0.05,
+                             pit_lane_fuel=0.3)
+        p = self.plan(0.70, settings=tight)
+        self.assertTrue(p.is_last_stop)
+        self.assertTrue(p.recommended_limited)
+        self.assertFalse(p.extra_lap_covered)
+
+
+class TestDistributionGating(unittest.TestCase):
+    """Odds are only offered when they mean something - and stay affordable."""
+
+    S = FuelSettings(fuel_per_lap=4.3, tank_capacity=110.0)
+
+    def plan(self, hours, **kw):
+        return plan_stop(
+            now=0.0, time_remaining=hours * 3600.0,
+            leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+            fuel_now=60.0, settings=self.S,
+            sigma_leader=1.6, sigma_me=2.2, mc_runs=800, seed=5, **kw
+        )
+
+    def test_odds_are_given_near_the_flag(self):
+        p = self.plan(0.5)
+        self.assertTrue(p.distribution_available)
+        self.assertTrue(p.lap_probabilities)
+        self.assertAlmostEqual(sum(p.lap_probabilities.values()), 1.0, places=6)
+
+    def test_no_odds_claimed_hours_from_the_end(self):
+        p = self.plan(24.0)
+        self.assertFalse(p.distribution_available)
+        self.assertEqual(p.lap_probabilities, {})
+        self.assertTrue(any("too far out" in n for n in p.notes))
+
+    def test_fuel_is_still_calculated_when_odds_are_skipped(self):
+        p = self.plan(24.0)
+        self.assertGreater(p.laps_to_flag, 25)
+        self.assertEqual(p.recommended_laps, p.laps_to_flag)
+        self.assertGreater(p.recommended_add, 0.0)
+
+    def test_a_long_race_update_stays_cheap(self):
+        import time
+        t0 = time.perf_counter()
+        self.plan(24.0)
+        self.assertLess(time.perf_counter() - t0, 0.05)
+
+    def test_the_threshold_is_configurable(self):
+        self.assertTrue(self.plan(2.0, mc_max_laps=200).distribution_available)
+        self.assertFalse(self.plan(0.5, mc_max_laps=2).distribution_available)
+
+
+class TestRefuelOverhead(unittest.TestCase):
+    """Crew time either side of the fill is a fixed cost, not a per-litre one."""
+
+    S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                     refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
+                     pit_exit_fraction=0.0, pit_lane_fuel=0.0)
+
+    def test_flow_time_matches_the_baseline_rate(self):
+        from lmufuel.strategy import service_time
+        # 0.4 s per 1%, so 40% takes 16s of flow plus 3s of crew work.
+        fuelling, stop = service_time(40.0, self.S)
+        self.assertAlmostEqual(fuelling, 40.0 / 2.5 + 3.0)
+        self.assertAlmostEqual(stop, 19.0)
+
+    def test_a_full_fill_is_about_forty_seconds_of_flow(self):
+        from lmufuel.strategy import service_time
+        fuelling, _ = service_time(100.0, self.S)
+        self.assertAlmostEqual(fuelling - self.S.refuel_overhead, 40.0)
+
+    def test_no_overhead_when_no_energy_is_taken(self):
+        from lmufuel.strategy import service_time
+        fuelling, stop = service_time(0.0, self.S)
+        self.assertEqual(fuelling, 0.0)
+        self.assertEqual(stop, 0.0)
+
+    def test_tyres_running_in_parallel_can_absorb_the_whole_fill(self):
+        from lmufuel.strategy import service_time
+        s = FuelSettings(fuel_per_lap=7.4, refuel_rate=2.5, refuel_overhead=3.0,
+                         other_service_time=30.0)
+        fuelling, stop = service_time(20.0, s)
+        self.assertAlmostEqual(fuelling, 11.0)
+        self.assertAlmostEqual(stop, 30.0)
+
+    def test_the_marginal_cost_of_one_more_lap_excludes_the_overhead(self):
+        # The extra lap costs only the flow time for its energy: the crew
+        # overhead is paid either way, so it must not inflate the comparison.
+        p = plan_stop(
+            now=0.0, time_remaining=2400.0,
+            leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+            fuel_now=30.0, settings=self.S,
+            sigma_leader=0.0, sigma_me=0.0, mc_runs=50, seed=3,
+        )
+        self.assertAlmostEqual(p.extra_lap_litres, 7.4, places=6)
+        self.assertAlmostEqual(p.extra_lap_seconds, 7.4 / 2.5, places=6)
+
+    def test_overhead_lengthens_the_stop_and_so_the_pit_loss(self):
+        def loss(overhead):
+            s = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                             refuel_rate=2.5, refuel_overhead=overhead,
+                             pit_lane_loss=45.0, pit_exit_fraction=0.0,
+                             pit_lane_fuel=0.0)
+            return plan_stop(
+                now=0.0, time_remaining=2400.0,
+                leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+                fuel_now=30.0, settings=s, sigma_leader=0.0, sigma_me=0.0,
+                mc_runs=50, seed=3,
+            ).pit_loss
+        self.assertAlmostEqual(loss(6.0) - loss(0.0), 6.0, places=1)

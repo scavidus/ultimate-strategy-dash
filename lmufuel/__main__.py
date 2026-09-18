@@ -1,0 +1,193 @@
+"""Command line entry point.
+
+    python -m lmufuel                  open the overlay window
+    python -m lmufuel --console        print the same numbers to a terminal
+    python -m lmufuel --source sim     rehearse against a simulated race
+    python -m lmufuel discover         report what your LMU install exposes
+    python -m lmufuel selftest         run the maths against known scenarios
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from dataclasses import asdict
+import sys
+import time
+
+from .app import Engine, build_source, connect
+from .config import Config, default_config_path
+from .render import format_readout
+
+
+def cmd_console(cfg: Config, args) -> int:
+    engine = Engine(cfg)
+    try:
+        desc = engine.connect()
+    except Exception as exc:
+        print(f"Could not connect:\n{exc}", file=sys.stderr)
+        return 2
+    engine.laps_before_stop = args.stop_in
+    for note in getattr(cfg, "load_notes", []):
+        print(f"  note: {note}")
+    print(f"Source: {desc}\nCtrl-C to stop.\n")
+    interval = 1.0 / max(cfg.update_hz, 0.5)
+    try:
+        while True:
+            engine.poll()
+            r = engine.readout()
+            sys.stdout.write("\x1b[2J\x1b[H")
+            print(format_readout(r))
+            time.sleep(max(interval, 0.25))
+    except KeyboardInterrupt:
+        print()
+        return 0
+    finally:
+        engine.close()
+
+
+def cmd_discover(cfg: Config, args) -> int:
+    """Report exactly what this machine exposes, for diagnosing a bad setup."""
+    which = args.source if args.source != "auto" else None
+    print(f"config: {default_config_path()}\n")
+
+    if which in (None, "rest"):
+        from .sources.rest import LmuRestSource
+        print("== LMU REST API ==")
+        info = LmuRestSource(cfg.rest_base).discover()
+
+        # Lead with the conclusions, so nothing that matters gets truncated.
+        print(f"  reachable : {info.get('reachable')}  "
+              f"({info.get('reachable_detail', '')})")
+        if "hint" in info:
+            print(f"  hint      : {info['hint']}")
+        print(f"  fuel ratio: {info.get('fuel_ratio_found')}")
+        parsed = info.get("parsed")
+        if isinstance(parsed, dict):
+            print("  parsed    :")
+            for key, value in parsed.items():
+                print(f"      {key:16s} {value}")
+        elif parsed:
+            print(f"  parsed    : {parsed}")
+        print(f"  validation: {info.get('validation', 'not attempted')}")
+        if "session_fields_seen" in info:
+            print(f"  clock     : found {info.get('clock_fields_found')}")
+            print(f"  session fields seen: {', '.join(info['session_fields_seen'])}")
+
+        paths = info.get("swagger_paths")
+        if paths:
+            print(f"\n  -- endpoints this build serves "
+                  f"({len(paths)}, from {info.get('swagger_source')}) --")
+            for path in paths:
+                print(f"      {path}")
+        elif "swagger_html" in info:
+            print(f"\n  swagger UI at {cfg.rest_base}{info['swagger_html']} "
+                  f"(no machine-readable spec found)")
+        else:
+            print("\n  no swagger spec served by this build")
+
+        print("\n  -- raw payloads --")
+        print(json.dumps(info.get("endpoints", {}), indent=2, default=str)[:60000])
+        print()
+
+    if which in (None, "sharedmem"):
+        from .sources.sharedmem import LAYOUTS, LmuSharedMemorySource
+        import ctypes
+        print("== Shared memory ==")
+        for pack, layout in LAYOUTS.items():
+            print(f"  layout pack={pack}: scoring="
+                  f"{ctypes.sizeof(layout['rF2Scoring'])} bytes, telemetry="
+                  f"{ctypes.sizeof(layout['rF2Telemetry'])} bytes")
+        src = LmuSharedMemorySource(tank_capacity=cfg.tank_capacity)
+        try:
+            src.open()
+        except Exception as exc:
+            print(f"  not available: {exc}")
+        else:
+            print(f"  opened: {src.describe()}")
+            ok, problems = src.validate()
+            print(f"  validation: {'PASS' if ok else 'FAIL'}")
+            for p in problems:
+                print(f"    - {p}")
+            snap = src.read()
+            if snap:
+                print(f"  track   : {snap.track_name} ({snap.track_length:.0f} m)")
+                print(f"  clock   : {snap.session_time_remaining:.0f}s remaining")
+                print(f"  fuel    : {snap.fuel:.2f} / {snap.fuel_capacity:.1f} L")
+                print(f"  cars    : {len(snap.cars)}")
+                for c in snap.cars[:6]:
+                    print(f"    P{c.place_overall:<3d} {c.driver[:20]:20s} "
+                          f"{c.car_class[:10]:10s} lap {c.laps_completed:3d} "
+                          f"{c.lap_distance:8.1f} m last {c.last_lap_time:7.2f}"
+                          f"{'  <- you' if c.is_player else ''}")
+            if args.dump:
+                written = src.dump(args.dump)
+                print(f"  raw buffers written to: {', '.join(written)}")
+            src.close()
+    return 0
+
+
+def cmd_selftest(cfg: Config, args) -> int:
+    import unittest
+    loader = unittest.TestLoader()
+    suite = loader.discover("tests")
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def cmd_gui(cfg: Config, args) -> int:
+    from .ui import run_window
+    return run_window(cfg, stop_in=args.stop_in, config_path=args.config)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="lmufuel",
+        description="Live fuel-to-add calculator for timed Le Mans Ultimate races.",
+    )
+    ap.add_argument("command", nargs="?", default="run",
+                    choices=["run", "discover", "selftest", "config"])
+    ap.add_argument("--console", action="store_true",
+                    help="print to the terminal instead of opening a window")
+    ap.add_argument("--source", default=None,
+                    choices=["auto", "sharedmem", "rest", "sim"],
+                    help="override the telemetry source")
+    ap.add_argument("--stop-in", type=int, default=1, metavar="N",
+                    help="pit on your Nth crossing of the line (default 1)")
+    ap.add_argument("--config", default=None, help="path to config.json")
+    ap.add_argument("--dump", default=None, metavar="DIR",
+                    help="discover: save raw shared memory buffers here")
+    ap.add_argument("--write-config", action="store_true",
+                    help="write a config file with the current defaults and exit")
+    args = ap.parse_args(argv)
+
+    cfg = Config.load(args.config)
+    if args.source:
+        cfg.source = args.source
+    if args.write_config:
+        print(f"wrote {cfg.save(args.config)}")
+        return 0
+
+    if args.command == "config":
+        path = args.config or default_config_path()
+        print(f"config file : {path}")
+        print(f"exists      : {os.path.exists(path)}")
+        for note in getattr(cfg, "load_notes", []):
+            print(f"note        : {note}")
+        print(f"\neffective source: {cfg.source}")
+        print("\nsettings in force:")
+        for key, value in sorted(asdict(cfg).items()):
+            print(f"    {key:28s} {value}")
+        return 0
+
+    if args.command == "discover":
+        if args.source is None:
+            args.source = "auto"
+        return cmd_discover(cfg, args)
+    if args.command == "selftest":
+        return cmd_selftest(cfg, args)
+    return cmd_console(cfg, args) if args.console else cmd_gui(cfg, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

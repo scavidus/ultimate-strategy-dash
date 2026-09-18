@@ -1,0 +1,153 @@
+"""User settings, stored as JSON next to the app (or in %APPDATA%)."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any, ClassVar, Optional
+
+
+# Sources the app can be pointed at.
+VALID_SOURCES = {"auto", "rest", "sharedmem", "sim"}
+
+# ...and those that may only come from the command line. Practice mode must
+# never be reachable from a file: a config that silently replays a simulation
+# looks exactly like a working app reading the wrong race.
+RUNTIME_ONLY_SOURCES = {"sim"}
+
+
+def default_config_path() -> str:
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return os.path.join(appdata, "lmufuel", "config.json")
+    return os.path.join(
+        os.path.expanduser("~"), ".config", "lmufuel", "config.json"
+    )
+
+
+@dataclass
+class Config:
+    # Set by `load`; not a field, so it is never saved back to the file.
+    load_notes: ClassVar[list] = []
+
+    # Where telemetry comes from: auto, sharedmem, rest, sim.
+    source: str = "auto"
+    rest_base: str = "http://localhost:6397"
+    tank_capacity: float = 0.0        # litres; 0 = take it from telemetry
+    update_hz: float = 4.0
+
+    # Everything is planned in virtual energy, because that is what limits the
+    # stint. Litres are shown alongside, via the fuel ratio.
+    #
+    # There is deliberately no fuel_ratio setting. It lives in the car, it can
+    # be changed mid-race, and a copy kept here would silently scale every
+    # litre figure the app shows. It is read from the game, every stint.
+    reserve_energy: float = 1.0       # % of VE still aboard at the flag
+    # Community baseline: about 0.4 s to take on 1% of VE, so a full 100% fill
+    # is roughly 40 s of flow. Your own stops refine this as they are seen.
+    refuel_seconds_per_percent: float = 0.40
+    refuel_overhead: float = 3.0      # crew seconds either side of the fill
+    pit_lane_energy: float = 0.3      # %VE used crawling through the lane
+    pit_lane_loss: float = 45.0       # seconds lost in the lane, service excluded
+    other_service_time: float = 0.0   # tyres / driver change, parallel to fuelling
+    pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
+
+    # How much margin you want on the lap count.
+    confidence: float = 0.90
+    # Up to this chance of an extra lap, the overlay shows BOTH loads - the safe
+    # one that covers it and the risky exact one - so the gamble is yours to
+    # take. Above it, only the safe load is shown.
+    split_threshold: float = 0.10
+    mc_runs: int = 1500
+    mc_max_laps: int = 25       # only put odds on the lap count inside this
+
+    # Leader assumptions. null = estimate from their observed stint length.
+    leader_stops: Optional[int] = None
+    leader_pit_loss: float = 50.0
+
+    # Manual overrides, used when telemetry cannot supply them.
+    manual_energy_per_lap: Optional[float] = None    # %VE per lap
+    manual_my_pace: Optional[float] = None
+    manual_leader_pace: Optional[float] = None
+
+    # Window.
+    show_details: bool = False        # the small print; `d` toggles it
+    always_on_top: bool = True
+    opacity: float = 0.92
+    scale: float = 1.0
+    window_x: Optional[int] = None
+    window_y: Optional[int] = None
+
+    rest_field_overrides: dict = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Optional[str] = None) -> "Config":
+        path = path or default_config_path()
+        if not os.path.exists(path):
+            return cls()
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            return cls()
+        known = {f.name for f in fields(cls)}
+        cfg = cls(**{k: v for k, v in data.items() if k in known})
+        cfg.load_notes = cfg._sanitise(path)
+        return cfg
+
+    def _sanitise(self, path: str) -> list[str]:
+        """Reject anything in the file that must not have been there.
+
+        `load_notes` is a plain attribute rather than a field, so it is never
+        written back out by `save`.
+        """
+        notes: list[str] = []
+        if self.source in RUNTIME_ONLY_SOURCES:
+            notes.append(
+                f'ignoring "source": "{self.source}" found in {path} - practice '
+                f"mode only runs from the command line (practice.bat). Reading "
+                f"the game instead."
+            )
+            self.source = "auto"
+        elif self.source not in VALID_SOURCES:
+            notes.append(
+                f'ignoring unknown "source": "{self.source}" in {path}; '
+                f"using auto"
+            )
+            self.source = "auto"
+        return notes
+
+    def save(self, path: Optional[str] = None) -> str:
+        path = path or default_config_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(asdict(self), fh, indent=2)
+        return path
+
+    # Settings the overlay window itself owns and may write back. Everything
+    # else in the file belongs to the user and must be left alone.
+    UI_OWNED = ("window_x", "window_y", "confidence", "show_details")
+
+    def persist_ui_state(self, path: Optional[str] = None) -> str:
+        """Save window position and the like, without touching anything else.
+
+        Deliberately re-reads the file and updates only `UI_OWNED`. Writing the
+        whole in-memory config back would persist command-line overrides: after
+        a session started with `--source sim`, quitting would leave
+        `"source": "sim"` in the file and every later run would replay the
+        simulator instead of reading the game.
+        """
+        path = path or default_config_path()
+        on_disk = Config.load(path)
+        for name in self.UI_OWNED:
+            setattr(on_disk, name, getattr(self, name))
+        return on_disk.save(path)
+
+    def describe_overrides(self) -> list[str]:
+        out = []
+        for name, value in (("energy/lap", self.manual_energy_per_lap),
+                            ("your pace", self.manual_my_pace),
+                            ("leader pace", self.manual_leader_pace)):
+            if value:
+                out.append(f"{name} forced to {value}")
+        return out

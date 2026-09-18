@@ -1,0 +1,8 @@
+# Batch files must be CRLF on Windows or cmd.exe misparses multi-line blocks.
+*.bat text eol=crlf
+# Everything else stays LF regardless of platform.
+*.py  text eol=lf
+*.md  text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.png binary

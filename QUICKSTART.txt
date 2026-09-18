@@ -1,0 +1,172 @@
+LMU FUEL - QUICK START
+======================
+
+Everything here runs on the PC you play on. Shared memory is local and the
+REST API is on localhost, so it cannot watch the game from another machine.
+
+
+1. INSTALL PYTHON  (once)
+-------------------------
+   https://www.python.org/downloads/windows/
+   On the FIRST screen of the installer, tick "Add python.exe to PATH".
+   Nothing else to install - the app has no other dependencies.
+
+
+2. CHECK IT CAN SEE THE GAME  (once)
+------------------------------------
+   Start LMU and get into a RACE session - on track, engine running.
+   Alt-tab out, then double-click:      discover.bat
+
+   It writes discover.txt. Open it and look for:
+
+     == LMU REST API ==        "reachable": true, and a list of endpoints
+     == Shared memory ==       "validation: PASS"   (only if you installed
+                               the plugin - it is optional, see step 5)
+
+   At least ONE of those must work. If neither does, the app has nothing to
+   read and step 4 will just say so.
+
+
+3. FUEL RATIO  (nothing to do)
+------------------------------
+   The app reads the Fuel Ratio from the car, continuously, because you can
+   change it mid-race. There is no setting for it and you should not write it
+   down anywhere.
+
+   The overlay shows where it got the ratio from, bottom right:
+     ratio 0.840 telemetry   the car told us. Good.
+     ratio 0.840 observed    worked out exactly from VE and litres. Good.
+     ratio 0.840 inferred    guessed from the tank size. Litres approximate.
+     ratio unknown           no ratio. %VE still correct, litres not shown.
+
+   The ratio is ONLY used to turn the amount to add into litres. The current
+   tank level is read straight from the game, not calculated:
+
+     energy 26.7 %  = 22.4 L     the game reported 22.4 L
+     energy 26.7 %  ~ 22.4 L     no fuel reading; worked out from VE x ratio
+
+   The %VE number - the one you type into the pit menu - is never affected by
+   the ratio at all, even when it is unknown.
+
+   Worth setting in the config once you know them:
+     run.bat --write-config
+     "pit_lane_loss"       seconds lost driving the pit lane vs staying out
+     "other_service_time"  tyre/driver change time, if you do them
+
+
+4. REHEARSE  (before you need it)
+---------------------------------
+   practice.bat
+
+   The window is marked PRACTICE - SIMULATED RACE in red while it runs, so it
+   cannot be mistaken for a live session. Practice settings are never written
+   to your config: run.bat afterwards goes back to reading the game.
+
+   Runs a simulated 6-hour Le Mans at 120x, joining ~30 minutes from the end
+   with about five laps of energy left. Watch the ADD figure move as the
+   leader circulates. No game required. Close the window when done.
+
+
+5. OPTIONAL: THE SHARED MEMORY PLUGIN
+-------------------------------------
+   Only needed if the REST API does not report your energy (step 2 will have
+   told you). Copy rFactor2SharedMemoryMapPlugin64.dll into:
+
+     ...\steamapps\common\Le Mans Ultimate\Plugins\
+
+   A known-good copy ships with CrewChief under
+   CrewChiefV4\plugins\rFactor 2\Bin64\Plugins\, or get it from
+   https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin
+
+   Then in ...\Le Mans Ultimate\UserData\player\CustomPluginVariables.JSON:
+
+     "rFactor2SharedMemoryMapPlugin64.dll": { " Enabled": 1,
+                                              "EnableDirectMemoryAccess": 1 }
+
+   Restart LMU. (Yes, the space before "Enabled" is real.)
+
+
+6. RACE WITH IT
+---------------
+   Run LMU in WINDOWED or BORDERLESS mode. An always-on-top window cannot
+   draw over exclusive fullscreen.
+
+   Start run.bat any time from the green flag. Drag the window where you
+   want it - the position is remembered.
+
+   It needs to see you cross the line once to set a baseline, then shows a
+   provisional figure (marked ~) partway round the next lap. Call it a lap and
+   a half from when you open it. Until then it says what it is waiting for.
+
+   Keys:
+     +  /  -     plan for a stop one lap later / earlier
+     [  /  ]     lower / raise the confidence level
+     d           show / hide the small print
+     q  or Esc   quit (saves the window position)
+
+   What you see, top to bottom: the %VE to take (huge), the call in colour,
+   three tiles (laps to flag / margin / laps you can stay out), and the bar.
+
+   The number to read is the big one: the % VE to FILL TO - the level you
+   leave the pit stall with, which is exactly what LMU's pit menu asks for.
+   It is not the amount added. Litres beneath it are what will be in the
+   tank, as a sanity check against the garage.
+
+
+THE ADVICE BAND
+---------------
+   Every colour means one thing, everywhere on the screen:
+
+     GREEN   safe.   The SAFE level; the big chance number when it is 0%.
+     YELLOW  a risk exists.   The RISKY level, and the big chance number
+             whenever the odds are above zero - they are the same fact.
+             Up to a 10% chance you see both levels; above that, SAFE only.
+     RED     danger.   The tank cannot hold enough for the extra lap. The
+             single level is then tagged MAX: take it and save energy.
+
+   The band's text carries no colour of its own; read the big number.
+
+
+WHAT THE TWO MARGINS MEAN
+-------------------------
+   "extra lap if the leader is 184s later"
+        Your cushion. If their flag slips by more than that, you are sent
+        out again and need one more lap of energy.
+
+   "one fewer if 46s earlier"
+        How close you were to not needing this lap at all. A small number
+        means you are carrying nearly a lap of energy you barely need.
+
+   The bar shows the same thing: hard LEFT is a knife edge (efficient, but
+   the smallest slip costs you a lap), hard RIGHT means a near-wasted lap
+   (safe, but heavy).
+
+
+IF run.bat SHOWS A SIMULATED RACE
+---------------------------------
+   The overlay marks practice runs PRACTICE - SIMULATED RACE in red. If you
+   see that from run.bat, your config file has a stale "source": "sim" in it,
+   left by an early version of practice.bat.
+
+   Recent versions ignore it automatically and say so on startup. To clear it
+   for good, run config.bat to find the file and either delete it or set:
+
+     "source": "auto"
+
+
+IF IT SAYS "NOT TRUSTING THE RACE CLOCK"
+----------------------------------------
+   The app checks that the game's time remaining counts down at one second
+   per second before it will plan anything - a wrong clock doubles the lap
+   count while looking perfectly plausible. If the game is paused this is
+   expected. If it happens during green running, run discover.bat and send
+   discover.txt: it lists the session fields the game is serving.
+
+
+IF SOMETHING LOOKS WRONG
+------------------------
+   config.bat     shows which settings are in force and where they came from
+
+   Run discover.bat again during a session and read discover.txt.
+   The app refuses to show a number it cannot stand behind, so "waiting
+   for..." means it genuinely has not got the data - not that it is stuck.

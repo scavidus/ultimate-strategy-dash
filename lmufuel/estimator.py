@@ -1,0 +1,489 @@
+"""Turns a noisy stream of telemetry snapshots into steady planning numbers.
+
+Raw telemetry is jumpy: one lap in traffic, an out-lap, a refuel, and a naive
+average is useless at the exact moment you need it.  Everything here is
+median-based and throws away laps that were not representative.
+"""
+from __future__ import annotations
+
+import math
+import statistics
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Callable, ClassVar, Optional
+
+from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel,
+                     RefuelRateLearner)
+from .model import CarSnapshot, Snapshot
+
+# A lap this much slower than the car's own median is traffic, a yellow or an
+# in-lap, not pace. Ignore it when estimating how fast the car is running.
+OUTLIER_FACTOR = 1.12
+MIN_SIGMA = 0.35          # seconds; never claim more certainty than this
+MAX_SIGMA = 12.0
+
+
+@dataclass
+class ClockMonitor:
+    """Proves the race clock is real before it is allowed to decide anything.
+
+    Every lap count in the app is `time remaining / lap time`, so a clock that
+    is wrong doubles or halves the fuel figure while looking perfectly
+    plausible. Field names differ between builds and units differ between
+    endpoints, so rather than trust either, this watches the reported time
+    remaining against wall time and insists it counts down at one second per
+    second. It also catches the specific failure seen in the field: an elapsed
+    time that reads zero while the leader has clearly done laps.
+    """
+
+    window: float = 12.0          # seconds of history to judge over
+    min_span: float = 3.0         # need at least this much to say anything
+    samples: deque = field(default_factory=deque)
+    structural: Optional[str] = None
+    _clock: Callable[[], float] = field(default=time.monotonic, repr=False)
+
+    def update(self, remaining: float, elapsed: float, leader_laps: int,
+               clock_scale: float = 1.0) -> None:
+        now = self._clock()
+        self.samples.append((now, remaining, clock_scale or 1.0))
+        while self.samples and now - self.samples[0][0] > self.window:
+            self.samples.popleft()
+        if elapsed <= 0 and leader_laps > 1 and remaining > 0:
+            self.structural = (
+                "elapsed time reads 0 although laps have been completed - the "
+                "clock field was not found, so time remaining is the whole race"
+            )
+        else:
+            self.structural = None
+
+    @property
+    def rate(self) -> Optional[float]:
+        """Seconds of race clock per wall second, sign included (-1 is right)."""
+        if len(self.samples) < 2:
+            return None
+        (t0, r0, scale), (t1, r1, _s) = self.samples[0], self.samples[-1]
+        if t1 - t0 < self.min_span:
+            return None
+        return (r1 - r0) / (t1 - t0) / (scale or 1.0)
+
+    def verdict(self) -> tuple[Optional[bool], str]:
+        """(ok, why). ok is None while there is not yet enough to judge."""
+        if self.structural:
+            return False, self.structural
+        rate = self.rate
+        if rate is None:
+            return None, "race clock not yet verified"
+        if -1.35 <= rate <= -0.65:
+            return True, ""
+        if abs(rate) < 0.15:
+            return False, ("race clock is not counting down - the game is paused, "
+                           "or the clock field is wrong")
+        if rate < -30:
+            return False, (f"race clock runs {abs(rate):.0f}x too fast - probably "
+                           f"reported in milliseconds")
+        if rate > 0:
+            return False, "race clock is counting UP - wrong field"
+        return False, f"race clock runs at {abs(rate):.2f}x real time"
+
+
+@dataclass
+class PaceTracker:
+    """Recent representative lap times for one car."""
+
+    window: int = 8
+    laps: deque = field(default_factory=lambda: deque(maxlen=8))
+    # Lap times measured by us, from the session clock at each crossing. This
+    # does not depend on the API's lap-time field at all, so it catches that
+    # field being in the wrong unit or the wrong thing entirely.
+    measured: deque = field(default_factory=lambda: deque(maxlen=8))
+    _last_lap_count: Optional[int] = None
+    _lap_was_dirty: bool = False
+    _crossing_at: Optional[float] = None
+    pit_visits: list[int] = field(default_factory=list)   # lap numbers of stops
+
+    def __post_init__(self) -> None:
+        self.laps = deque(maxlen=self.window)
+        self.measured = deque(maxlen=self.window)
+
+    def update(self, car: CarSnapshot, session_elapsed: Optional[float] = None) -> None:
+        if car.in_pits or car.pit_state > 1:
+            self._lap_was_dirty = True
+            if not self.pit_visits or self.pit_visits[-1] != car.laps_completed:
+                self.pit_visits.append(car.laps_completed)
+
+        if self._last_lap_count is None:
+            self._last_lap_count = car.laps_completed
+            return
+        if car.laps_completed <= self._last_lap_count:
+            return
+
+        # A lap just completed.
+        crossed = car.laps_completed - self._last_lap_count
+        self._last_lap_count = car.laps_completed
+        clean = not self._lap_was_dirty and crossed == 1
+        self._lap_was_dirty = car.in_pits
+        if clean and car.last_lap_time and car.last_lap_time > 0:
+            self.laps.append(car.last_lap_time)
+        if session_elapsed is not None and session_elapsed > 0:
+            if clean and self._crossing_at is not None:
+                gap = session_elapsed - self._crossing_at
+                if 20.0 < gap < 1200.0:
+                    self.measured.append(gap)
+            self._crossing_at = session_elapsed
+
+    @property
+    def clean_laps(self) -> list[float]:
+        if not self.laps:
+            return []
+        med = statistics.median(self.laps)
+        return [t for t in self.laps if t <= med * OUTLIER_FACTOR]
+
+    @property
+    def reported_pace(self) -> Optional[float]:
+        clean = self.clean_laps
+        return statistics.median(clean) if clean else None
+
+    @property
+    def measured_pace(self) -> Optional[float]:
+        if not self.measured:
+            return None
+        med = statistics.median(self.measured)
+        clean = [t for t in self.measured if t <= med * OUTLIER_FACTOR]
+        return statistics.median(clean) if clean else None
+
+    @property
+    def pace_mismatch(self) -> Optional[tuple[float, float]]:
+        """(reported, measured) when the API's lap time is not what we timed."""
+        r, m = self.reported_pace, self.measured_pace
+        if r is None or m is None:
+            return None
+        return (r, m) if abs(r - m) / m > 0.05 else None
+
+    @property
+    def pace(self) -> Optional[float]:
+        """The lap time to plan with.
+
+        The game's own lap time is the precise one, so it is preferred - but
+        only while it agrees with what we timed ourselves. If the two differ,
+        the API field is the suspect (wrong unit, wrong thing) and our own
+        measurement wins.
+        """
+        reported, measured = self.reported_pace, self.measured_pace
+        if reported is not None and measured is not None:
+            return measured if self.pace_mismatch else reported
+        return reported if reported is not None else measured
+
+    @property
+    def sigma(self) -> float:
+        """Spread of recent laps, used to gauge how firm the prediction is."""
+        clean = self.clean_laps
+        if len(clean) < 3:
+            return 1.5
+        try:
+            s = statistics.stdev(clean)
+        except statistics.StatisticsError:
+            return 1.5
+        return min(max(s, MIN_SIGMA), MAX_SIGMA)
+
+    @property
+    def stint_laps(self) -> Optional[int]:
+        """Typical laps between this car's pit stops, if it has shown us two."""
+        if len(self.pit_visits) < 2:
+            return None
+        gaps = [b - a for a, b in zip(self.pit_visits, self.pit_visits[1:]) if b > a]
+        return int(statistics.median(gaps)) if gaps else None
+
+
+@dataclass
+class ConsumptionTracker:
+    """Consumption per lap, measured at your own start/finish crossings.
+
+    Unit-agnostic on purpose: one instance tracks % of virtual energy, another
+    tracks litres, and neither needs to know which it is holding.
+    """
+
+    window: int = 6
+    burns: deque = field(default_factory=lambda: deque(maxlen=6))
+    _last_lap_count: Optional[int] = None
+    _fuel_at_crossing: Optional[float] = None
+    _latest_level: Optional[float] = None
+    _dirty_lap: bool = False
+    last_stint_start: Optional[float] = None
+
+    # How far into a lap before a part-lap reading is worth anything. Early in
+    # a lap the figure swings wildly with a single corner.
+    MIN_FRACTION_FOR_PROVISIONAL: ClassVar[float] = 0.35
+
+    def __post_init__(self) -> None:
+        self.burns = deque(maxlen=self.window)
+
+    def update(self, car: CarSnapshot, level: float) -> None:
+        self._latest_level = level
+        if car.in_pits:
+            self._dirty_lap = True
+        if self._last_lap_count is None:
+            # We joined partway round a lap; that lap is not a measurement.
+            self._last_lap_count = car.laps_completed
+            return
+        if car.laps_completed <= self._last_lap_count:
+            return
+
+        crossed_one = car.laps_completed - self._last_lap_count == 1
+        if crossed_one and self._fuel_at_crossing is not None:
+            burn = self._fuel_at_crossing - level
+            # A rise means a refuel; an absurd drop means bad data.
+            if 0.05 < burn < 60.0 and not car.in_pits:
+                self.burns.append(burn)
+        self._last_lap_count = car.laps_completed
+        # The first crossing only establishes the baseline.
+        self._fuel_at_crossing = level
+        self._dirty_lap = car.in_pits
+
+    @property
+    def per_lap(self) -> Optional[float]:
+        if not self.burns:
+            return None
+        return statistics.median(self.burns)
+
+    def provisional(self, lap_fraction: float) -> Optional[float]:
+        """A first estimate from the lap currently in progress.
+
+        Waiting for two crossings means two full laps before the app says
+        anything - eight minutes at la Sarthe, which is a long time to be
+        blind after taking over a stint. Once the baseline is set, the lap
+        being driven right now gives a usable figure partway round.
+
+        Only offered until a real full-lap measurement exists, and never
+        across a lap that visited the pits.
+        """
+        if self.burns or self._dirty_lap:
+            return None
+        if self._fuel_at_crossing is None or self._latest_level is None:
+            return None
+        if lap_fraction < self.MIN_FRACTION_FOR_PROVISIONAL:
+            return None
+        used = self._fuel_at_crossing - self._latest_level
+        if used <= 0:
+            return None
+        estimate = used / lap_fraction
+        return estimate if 0.05 < estimate < 60.0 else None
+
+    @property
+    def samples(self) -> int:
+        return len(self.burns)
+
+
+def estimate_remaining_stops(laps_remaining: int, laps_since_last_stop: int,
+                             stint_laps: Optional[int]) -> int:
+    """How many more times a car must stop, from its observed stint length."""
+    if not stint_laps or stint_laps <= 0 or laps_remaining <= 0:
+        return 0
+    laps_to_next = max(0, stint_laps - laps_since_last_stop)
+    if laps_to_next >= laps_remaining:
+        return 0
+    return 1 + max(0, (laps_remaining - laps_to_next - 1) // stint_laps)
+
+
+@dataclass
+class Estimate:
+    """Steady planning inputs derived from the live stream."""
+
+    ok: bool = False
+    reason: str = ""
+    session_elapsed: float = 0.0
+    time_remaining: float = 0.0
+    track_length: float = 0.0
+    # Virtual energy is what limits the stint; litres are the readout.
+    energy: float = 0.0                   # % remaining
+    energy_per_lap: Optional[float] = None
+    energy_samples: int = 0
+    energy_provisional: bool = False   # a part-lap estimate, not a full lap
+    fuel: float = 0.0
+    fuel_reported: bool = False        # measured by the game, not derived
+    fuel_capacity: float = 0.0
+    fuel_per_lap: Optional[float] = None
+    fuel_samples: int = 0
+    fuel_ratio: Optional[float] = None
+    ratio_source: str = "unset"
+    ratio_disagreement: Optional[tuple] = None
+    ratio_stale: bool = False
+    refuel_rate: float = 2.5              # %VE per second
+    refuel_seconds_per_percent: float = 0.40
+    refuel_observed: Optional[float] = None   # what your stops alone showed
+    refuel_measured: bool = False
+    refuel_stops_seen: int = 0
+    clock_ok: Optional[bool] = None      # None = not yet verified
+    clock_problem: str = ""
+    my_pace_mismatch: Optional[tuple] = None
+    leader_pace_mismatch: Optional[tuple] = None
+    my_pace: Optional[float] = None
+    my_sigma: float = 1.5
+    my_fraction: float = 0.0
+    my_laps_completed: int = 0
+    leader_pace: Optional[float] = None
+    leader_sigma: float = 1.5
+    leader_fraction: float = 0.0
+    leader_name: str = ""
+    leader_class: str = ""
+    leader_laps_completed: int = 0
+    leader_stint_laps: Optional[int] = None
+    leader_stops_estimated: int = 0
+    i_am_leader: bool = False
+    in_pits: bool = False
+    my_place: int = 0
+    my_class: str = ""
+
+
+class Estimator:
+    """Feed it snapshots; ask it for an `Estimate`."""
+
+    def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE) -> None:
+        self.pace: dict[int, PaceTracker] = {}
+        self.energy = ConsumptionTracker()
+        self.fuel = ConsumptionTracker()
+        self.model = EnergyModel()
+        self.refuel = RefuelRateLearner(default_rate=default_refuel_rate)
+        self.clock = ClockMonitor()
+        self.last: Optional[Snapshot] = None
+        self._ve: Optional[float] = None
+
+    def _tracker(self, slot: int) -> PaceTracker:
+        if slot not in self.pace:
+            self.pace[slot] = PaceTracker()
+        return self.pace[slot]
+
+    def update(self, snap: Snapshot) -> None:
+        self.last = snap
+        for car in snap.cars:
+            self._tracker(car.slot_id).update(car, snap.session_elapsed)
+        leader = snap.leader
+        self.clock.update(
+            snap.session_time_remaining, snap.session_elapsed,
+            leader.laps_completed if leader else 0, snap.clock_scale,
+        )
+        me = snap.player
+        if me is None:
+            return
+
+        # Re-read the ratio every frame: it belongs to the car and can change
+        # between stints, so it is tracked rather than settled.
+        self.model.set_from_telemetry(snap.fuel_ratio)
+        if snap.fuel_capacity:
+            self.model.infer_from_capacity(snap.fuel_capacity)
+
+        ve = snap.virtual_energy
+        if ve is None:
+            # No VE reading: derive it from litres, which needs the ratio.
+            ve = self.model.ve(snap.fuel)
+        elif snap.fuel and snap.fuel_is_reported:
+            # Both independently measured - that pins the ratio exactly.
+            # Only when the litres were REPORTED: litres we computed ourselves
+            # from VE and the ratio would just hand the same ratio back and
+            # make a wrong assumption look like confirmed evidence.
+            self.model.observe(snap.fuel, ve)
+        self._ve = ve
+
+        self.fuel.update(me, snap.fuel)
+        if ve is not None:
+            self.energy.update(me, ve)
+        self.refuel.update(snap.session_elapsed, ve, me.in_pits)
+
+    def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
+        snap = self.last
+        if snap is None:
+            return Estimate(ok=False, reason="no telemetry yet")
+        me = snap.player
+        if me is None:
+            return Estimate(ok=False, reason="player car not found in telemetry")
+        leader = snap.leader
+        if leader is None:
+            return Estimate(ok=False, reason="no leader found in telemetry")
+        if not (me.has_position(snap.track_length)
+                and leader.has_position(snap.track_length)):
+            return Estimate(
+                ok=False,
+                reason="no track position: need either a track length or a "
+                       "lap fraction from telemetry",
+            )
+
+        my_tr = self._tracker(me.slot_id)
+        ld_tr = self._tracker(leader.slot_id)
+        i_am_leader = leader.slot_id == me.slot_id
+
+        my_pace = my_tr.pace or (me.best_lap_time if me.best_lap_time > 0 else None)
+        ld_pace = ld_tr.pace or (leader.best_lap_time if leader.best_lap_time > 0 else None)
+
+        clock_ok, clock_problem = self.clock.verdict()
+        est = Estimate(
+            ok=True,
+            clock_ok=clock_ok,
+            clock_problem=clock_problem,
+            my_pace_mismatch=my_tr.pace_mismatch,
+            leader_pace_mismatch=ld_tr.pace_mismatch,
+            session_elapsed=snap.session_elapsed,
+            time_remaining=snap.session_time_remaining,
+            track_length=snap.track_length,
+            energy=self._ve if self._ve is not None else 0.0,
+            energy_per_lap=self.energy.per_lap,
+            energy_samples=self.energy.samples,
+            fuel=snap.fuel,
+            fuel_reported=snap.fuel_is_reported,
+            fuel_capacity=snap.fuel_capacity,
+            fuel_per_lap=self.fuel.per_lap,
+            fuel_samples=self.fuel.samples,
+            fuel_ratio=self.model.fuel_ratio,
+            ratio_source=self.model.source,
+            ratio_disagreement=self.model.disagreement,
+            ratio_stale=self.model.stale,
+            refuel_rate=self.refuel.rate,
+            refuel_seconds_per_percent=self.refuel.seconds_per_percent,
+            refuel_observed=self.refuel.observed,
+            refuel_measured=self.refuel.measured,
+            refuel_stops_seen=len(self.refuel.rates),
+            my_pace=my_pace,
+            my_sigma=my_tr.sigma,
+            my_fraction=me.lap_fraction(snap.track_length),
+            my_laps_completed=me.laps_completed,
+            leader_pace=ld_pace,
+            leader_sigma=ld_tr.sigma,
+            leader_fraction=leader.lap_fraction(snap.track_length),
+            leader_name=leader.driver or leader.vehicle,
+            leader_class=leader.car_class,
+            leader_laps_completed=leader.laps_completed,
+            leader_stint_laps=ld_tr.stint_laps,
+            i_am_leader=i_am_leader,
+            in_pits=me.in_pits,
+            my_place=me.place_overall,
+            my_class=me.car_class,
+        )
+
+        # No full lap measured yet? Offer what the lap in progress implies.
+        if est.energy_per_lap is None:
+            provisional = self.energy.provisional(est.my_fraction)
+            if provisional is not None:
+                est.energy_per_lap = provisional
+                est.energy_provisional = True
+
+        if leader_stops_override is not None:
+            est.leader_stops_estimated = max(0, leader_stops_override)
+        elif ld_pace and snap.session_time_remaining > 0:
+            laps_left = math.ceil(snap.session_time_remaining / ld_pace)
+            since = leader.laps_completed - (ld_tr.pit_visits[-1] if ld_tr.pit_visits else 0)
+            est.leader_stops_estimated = estimate_remaining_stops(
+                laps_left, since, ld_tr.stint_laps
+            )
+
+        missing = []
+        if est.energy_per_lap is None:
+            missing.append("energy/lap")
+        if self._ve is None:
+            missing.append("virtual energy (set fuel_ratio in the config)")
+        if est.my_pace is None:
+            missing.append("your pace")
+        if est.leader_pace is None:
+            missing.append("leader pace")
+        if missing:
+            est.ok = False
+            est.reason = "learning: " + ", ".join(missing)
+        return est

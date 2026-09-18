@@ -1,0 +1,542 @@
+"""Race-end prediction and fuel maths for timed multi-class races.
+
+The rule that drives everything
+------------------------------
+A timed race ends when the OVERALL leader crosses the start/finish line at or
+after the clock reaches zero.  Every other car is shown the flag at its own
+next crossing of the line after that moment.  So the only quantity that
+decides your fuel load is:
+
+    how many more times will I cross the start/finish line?
+
+That is an integer, and it flips on a knife edge.  If the leader takes the
+flag two seconds before you reach the line, you are done.  If the leader takes
+it two seconds after you crossed, you have a whole extra lap to cover.  This
+module computes that integer, how much slack there is either side of it, and
+how likely the answer is to change.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+from typing import Optional
+
+# Hard cap on lap iteration so bad telemetry can never hang the UI thread.
+_MAX_LAPS = 2000
+
+
+@dataclass(frozen=True)
+class CarTiming:
+    """A car's position in time: where it is, how fast it laps, what it owes."""
+
+    lap_fraction: float          # 0.0 - 1.0 around the current lap
+    lap_time: float              # representative green-flag lap, seconds
+    pit_stops_remaining: int = 0
+    pit_loss: float = 0.0        # seconds lost per remaining stop vs a racing lap
+
+    def validate(self) -> None:
+        if not math.isfinite(self.lap_time) or self.lap_time <= 0:
+            raise ValueError(f"lap_time must be positive, got {self.lap_time!r}")
+        if not (0.0 <= self.lap_fraction <= 1.0):
+            raise ValueError(f"lap_fraction out of range: {self.lap_fraction!r}")
+
+
+def crossing_times(
+    now: float,
+    timing: CarTiming,
+    count: int,
+    delays: Optional[dict[int, float]] = None,
+) -> list[float]:
+    """Session times at which this car next crosses the line, `count` of them.
+
+    `delays[i]` adds seconds to the lap that ENDS at the i-th crossing
+    (1-based), which is how a pit stop is represented.
+    """
+    timing.validate()
+    delays = delays or {}
+    out: list[float] = []
+    t = now + (1.0 - timing.lap_fraction) * timing.lap_time
+    for i in range(1, count + 1):
+        t += delays.get(i, 0.0)
+        out.append(t)
+        t += timing.lap_time
+    return out
+
+
+def spread_stop_delays(stops: int, pit_loss: float, over_laps: int) -> dict[int, float]:
+    """Place `stops` remaining stops across the laps still to run.
+
+    Used for the leader, whose stop laps we cannot know.  Spacing them evenly
+    is a better guess than assuming they all happen at once, and the finishing
+    time is delayed by the full amount either way.
+    """
+    if stops <= 0 or pit_loss <= 0 or over_laps <= 0:
+        return {}
+    delays: dict[int, float] = {}
+    for k in range(1, stops + 1):
+        lap = max(1, min(over_laps, round(k * over_laps / (stops + 1))))
+        delays[lap] = delays.get(lap, 0.0) + pit_loss
+    return delays
+
+
+@dataclass
+class RaceEnd:
+    """When the leader takes the flag, and what that costs you."""
+
+    leader_finish_time: float     # session time of the leader's final crossing
+    leader_laps_remaining: int    # crossings the leader still has to make
+    my_laps_remaining: int        # crossings YOU still have to make (incl. this lap)
+    my_finish_time: float         # session time you take the flag
+    buffer: float                 # seconds between the leader's flag and yours
+    extra_lap_threshold: float    # how much later the leader could finish before
+                                  # you are forced into one more lap (== buffer)
+    save_lap_threshold: float = 0.0
+    # How much EARLIER the leader would have had to finish for you to have been
+    # spared this last lap. A small number here means you are carrying a whole
+    # lap of fuel you nearly did not need.
+    i_am_leader: bool = False
+
+
+def predict_race_end(
+    now: float,
+    time_remaining: float,
+    leader: CarTiming,
+    me: CarTiming,
+    my_stop_delays: Optional[dict[int, float]] = None,
+    i_am_leader: bool = False,
+) -> RaceEnd:
+    """Work out when the leader finishes and how many laps that leaves you.
+
+    `now` is session elapsed time; `time_remaining` is what the race clock
+    shows.  The clock hitting zero does not end the race - the leader's next
+    crossing after that does.
+    """
+    leader.validate()
+    me.validate()
+
+    zero_hour = now + max(time_remaining, 0.0)
+
+    # Leader: first crossing at or after the clock expires.
+    est_laps = int(max(time_remaining, 0.0) / leader.lap_time) + 2
+    leader_delays = spread_stop_delays(
+        leader.pit_stops_remaining, leader.pit_loss, est_laps
+    )
+    leader_times = crossing_times(now, leader, min(est_laps + 2, _MAX_LAPS), leader_delays)
+    leader_finish = leader_times[-1]
+    leader_laps = len(leader_times)
+    for i, t in enumerate(leader_times, start=1):
+        if t >= zero_hour:
+            leader_finish, leader_laps = t, i
+            break
+
+    # Me: first crossing at or after the leader took the flag.
+    if i_am_leader:
+        return RaceEnd(
+            leader_finish_time=leader_finish,
+            leader_laps_remaining=leader_laps,
+            my_laps_remaining=leader_laps,
+            my_finish_time=leader_finish,
+            buffer=0.0,
+            extra_lap_threshold=0.0,
+            i_am_leader=True,
+        )
+
+    my_est = int((leader_finish - now) / me.lap_time) + 3
+    my_times = crossing_times(now, me, min(my_est, _MAX_LAPS), my_stop_delays)
+    my_finish = my_times[-1]
+    my_laps = len(my_times)
+    for i, t in enumerate(my_times, start=1):
+        if t >= leader_finish:
+            my_finish, my_laps = t, i
+            break
+
+    # The crossing before the one that ends your race: had the leader taken
+    # the flag before then, you would have finished a whole lap earlier.
+    prev_crossing = my_times[my_laps - 2] if my_laps >= 2 else None
+    save_threshold = (leader_finish - prev_crossing) if prev_crossing is not None \
+        else float("inf")
+
+    buffer = my_finish - leader_finish
+    return RaceEnd(
+        leader_finish_time=leader_finish,
+        leader_laps_remaining=leader_laps,
+        my_laps_remaining=my_laps,
+        my_finish_time=my_finish,
+        buffer=buffer,
+        extra_lap_threshold=buffer,
+        save_lap_threshold=save_threshold,
+        i_am_leader=False,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Fuel
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FuelSettings:
+    """Everything about your car and the pit lane that the sums need."""
+
+    fuel_per_lap: float
+    tank_capacity: float = 0.0        # 0 = unknown, no cap applied
+    reserve: float = 0.8              # litres you want still sloshing at the flag
+    refuel_rate: float = 2.5          # units per second while the hose is in
+    refuel_overhead: float = 0.0      # seconds of crew work either side of the fill
+    pit_lane_loss: float = 40.0       # seconds lost in the lane, service excluded
+    other_service_time: float = 0.0   # tyres / driver change, runs in parallel
+    pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
+    pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
+
+    def validate(self) -> None:
+        if not math.isfinite(self.fuel_per_lap) or self.fuel_per_lap <= 0:
+            raise ValueError(f"fuel_per_lap must be positive, got {self.fuel_per_lap!r}")
+
+
+@dataclass
+class StopPlan:
+    """The answer: how much fuel to put in, and how sure we are."""
+
+    race_end: RaceEnd
+    laps_to_flag: int              # crossings left from now, including this lap
+    laps_before_stop: int          # the stop is your k-th crossing from now
+    laps_after_stop: int           # racing laps from pit exit to the flag
+    fuel_at_stop: float            # litres left when you reach the pumps
+    fuel_needed: float             # litres required at the pumps to reach the flag
+    add: float                     # units to put in (a delta)
+    # What the pit menu actually asks for: the level to fill TO, i.e. what you
+    # leave the stall with. Arrival level plus the add, capped at the tank.
+    # These are the headline numbers.
+    fill_to: float                 # for the recommended load
+    fill_to_exact: float           # for the exact lap count
+    fill_to_one_more: float        # for one lap more than expected
+    add_one_more_lap: float        # litres if the leader forces one extra lap
+    add_one_less_lap: float        # litres if you get away with one fewer
+    extra_lap_litres: float        # cost of the safety lap, in litres
+    extra_lap_seconds: float       # cost of the safety lap, in pit time
+    refuel_time: float
+    stop_time: float               # total stationary time
+    pit_loss: float                # total time lost vs staying out
+    tank_limited: bool = False     # true if the tank cannot hold what you need
+    finishes_before_stop: bool = False
+    latest_possible_stop: int = 1  # last crossing you can pit on and still get there
+    is_last_stop: bool = False     # this stop can take you to the flag
+    extra_lap_probability: float = 0.0
+    extra_lap_covered: bool = False     # the recommended load includes it
+    recommended_limited: bool = False   # ...or the tank could not hold it
+    # The chance the leader forces you past the expected lap count. Anything
+    # above zero is worth acting on at the last stop.
+    distribution_available: bool = True
+    # False when the flag is still too far off for lap-time scatter to say
+    # anything useful - and simulating it would cost more than it is worth.
+    lap_probabilities: dict[int, float] = field(default_factory=dict)
+    recommended_laps: int = 0      # laps covered at the configured confidence
+    recommended_add: float = 0.0
+    confidence: float = 0.0
+    notes: list[str] = field(default_factory=list)
+
+
+def _laps_of_fuel_needed(laps_to_flag: int, laps_before_stop: int, s: FuelSettings) -> float:
+    """Racing distance from pit exit to the flag, expressed in laps."""
+    after = laps_to_flag - laps_before_stop
+    if after <= 0:
+        return 0.0
+    # The first lap out of the pits is short: you rejoin partway round.
+    return (after - 1) + (1.0 - s.pit_exit_fraction)
+
+
+def service_time(add: float, s: FuelSettings) -> tuple[float, float]:
+    """(time on the fuel, total stationary time) for a stop taking `add`.
+
+    The crew overhead - placing the car, nozzle in and out - is charged once
+    on any stop that takes fuel at all, and not at all on one that does not.
+    It is a fixed cost, so it never changes what one more lap of fuel costs.
+    """
+    if add <= 0:
+        return 0.0, s.other_service_time
+    flow = add / s.refuel_rate if s.refuel_rate > 0 else 0.0
+    fuelling = flow + s.refuel_overhead
+    return fuelling, max(fuelling, s.other_service_time)
+
+
+def _fuel_at_stop(fuel_now: float, lap_fraction: float, laps_before_stop: int,
+                  s: FuelSettings) -> float:
+    """Litres left when you arrive at the pumps."""
+    laps_to_pumps = (1.0 - lap_fraction) + (laps_before_stop - 1)
+    return fuel_now - laps_to_pumps * s.fuel_per_lap - s.pit_lane_fuel
+
+
+def latest_stop_crossing(fuel_now: float, lap_fraction: float,
+                         s: FuelSettings) -> int:
+    """The last crossing you can still pit on before the tank runs dry.
+
+    Answers "how much longer can I stay out?", which decides whether the
+    stop in front of you is genuinely the last one.
+    """
+    s.validate()
+    usable = fuel_now - s.pit_lane_fuel
+    if usable <= 0:
+        return 1
+    laps = usable / s.fuel_per_lap - (1.0 - lap_fraction) + 1.0
+    return max(1, int(math.floor(laps + 1e-9)))
+
+
+def _add_for(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
+             s: FuelSettings) -> tuple[float, float, bool]:
+    """Returns (litres to add, litres needed, tank-limited?)."""
+    needed = _laps_of_fuel_needed(laps_to_flag, laps_before_stop, s) * s.fuel_per_lap
+    if needed > 0:
+        needed += s.reserve
+    # A negative arrival level means you never reach the pumps (flagged
+    # elsewhere); the tank cannot be below empty, so do not "add" the deficit.
+    add = max(0.0, needed - max(fuel_at_stop, 0.0))
+    limited = False
+    if s.tank_capacity > 0:
+        room = max(0.0, s.tank_capacity - max(fuel_at_stop, 0.0))
+        if add > room + 1e-9:
+            add, limited = room, True
+    return add, needed, limited
+
+
+def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
+    """A plausible lap time: normal, clipped so one bad draw cannot run away."""
+    if sigma <= 0:
+        return mean
+    return min(max(rng.gauss(mean, sigma), mean * 0.90), mean * 1.35)
+
+
+def lap_count_distribution(
+    now: float,
+    time_remaining: float,
+    leader: CarTiming,
+    me: CarTiming,
+    sigma_leader: float,
+    sigma_me: float,
+    my_stop_delays: Optional[dict[int, float]] = None,
+    runs: int = 1500,
+    seed: Optional[int] = None,
+) -> dict[int, float]:
+    """P(you have to complete N more laps), over lap-time variation.
+
+    Both timelines are sums of noisy laps, and the answer is whichever side of
+    your crossing the leader's flag happens to fall on.  Sampling is the
+    honest way to see how close to that boundary you are.
+    """
+    leader.validate()
+    me.validate()
+    rng = random.Random(seed)
+    zero_hour = now + max(time_remaining, 0.0)
+    my_stop_delays = my_stop_delays or {}
+
+    est_laps = int(max(time_remaining, 0.0) / leader.lap_time) + 2
+    leader_delays = spread_stop_delays(
+        leader.pit_stops_remaining, leader.pit_loss, est_laps
+    )
+
+    counts: dict[int, int] = {}
+    for _ in range(runs):
+        # Leader runs until the first crossing on or after the hour.
+        t = now + (1.0 - leader.lap_fraction) * _sample_lap(rng, leader.lap_time, sigma_leader)
+        lap = 1
+        t += leader_delays.get(lap, 0.0)
+        while t < zero_hour and lap < _MAX_LAPS:
+            lap += 1
+            t += _sample_lap(rng, leader.lap_time, sigma_leader) + leader_delays.get(lap, 0.0)
+        leader_finish = t
+
+        # You run until your first crossing on or after that.
+        t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
+        lap = 1
+        t += my_stop_delays.get(lap, 0.0)
+        while t < leader_finish and lap < _MAX_LAPS:
+            lap += 1
+            t += _sample_lap(rng, me.lap_time, sigma_me) + my_stop_delays.get(lap, 0.0)
+        counts[lap] = counts.get(lap, 0) + 1
+
+    return {laps: n / runs for laps, n in sorted(counts.items())}
+
+
+def laps_at_confidence(dist: dict[int, float], confidence: float) -> int:
+    """Smallest lap count that covers at least `confidence` of the outcomes."""
+    if not dist:
+        return 0
+    cumulative = 0.0
+    laps = 0
+    for laps in sorted(dist):
+        cumulative += dist[laps]
+        if cumulative >= confidence - 1e-9:
+            return laps
+    return laps
+
+
+def plan_stop(
+    now: float,
+    time_remaining: float,
+    leader: CarTiming,
+    me: CarTiming,
+    fuel_now: float,
+    settings: FuelSettings,
+    laps_before_stop: int = 1,
+    i_am_leader: bool = False,
+    sigma_leader: float = 1.5,
+    sigma_me: float = 1.5,
+    confidence: float = 0.90,
+    mc_runs: int = 1500,
+    mc_max_laps: int = 25,
+    seed: Optional[int] = None,
+) -> StopPlan:
+    """The whole calculation: predict the flag, then fuel for it.
+
+    There is a loop here because the answers feed each other - more fuel means
+    a longer stop, a longer stop means you cross the line later, and crossing
+    later can move you onto the other side of the leader's flag and change the
+    lap count.  Three passes is plenty for it to settle.
+    """
+    settings.validate()
+    me.validate()
+    leader.validate()
+    laps_before_stop = max(1, int(laps_before_stop))
+
+    notes: list[str] = []
+    pit_loss = settings.pit_lane_loss + settings.other_service_time
+    race_end = None
+    add = needed = 0.0
+    tank_limited = False
+    fuel_at_stop = _fuel_at_stop(fuel_now, me.lap_fraction, laps_before_stop, settings)
+
+    for _ in range(4):
+        delays = {laps_before_stop: pit_loss}
+        race_end = predict_race_end(
+            now, time_remaining, leader, me,
+            my_stop_delays=delays, i_am_leader=i_am_leader,
+        )
+        laps_to_flag = race_end.my_laps_remaining
+        add, needed, tank_limited = _add_for(
+            laps_to_flag, laps_before_stop, fuel_at_stop, settings
+        )
+        _, stop_time = service_time(add, settings)
+        new_loss = settings.pit_lane_loss + stop_time
+        if abs(new_loss - pit_loss) < 0.25:
+            pit_loss = new_loss
+            break
+        pit_loss = new_loss
+
+    assert race_end is not None
+    laps_to_flag = race_end.my_laps_remaining
+    refuel_time, stop_time = service_time(add, settings)
+
+    add_more, _, _ = _add_for(laps_to_flag + 1, laps_before_stop, fuel_at_stop, settings)
+    add_less, _, _ = _add_for(max(laps_to_flag - 1, laps_before_stop),
+                              laps_before_stop, fuel_at_stop, settings)
+
+    # Simulating the scatter is only worth it once the flag is in sight. Far
+    # from the end the lap count is dominated by traffic, stops and yellows
+    # that no lap-time distribution captures - and the cost grows with every
+    # lap simulated, which at 24 hours would stall the display.
+    distribution_available = not i_am_leader and laps_to_flag <= mc_max_laps
+    if i_am_leader:
+        dist = {laps_to_flag: 1.0}
+    elif distribution_available:
+        dist = lap_count_distribution(
+            now, time_remaining, leader, me, sigma_leader, sigma_me,
+            my_stop_delays={laps_before_stop: pit_loss},
+            runs=mc_runs, seed=seed,
+        )
+    else:
+        dist = {}
+
+    p_extra = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
+    # The rule: ANY chance of an extra lap, and the recommended load covers
+    # it. Running dry on the last lap is the one outcome this app exists to
+    # prevent, and it is never worth the few seconds of pit time the extra
+    # energy costs. The confidence level can only push the count higher
+    # still (a real chance of two extra laps); it can never argue it down.
+    rec_laps = laps_to_flag
+    if dist:
+        rec_laps = max(rec_laps, laps_at_confidence(dist, confidence))
+    if p_extra > 0.0:
+        rec_laps = max(rec_laps, laps_to_flag + 1)
+    rec_add, _, rec_limited = _add_for(rec_laps, laps_before_stop, fuel_at_stop, settings)
+
+    # The stop will take as long as the RECOMMENDED load needs, not the exact
+    # one the timeline was built with. Re-run it once with the real stop
+    # length: crossing later can only move the leader's flag ahead of one of
+    # your crossings, so the lap count can drop but never rise, and the loads
+    # already computed remain sufficient.
+    _, rec_stop_time = service_time(rec_add, settings)
+    rec_pit_loss = settings.pit_lane_loss + rec_stop_time
+    if abs(rec_pit_loss - pit_loss) >= 0.25:
+        pit_loss = rec_pit_loss
+        race_end = predict_race_end(
+            now, time_remaining, leader, me,
+            my_stop_delays={laps_before_stop: pit_loss}, i_am_leader=i_am_leader,
+        )
+        if race_end.my_laps_remaining < laps_to_flag:
+            laps_to_flag = race_end.my_laps_remaining
+            add, needed, tank_limited = _add_for(
+                laps_to_flag, laps_before_stop, fuel_at_stop, settings)
+            add_more, _, _ = _add_for(laps_to_flag + 1, laps_before_stop,
+                                      fuel_at_stop, settings)
+            add_less, _, _ = _add_for(max(laps_to_flag - 1, laps_before_stop),
+                                      laps_before_stop, fuel_at_stop, settings)
+            p_extra = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
+            rec_laps = max(laps_to_flag + (1 if p_extra > 0.0 else 0),
+                           laps_at_confidence(dist, confidence) if dist else 0)
+            rec_add, _, rec_limited = _add_for(
+                rec_laps, laps_before_stop, fuel_at_stop, settings)
+    refuel_time, stop_time = service_time(add, settings)
+
+    def fill_level(extra: float) -> float:
+        level = max(fuel_at_stop, 0.0) + extra
+        return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
+
+    latest = latest_stop_crossing(fuel_now, me.lap_fraction, settings)
+    finishes_before_stop = laps_to_flag <= laps_before_stop
+    if finishes_before_stop:
+        notes.append("You take the flag before this stop - no need to come in.")
+    if tank_limited:
+        notes.append("Tank cannot hold enough: another stop is needed.")
+    elif rec_limited:
+        notes.append("Tank cannot hold the safety lap - save energy on track.")
+    if fuel_at_stop < 0:
+        notes.append("You run dry before reaching the pits at this stop lap.")
+    if not distribution_available and not i_am_leader:
+        notes.append(
+            f"Still {laps_to_flag} laps from the flag - too far out to put odds "
+            f"on the lap count."
+        )
+
+    return StopPlan(
+        race_end=race_end,
+        laps_to_flag=laps_to_flag,
+        laps_before_stop=laps_before_stop,
+        laps_after_stop=max(0, laps_to_flag - laps_before_stop),
+        fuel_at_stop=fuel_at_stop,
+        fuel_needed=needed,
+        add=add,
+        fill_to=fill_level(rec_add),
+        fill_to_exact=fill_level(add),
+        fill_to_one_more=fill_level(add_more),
+        add_one_more_lap=add_more,
+        add_one_less_lap=add_less,
+        extra_lap_litres=add_more - add,
+        extra_lap_seconds=(add_more - add) / settings.refuel_rate
+        if settings.refuel_rate > 0 else 0.0,
+        refuel_time=refuel_time,
+        stop_time=stop_time,
+        pit_loss=pit_loss,
+        tank_limited=tank_limited or rec_limited,
+        finishes_before_stop=finishes_before_stop,
+        extra_lap_probability=p_extra,
+        extra_lap_covered=rec_laps > laps_to_flag and not rec_limited,
+        recommended_limited=rec_limited,
+        distribution_available=distribution_available,
+        latest_possible_stop=latest,
+        is_last_stop=not tank_limited,
+        lap_probabilities=dist,
+        recommended_laps=rec_laps,
+        recommended_add=rec_add,
+        confidence=confidence,
+        notes=notes,
+    )
