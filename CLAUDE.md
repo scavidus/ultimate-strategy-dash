@@ -146,9 +146,12 @@ tank against distance into (stops, margin in laps), and only a margin inside
   a guess for the closing laps with the answer sitting in the leader's tank;
   the leader's remaining distance is worked from their lap fraction, so an
   expired clock simply means they are on their last lap.
-- The REST field names for per-car energy are **unconfirmed on real data**.
-  `discover` reports `cars_reporting_energy`, and the small print says
-  `leader energy not reported` when the fallback is in force.
+- **`veFraction` is the field**, confirmed on a live Spa grid: 36 of 36 cars
+  served it, and it is genuinely separate from `fuelFraction` (the two differ
+  by a factor of 1.06 to 1.27 across one grid, per car). `tests/test_rest_fields.py`
+  locks it against a verbatim row. `discover` reports `cars_reporting_energy`,
+  and the small print says `leader energy not reported` if a build ever stops
+  serving it.
 
 ## The display it runs on
 
@@ -174,9 +177,9 @@ to a quarter of that monitor. Two things about this machine bite:
   cannot overwrite a rendered readout; use `settle()` before measuring
   geometry; the test window must be a size the app really opens at, or Tk's
   packer starves the last-packed widget. Three are covered: `BASE` (1280x720),
-  `FIT` (900x690, the floor `minsize` holds it to) and one larger, to prove
-  the type actually grows. Never let a UI test size itself from the real
-  screen - it would pass or fail according to the machine it ran on.
+  `floor_size()` (`BASE` at `MIN_SCALE`) and one larger, to prove the type
+  actually grows. Never let a UI test size itself from the real screen - it
+  would pass or fail according to the machine it ran on.
 - Any test that calls `Engine.readout()` with a source attached passes
   `Config(..., log_races=False)`, or it writes a race log into the user's
   real `%APPDATA%\lmufuel\logs`. A bare `Engine` (no source) never logs.
@@ -193,23 +196,34 @@ to a quarter of that monitor. Two things about this machine bite:
 
 ## Verification status
 
-Verified on the owner's PC (Spa, LMGT3): REST API reachable on localhost:6397;
-shared memory readable with the pack=4 layout, telemetry + fuel present.
+Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`):
 
-**Not yet confirmed on real data:** the REST field names. The parser matches
-candidates loosely (`rest.py: FIELDS`, `SESSION_FIELDS`, `FUEL_RATIO_KEYS`,
-`GARAGE_PATHS`) and `discover.bat` prints what the build actually serves.
+- **Every REST field name resolves**, and the confirmed name now leads each
+  list in `rest.py: FIELDS`. `tests/test_rest_fields.py` locks them against a
+  verbatim standings row, so a rename in a game patch fails a test rather
+  than a race. The ones worth knowing: `veFraction` (per-car virtual energy,
+  served for all 36), `fuelFraction`, `pitting`, `player`, `slotID`.
+- **The fuel ratio is found** at `/rest/garage/UIScreen/RepairAndRefuel`
+  (0.83), so the garage-endpoint route works.
+- **There is no `timeRemaining` field.** `clock_fields` came back
+  `{elapsed: True, end: True, remaining: False}`, so the race clock is
+  derived as `end - elapsed` in `read`. That path is load-bearing — do not
+  "simplify" it away, and note the deliberate refusal to treat a missing
+  elapsed time as zero, which would report the whole race as remaining.
+- Shared memory readable with the pack=4 layout, telemetry + fuel present.
 
 ## Open items
 
-- Get a fresh `discover.txt` from a race session and pin the exact REST field
-  names (clock, VE, fuel, lap times, fuel ratio) instead of candidate lists.
-  **`cars_reporting_energy` is the one to check first** - the leader's stop
-  prediction falls back to a coin flip without it.
-- Confirm the fuel ratio is found via the garage endpoints (the `fuel ratio:`
-  line in discover output); if not, the swagger path list says where it is.
 - The refuel-rate learner has only been validated against the simulator.
 - Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
+- Unused fields the standings serve that may be worth having: `pitstops` (a
+  per-car count of completed stops — would give a stint length straight off,
+  where `PaceTracker.pit_visits` has to watch for one), and `estimatedLapTime`
+  (the same value for every car, so a track estimate rather than pace — a
+  possible fallback before any lap has been timed).
+- `cmd_discover` truncates the raw dump at 60 000 characters, which on a
+  36-car grid cuts the standings off part way. Fine for reading field names,
+  not for a full capture.
 
 ## Style
 

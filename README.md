@@ -474,12 +474,17 @@ Only the third case is a coin flip, and only while it stays close: inside
 one more stop. Outside that the answer is taken as known and RISKY becomes
 offerable again.
 
-**If the game does not report other cars' energy**, the small print says
-`leader energy not reported` and it falls back to the old route — their
-observed stint length, which needs to have seen them pit twice, and a coin
-flip until then. Run `discover.bat` and look for `cars_reporting_energy` to
-see which you have. Shared memory has no virtual energy, so there it uses
-each car's fuel against its own capacity, which answers the same question.
+This is confirmed working on your install: the REST API serves `veFraction`
+for every car on the grid (36 of 36 at Spa), and it is a genuinely separate
+number from `fuelFraction` — across one grid the two differ by a factor of
+1.06 to 1.27, car by car, so reading energy really does mean energy.
+
+**If a future build stops serving it**, the small print says `leader energy
+not reported` and it falls back to the old route — their observed stint
+length, which needs to have seen them pit twice, and a coin flip until then.
+`discover.bat` reports `cars_reporting_energy` if you ever need to check.
+Shared memory has no virtual energy, so there it uses each car's fuel against
+its own capacity, which answers the same question.
 
 `l` still overrides everything if you can see the answer with your own eyes.
 

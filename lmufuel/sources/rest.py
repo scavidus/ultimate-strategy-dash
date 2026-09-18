@@ -210,7 +210,11 @@ def _truthy(value: Any) -> bool:
 class LmuRestSource(TelemetrySource):
     name = "rest"
 
-    # Candidate key names per field. Extend from config if a build differs.
+    # Candidate key names per field, CONFIRMED NAME FIRST. Every one of these
+    # was matched against a real Spa session (see `Verification status` in
+    # CLAUDE.md), so the leading name is what this build actually serves and
+    # the rest are fallbacks for builds that differ. Order matters: find_key
+    # takes the first that matches, so a confirmed name must lead.
     FIELDS = {
         "position":   ["position", "place", "rank", "overallPosition", "pos"],
         "driver":     ["driverName", "driver", "name", "fullName"],
@@ -221,13 +225,17 @@ class LmuRestSource(TelemetrySource):
         "time_lap":   ["timeIntoLap", "currentLapTime", "lapTime"],
         "last_lap":   ["lastLapTime", "last", "lastLap"],
         "best_lap":   ["bestLapTime", "best", "bestLap"],
-        "in_pits":    ["inPits", "pitting", "inPitLane", "isInPit", "pitState"],
-        "is_player":  ["isPlayer", "player", "isLocalPlayer", "focus"],
+        "in_pits":    ["pitting", "inPits", "inPitLane", "isInPit", "pitState"],
+        "is_player":  ["player", "isPlayer", "isLocalPlayer", "focus"],
         "slot":       ["slotID", "slotId", "id", "carId", "vehicleId"],
         "fuel_frac":  ["fuelFraction", "fuel", "fuelLevel", "fuelPercent"],
-        # Virtual energy is the number that matters for an LMGT3 stint.
-        "energy":     ["virtualEnergy", "virtualEnergyFraction", "energyLevel",
-                       "veFraction", "nrg", "ve"],
+        # Virtual energy is the number that matters for an LMGT3 stint, and
+        # it is served for EVERY car - which is how the leader's remaining
+        # stops are measured rather than guessed. `veFraction` is a genuinely
+        # separate field from `fuelFraction`: across one grid the two differ
+        # by a factor of 1.06 to 1.27, per car.
+        "energy":     ["veFraction", "virtualEnergy", "virtualEnergyFraction",
+                       "energyLevel", "nrg", "ve"],
         "finished":   ["finishStatus", "hasFinished", "finished"],
     }
     SESSION_FIELDS = {
@@ -237,6 +245,9 @@ class LmuRestSource(TelemetrySource):
         "end":        ["endEventTime", "endET", "sessionEndTime", "eventEndTime",
                        "sessionLength", "maximumTime", "sessionDuration",
                        "raceLength"],
+        # NOT served by this build - none of these match, and the clock is
+        # derived from `end - elapsed` instead (see `read`). Left in place for
+        # builds that do serve one, but do not assume it exists.
         "remaining":  ["timeRemaining", "sessionTimeRemaining", "remainingTime",
                        "timeLeft", "sessionTimeLeft", "eventTimeRemaining"],
         "track_len":  ["lapDistance", "trackLength", "lapDist"],
