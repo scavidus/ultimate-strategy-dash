@@ -458,6 +458,67 @@ class TestRefuelOverhead(unittest.TestCase):
         self.assertAlmostEqual(loss(6.0) - loss(0.0), 6.0, places=1)
 
 
+class TestAStopYouDoNotMakeCostsNothing(unittest.TestCase):
+    """A stop that takes no fuel on is a stop you do not make.
+
+    The timeline charged the pit lane anyway. On the last lap of a race -
+    exactly where `add` falls to zero - that pushed the crossing from before
+    the leader's flag to after it, and hid a lap that was still owed.
+    """
+
+    S = FuelSettings(fuel_per_lap=4.63, tank_capacity=100.0, reserve=1.0,
+                     refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=36.4,
+                     pit_exit_fraction=0.05, pit_lane_fuel=0.3)
+
+    def plan(self, fuel_now):
+        return plan_stop(
+            now=1799.2, time_remaining=0.8,
+            leader=CarTiming(0.8337, 123.78), me=CarTiming(0.8938, 141.20),
+            fuel_now=fuel_now, settings=self.S,
+            sigma_leader=2.0, sigma_me=2.0, mc_runs=600, seed=5)
+
+    def test_no_fuel_needed_means_no_lane_time_in_the_timeline(self):
+        p = self.plan(fuel_now=40.0)          # plenty to reach the flag
+        self.assertEqual(p.add, 0.0)
+        self.assertEqual(p.pit_loss, 0.0)
+
+    def test_and_that_is_what_reveals_the_second_crossing(self):
+        # The real frame: 0.8s of clock left, leader five sixths round. With
+        # a phantom 36s stop my crossing lands after their flag and the app
+        # calls it done on this one; without it the flag comes first and a
+        # second crossing is owed.
+        self.assertEqual(self.plan(fuel_now=40.0).laps_to_flag, 2)
+
+    def test_being_short_says_so_instead_of_calling_it_done(self):
+        # 1.77% with two crossings to make. The app used to report one
+        # crossing, no fuel needed and a 0% risk; it now asks for the 4.4%
+        # that two crossings actually cost.
+        p = self.plan(fuel_now=1.77)
+        self.assertEqual(p.laps_to_flag, 2)
+        self.assertGreater(p.add, 4.0)
+
+    def test_a_real_mid_race_stop_still_costs_the_lane(self):
+        # Nothing about the ordinary case changes: a stop you are going to
+        # make, half an hour from the flag, is charged for in full.
+        p = plan_stop(
+            now=0.0, time_remaining=1800.0,
+            leader=CarTiming(0.4, 123.78), me=CarTiming(0.6, 141.20),
+            fuel_now=20.0, settings=self.S,
+            sigma_leader=2.0, sigma_me=2.0, mc_runs=400, seed=5)
+        self.assertGreater(p.add, 0.0)
+        self.assertGreaterEqual(p.pit_loss, 36.4)
+
+    def test_the_decision_settles_rather_than_oscillating(self):
+        # The two questions answer each other, so this must not depend on
+        # how many times the loop happens to run.
+        for fuel in (0.5, 1.77, 5.0, 12.0, 40.0, 90.0):
+            with self.subTest(fuel=fuel):
+                first = self.plan(fuel_now=fuel)
+                again = self.plan(fuel_now=fuel)
+                self.assertEqual(first.laps_to_flag, again.laps_to_flag)
+                self.assertAlmostEqual(first.add, again.add, places=9)
+
+
 class TestTheOddsIncludeTheStops(unittest.TestCase):
     """From the first real race: "<1%" on a race that went one lap longer.
 

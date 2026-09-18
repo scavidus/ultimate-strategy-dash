@@ -24,6 +24,46 @@ class TestTheSheet(unittest.TestCase):
         self.assertEqual(set(PIT_LANE_LENGTH_M), set(self.SHEET))
 
 
+class TestTimeLostNotTimeSpent(unittest.TestCase):
+    """The lane replaces a stretch of circuit you would have driven anyway.
+
+    Charging the full lane time puts every crossing after a stop later than
+    it really falls, so the flag arrives before one of them and a lap you
+    still owe goes missing. That is the direction that empties the tank.
+    """
+
+    def test_it_takes_off_the_driving_it_replaces(self):
+        from lmufuel.tracks import net_lane_loss
+        # Spa: 350m of lane, 141.2s round 6981.6m. Driving 350m at racing
+        # speed is about 7s, so the loss is 36.4 - 7.1, not 36.4.
+        loss = net_lane_loss(350.0, 141.2, 6981.6)
+        self.assertAlmostEqual(loss, lane_seconds(350.0) - 350.0 * 141.2 / 6981.6,
+                               places=6)
+        self.assertLess(loss, lane_seconds(350.0))
+        self.assertGreater(loss, 28.0)
+
+    def test_without_a_lap_time_the_full_figure_stands(self):
+        from lmufuel.tracks import net_lane_loss
+        self.assertEqual(net_lane_loss(350.0, 0.0, 6981.6), lane_seconds(350.0))
+        self.assertEqual(net_lane_loss(350.0, 141.2, 0.0), lane_seconds(350.0))
+
+    def test_it_never_goes_negative(self):
+        from lmufuel.tracks import net_lane_loss
+        # A absurd lap time must not turn the lane into a time gain.
+        self.assertEqual(net_lane_loss(350.0, 100000.0, 6981.6), 0.0)
+
+    def test_the_engine_uses_the_net_figure(self):
+        from lmufuel.app import resolve_pit_lane
+        from lmufuel.config import Config
+        cfg = Config()
+        gross = resolve_pit_lane(cfg, "Spa")
+        net = resolve_pit_lane(cfg, "Spa", lap_time=141.2, track_length=6981.6)
+        self.assertAlmostEqual(gross.seconds, 36.4)          # nothing to go on
+        self.assertLess(net.seconds, gross.seconds)
+        self.assertTrue(net.known)
+        self.assertEqual(net.basis, "Spa-Francorchamps")
+
+
 class TestMatching(unittest.TestCase):
     """Names come from three sources and none of them agree on spelling."""
 

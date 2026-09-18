@@ -61,11 +61,28 @@ class TestRestParsing(unittest.TestCase):
         snap = self.src.read()
         self.assertAlmostEqual(snap.fuel, 26.4 * 0.84, places=3)
 
-    def test_lap_fraction_comes_from_time_into_the_lap(self):
-        # 116s into a 232s lap is halfway, and needs no track length.
+    def test_time_into_the_lap_is_carried_through(self):
+        # Not turned into a fraction here: the estimator divides it by the
+        # car's median pace, which is the only denominator that does not
+        # saturate. See TestLapFraction in tests/test_estimator.py.
         snap = self.src.read()
+        self.assertAlmostEqual(snap.player.time_into_lap, 116.0, places=4)
+        self.assertAlmostEqual(snap.leader.time_into_lap, 104.0, places=4)
+
+    def test_the_fraction_here_is_distance_round_the_lap(self):
+        snap = self.src.read()
+        # Geometry, and it cannot saturate the way a time ratio does.
+        expected = snap.player.lap_distance / snap.track_length
+        self.assertAlmostEqual(snap.player.lap_fraction(snap.track_length),
+                               expected, places=4)
+
+    def test_it_still_manages_without_a_track_length(self):
+        # Then, and only then, time over the last lap is better than nothing.
+        src = FakeRest(session={"currentET": 100.0, "endET": 200.0})
+        src.open()
+        snap = src.read()
+        self.assertEqual(snap.track_length, 0.0)
         self.assertAlmostEqual(snap.player.lap_fraction(0.0), 0.5, places=4)
-        self.assertAlmostEqual(snap.leader.lap_fraction(0.0), 0.5, places=4)
 
     def test_works_with_no_track_length_at_all(self):
         src = FakeRest(session={"currentET": 100.0, "endET": 200.0})

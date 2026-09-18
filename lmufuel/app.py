@@ -12,6 +12,7 @@ from .model import Snapshot
 from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
 from .tracks import pit_lane_loss as track_pit_lane_loss
 
 
@@ -48,18 +49,26 @@ class PitLane:
         return f"{self.seconds:.0f}s {self.basis}"
 
 
-def resolve_pit_lane(cfg: Config, track_name: str) -> PitLane:
-    """Lane time for the reported track, or the configured fallback.
+def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
+                     track_length: float = 0.0) -> PitLane:
+    """Time LOST to the lane at this track, or the configured fallback.
+
+    Lost, not spent: `net_lane_loss` takes off the seconds you would have
+    spent driving that stretch of circuit anyway. With no lap time or track
+    length to work that out, the full lane time stands.
 
     The leader's stop is lane plus service. Their service is not something
     we observe, so it is whatever the config implies - `leader_pit_loss`
     less `pit_lane_loss` - laid on top of the same lane time we use.
     """
-    found = track_pit_lane_loss(track_name, cfg.pit_lane_lengths)
     leader_service = max(0.0, cfg.leader_pit_loss - cfg.pit_lane_loss)
-    if found is None:
+    name = match_track(track_name, cfg.pit_lane_lengths)
+    if name is None:
         return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
-    seconds, name = found
+    length = cfg.pit_lane_lengths.get(name, PIT_LANE_LENGTH_M.get(name))
+    if not length or length <= 0:
+        return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
+    seconds = net_lane_loss(float(length), lap_time, track_length)
     return PitLane(seconds, seconds + leader_service, name, True)
 
 
@@ -247,8 +256,10 @@ class Engine:
         # the wrong one moves your crossing by the difference, which is more
         # than the lap-time scatter the odds are built from - so an
         # unrecognised track is said out loud, not quietly defaulted.
-        track_name = self._last_snapshot.track_name if self._last_snapshot else ""
-        lane = resolve_pit_lane(cfg, track_name)
+        snap = self._last_snapshot
+        track_name = snap.track_name if snap else ""
+        lane = resolve_pit_lane(cfg, track_name, my_pace or 0.0,
+                                snap.track_length if snap else 0.0)
         if not lane.known and track_name:
             base_warnings.append(
                 f"pit lane time for '{track_name}' not known - using "

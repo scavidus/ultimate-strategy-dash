@@ -92,6 +92,7 @@ class SimCar:
             is_player=self.is_player,
             laps_completed=self.laps_completed,
             lap_distance=min(max(frac, 0.0), 1.0) * track_length,
+            time_into_lap=self.lap_elapsed,
             last_lap_time=self.last_lap_time,
             best_lap_time=self.best_lap_time,
             in_pits=self.in_pits,

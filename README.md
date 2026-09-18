@@ -360,9 +360,12 @@ came from, e.g. `lane 36s Spa-Francorchamps`.
 recognised` — as well as in the status strip. Add the lane length under
 `pit_lane_lengths` to fix that, keyed by any fragment of the reported name.
 
-These are the times *spent* in the lane. The loss against staying out is a
-few seconds less, because the lane replaces a stretch of track that also
-takes time to drive — see *Limits worth knowing*.
+The table holds the time *spent* in the lane; what goes into the plan is the
+time **lost**, which is a few seconds less because the lane replaces a stretch
+of circuit you would have driven anyway — about 7s of the 36 at Spa. The
+difference matters in the direction that hurts: charging the full figure puts
+every crossing after a stop later than it really falls, so the flag arrives
+before one of them and a lap you still owe goes missing.
 
 ### The refuel rate
 
@@ -525,11 +528,11 @@ leader's next crossing` in the strip while it does.
 
 ## Limits worth knowing
 
-- The lane times are the time *spent* in the lane, worked out from its
-  length. The true loss against staying out is a few seconds less, since the
-  lane replaces a stretch of track that also takes time to drive. Measuring
-  it from your own stops — in-lap plus out-lap against your pace — is the
-  next step; the race log now records what that needs.
+- The lane loss is still worked out from the lane's length, not measured.
+  On the one stop there is data for, the model charged ~47s where the in-lap
+  and out-lap together actually cost ~27s. Measuring it from your own stops
+  — in-lap plus out-lap against your pace — is the real cure; the race log
+  records what that needs.
 - The leader's remaining stops are a guess until two of their stops have
   been seen. Set `leader_stops` in the config or press `l` if you know.
 - If the leader retires or is passed, the app follows whoever is P1 now.

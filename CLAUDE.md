@@ -106,6 +106,23 @@ These were each arrived at the hard way. Do not relax them without asking.
     count, with `to_run_text` underneath for the part-lap. `stay_out_text`
     is the same idea for CAN STAY OUT: `laps_can_stay_out` is the continuous
     form of `latest_possible_stop - 1`.
+17. **Never divide time-into-lap by the LAST lap time.** That ratio pins at
+    1.0 for the whole of any lap slower than the one before it, so a car
+    reads as being at the line with fifteen seconds still to run. It can
+    only ever make a car look further round than it is, so the leader's flag
+    is always predicted early and our own lap count always comes out short —
+    and because `lap_count_distribution` starts from the same figure, it
+    reports the wrong answer as a certainty. It cost a race: 4% chance, ran
+    dry. Use `estimator.lap_fraction_of` — time into the lap over the car's
+    MEDIAN pace, distance round the lap as the fallback.
+18. **Three things bias the lap count the same way, and they compound.** All
+    of them make it read one lap short, which is the direction that empties
+    the tank. Rule 17 is the first. The others: a pit stop charged to the
+    timeline when `add` is zero and no stop will be made (decided once,
+    after the loop in `plan_stop` — asking the two questions of each other
+    oscillates), and a lane time charged as time SPENT rather than time LOST
+    (`tracks.net_lane_loss` takes off the driving it replaces, ~7s at Spa).
+    Anything new that shifts a crossing: check which way it errs.
 13. **The odds must carry the stops, not just the lap-time scatter.** The
     first real race ended one lap longer than a "<1%" allowed for. Scatter
     is a few seconds; a stop is forty, and the leader's count was a guess.

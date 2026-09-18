@@ -453,6 +453,7 @@ class LmuSharedMemorySource(TelemetrySource):
                 last_lap_time=float(v.mLastLapTime),
                 best_lap_time=float(v.mBestLapTime),
                 lap_start_et=float(v.mLapStartET),
+                time_into_lap=float(v.mTimeIntoLap),
                 in_pits=bool(v.mInPits),
                 pit_state=int(v.mPitState),
                 finished=int(v.mFinishStatus) != 0,

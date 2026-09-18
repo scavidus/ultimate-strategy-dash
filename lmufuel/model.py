@@ -46,10 +46,18 @@ class CarSnapshot:
     # this is here for - how much of a stint has this car got left - without
     # needing to know its fuel ratio, which we can only read for our own car.
     energy_pct: Optional[float] = None
+    # Seconds since this car last crossed the line (-1 = not reported). What
+    # the maths actually wants is the fraction of a LAP TIME still to run, and
+    # this over the car's representative pace gives it - see
+    # `estimator.lap_fraction_of`, and the warning attached to the next field.
+    time_into_lap: float = -1.0
     # Some sources report how far through the lap a car is directly, without
-    # ever telling us how long the track is. When they do, that reading is
-    # better than distance/length: what the maths wants is the fraction of the
-    # LAP TIME still to run, and a car is not going the same speed everywhere.
+    # ever telling us how long the track is.
+    #
+    # Never compute this as `time into lap / LAST lap time`. That ratio hits
+    # 1.0 the moment the current lap runs longer than the previous one and
+    # stays there, so a car on a slow lap reads as being at the line when it
+    # still has fifteen seconds to run. It cost a race: see rule 17.
     lap_fraction_direct: Optional[float] = None
 
     def lap_fraction(self, track_length: float) -> float:

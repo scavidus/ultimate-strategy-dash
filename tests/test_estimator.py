@@ -105,6 +105,90 @@ class TestRemainingStops(unittest.TestCase):
         self.assertEqual(estimate_remaining_stops(60, 0, None), 0)
 
 
+class TestLapFraction(unittest.TestCase):
+    """The bug that cost a race: a lap fraction that saturates at 1.0.
+
+    The leader was reported as being at the line for fifteen seconds before
+    they reached it, because the fraction was time-into-lap over their LAST
+    lap time and the lap they were on was slower. Their flag was therefore
+    predicted early, our lap count came out one short, and the simulation -
+    starting from the same figure - called it a certainty.
+    """
+
+    def car(self, into, last=-1.0, dist=0.0):
+        return CarSnapshot(slot_id=1, time_into_lap=into, last_lap_time=last,
+                           lap_distance=dist)
+
+    def test_it_is_time_into_the_lap_over_the_cars_pace(self):
+        from lmufuel.estimator import lap_fraction_of
+        self.assertAlmostEqual(lap_fraction_of(self.car(103.2), 7000.0, 123.78),
+                               103.2 / 123.78, places=6)
+
+    def test_a_slow_lap_does_not_pin_the_car_at_the_line(self):
+        # The real numbers: 103.2s into a lap on a 123.78s pace is five
+        # sixths round, not finished. Over the previous lap's 121.2s the old
+        # way gave 0.85 and kept climbing to 1.0 with 20s still to run.
+        from lmufuel.estimator import lap_fraction_of
+        frac = lap_fraction_of(self.car(103.2, last=121.2), 7000.0, 123.78)
+        self.assertLess(frac, 0.85)
+        remaining = (1 - frac) * 123.78
+        self.assertGreater(remaining, 15.0)      # the 16s that cost the race
+
+    def test_a_car_genuinely_overdue_still_reads_as_imminent(self):
+        from lmufuel.estimator import lap_fraction_of
+        self.assertEqual(lap_fraction_of(self.car(200.0), 7000.0, 123.78), 1.0)
+
+    def test_without_a_pace_it_falls_back_to_distance(self):
+        from lmufuel.estimator import lap_fraction_of
+        self.assertAlmostEqual(
+            lap_fraction_of(self.car(-1.0, dist=3500.0), 7000.0, None),
+            0.5, places=6)
+
+    def test_without_either_it_is_zero_rather_than_a_guess(self):
+        from lmufuel.estimator import lap_fraction_of
+        self.assertEqual(lap_fraction_of(self.car(-1.0), 0.0, None), 0.0)
+
+
+class TestTheRaceThatRanDry(unittest.TestCase):
+    """The exact frame from the log, end to end.
+
+    elapsed 1799.2, 0.8s of clock left. The app said one crossing to the
+    flag at 0% risk; the leader crossed at 1822s, after my 1815s crossing,
+    so a second was owed. These are the real figures from that race.
+    """
+
+    def plan_from(self, leader_into_lap):
+        from lmufuel.estimator import lap_fraction_of
+        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        me = CarSnapshot(slot_id=9, time_into_lap=126.2)
+        leader = CarSnapshot(slot_id=1, time_into_lap=leader_into_lap)
+        return plan_stop(
+            now=1799.2, time_remaining=0.8,
+            leader=CarTiming(lap_fraction_of(leader, 6981.6, 123.78), 123.78),
+            me=CarTiming(lap_fraction_of(me, 6981.6, 141.20), 141.20),
+            fuel_now=1.77,
+            settings=FuelSettings(fuel_per_lap=4.63, tank_capacity=100.0,
+                                  reserve=1.0, refuel_rate=2.5),
+            sigma_leader=2.0, sigma_me=2.0, mc_runs=800, seed=5)
+
+    def test_the_real_figures_now_call_for_two_crossings(self):
+        p = self.plan_from(103.2)
+        self.assertEqual(p.laps_to_flag, 2)
+
+    def test_the_old_saturated_fraction_is_what_said_one(self):
+        # 0.9481 was what the app had: time into lap over a 108.9s "last
+        # lap". Feeding that same number straight in reproduces the miss.
+        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        p = plan_stop(
+            now=1799.2, time_remaining=0.8,
+            leader=CarTiming(0.9481, 123.78), me=CarTiming(0.9119, 141.20),
+            fuel_now=1.77,
+            settings=FuelSettings(fuel_per_lap=4.63, tank_capacity=100.0,
+                                  reserve=1.0, refuel_rate=2.5),
+            sigma_leader=2.0, sigma_me=2.0, mc_runs=800, seed=5)
+        self.assertEqual(p.laps_to_flag, 1)        # the race-losing answer
+
+
 class TestLeaderStopsBasis(unittest.TestCase):
     """The plan has to be told whether the leader's stop count is a guess."""
 

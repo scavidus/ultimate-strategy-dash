@@ -67,6 +67,28 @@ def lane_seconds(length_m: float) -> float:
     return DECELERATION_S + crawl + ACCELERATION_S
 
 
+def net_lane_loss(length_m: float, lap_time: float,
+                  track_length_m: float) -> float:
+    """Time LOST against staying out - which is less than time in the lane.
+
+    The lane replaces a stretch of circuit you would otherwise have driven,
+    and driving it at racing speed is not free either, so only the
+    difference is lost. At Spa that is about seven seconds of the 36.
+
+    It matters in the direction that hurts: charging the full lane time puts
+    every crossing after the stop later than it really falls, which makes
+    the flag arrive before one of them, and hides a lap. Falls back to the
+    full figure when the lap time or track length is not known - being over
+    is safer than being under only for FUEL, so this is deliberately the
+    conservative way round for the CLOCK.
+    """
+    spent = lane_seconds(length_m)
+    if lap_time <= 0 or track_length_m <= 0:
+        return spent
+    on_track = length_m * lap_time / track_length_m
+    return max(0.0, spent - on_track)
+
+
 def match_track(track_name: str,
                 extra: Optional[dict[str, float]] = None) -> Optional[str]:
     """The table entry this reported track name refers to, if any.

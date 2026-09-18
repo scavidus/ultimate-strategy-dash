@@ -472,6 +472,29 @@ def plan_stop(
 
     assert race_end is not None
     laps_to_flag = race_end.my_laps_remaining
+
+    # A stop that takes nothing on is a stop you do not make, so its lane
+    # time has no business in the timeline - and taking it out can reveal a
+    # crossing the delay was hiding. On the last lap of a race, which is
+    # exactly where `add` falls to zero, a phantom 36 seconds moved my
+    # crossing from before the leader's flag to after it and lost a lap.
+    #
+    # Decided once, here, rather than inside the loop above: the two
+    # questions answer each other ("no fuel needed, so no stop" / "no stop,
+    # so fuel needed") and iterating them oscillates instead of settling.
+    # Where the no-stop timeline then turns out to need fuel after all, the
+    # lane time stays out: the lap count is the higher of the two either
+    # way, and this app's whole rule is never to report the lower one.
+    stopping = True
+    if add <= 0:
+        no_stop = predict_race_end(
+            now, time_remaining, leader, me, i_am_leader=i_am_leader)
+        if no_stop.my_laps_remaining > laps_to_flag:
+            race_end, stopping, pit_loss = no_stop, False, 0.0
+            laps_to_flag = no_stop.my_laps_remaining
+            add, needed, tank_limited = _add_for(
+                laps_to_flag, laps_before_stop, fuel_at_stop, settings)
+
     refuel_time, stop_time = service_time(add, settings)
 
     add_more, _, _ = _add_for(laps_to_flag + 1, laps_before_stop, fuel_at_stop, settings)
@@ -514,8 +537,8 @@ def plan_stop(
     # your crossings, so the lap count can drop but never rise, and the loads
     # already computed remain sufficient.
     _, rec_stop_time = service_time(rec_add, settings)
-    rec_pit_loss = settings.pit_lane_loss + rec_stop_time
-    if abs(rec_pit_loss - pit_loss) >= 0.25:
+    rec_pit_loss = (settings.pit_lane_loss + rec_stop_time) if stopping else 0.0
+    if stopping and abs(rec_pit_loss - pit_loss) >= 0.25:
         pit_loss = rec_pit_loss
         race_end = predict_race_end(
             now, time_remaining, leader, me,

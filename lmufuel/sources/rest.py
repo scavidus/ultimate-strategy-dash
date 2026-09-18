@@ -360,15 +360,20 @@ class LmuRestSource(TelemetrySource):
         laps = int(_num(find_key(row, f["laps"]), 0))
         dist = _num(find_key(row, f["lap_dist"]), 0.0)
 
-        # Time into the lap over the last lap time is a better fraction than
-        # distance over length, and it needs no track length at all.
+        # Distance round the lap first: it is geometry, it cannot saturate,
+        # and it is the same answer whether the lap is quick or slow. Time
+        # into the lap over the LAST lap time - which this used to prefer -
+        # reads 1.0 for the whole of any lap slower than the one before it,
+        # and reported the race leader as being at the line with fifteen
+        # seconds still to run. The estimator does better again, dividing
+        # `time_into_lap` by the car's median pace rather than one lap.
         fraction = None
         t_lap = _num(find_key(row, f["time_lap"]), -1.0)
         last = _num(find_key(row, f["last_lap"]), -1.0)
-        if t_lap >= 0 and last > 0:
-            fraction = min(max(t_lap / last, 0.0), 1.0)
-        elif track_length > 0 and dist > 0:
+        if track_length > 0 and dist >= 0:
             fraction = min(max(dist / track_length, 0.0), 1.0)
+        elif t_lap >= 0 and last > 0:
+            fraction = min(max(t_lap / last, 0.0), 1.0)
         pit_raw = find_key(row, f["in_pits"])
         # Every car's energy, not just ours: what the leader has in the tank
         # is what says whether they have to stop again. Scaled by the same
@@ -390,6 +395,7 @@ class LmuRestSource(TelemetrySource):
             pit_state=int(_num(pit_raw, 0)) if isinstance(pit_raw, (int, float)) else 0,
             finished=_truthy(find_key(row, f["finished"])),
             lap_fraction_direct=fraction,
+            time_into_lap=t_lap,
             energy_pct=(self._ve_scale(raw_energy)
                         if raw_energy is not None else None),
             stops_completed=int(_num(find_key(row, f["stops"], -1), -1)),

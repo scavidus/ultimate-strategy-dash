@@ -37,6 +37,28 @@ LEADER_BURN_LAPS = 5
 STOP_MARGIN_IN_DOUBT = 0.6
 
 
+def lap_fraction_of(car, track_length: float,
+                    pace: Optional[float]) -> float:
+    """How far round the lap a car is, as a fraction of its LAP TIME.
+
+    Time into the lap over the car's REPRESENTATIVE pace, which is what the
+    race-end maths wants: `(1 - fraction) * lap_time` is then the seconds
+    left before it crosses. Distance round the lap is the fallback - honest,
+    but a car is not going the same speed everywhere.
+
+    Never over the car's LAST lap time. That ratio pins at 1.0 for the whole
+    of any lap slower than the one before it, which reads as "about to cross
+    the line" while the car still has a chunk of lap to run. It can only
+    ever make a car look further round than it is, so the leader's flag is
+    always predicted early and our own lap count always comes out short -
+    and because the simulation starts from the same figure, it reports the
+    wrong answer as a certainty. That is how a 4% call ran out of energy.
+    """
+    if pace and pace > 0 and getattr(car, "time_into_lap", -1.0) >= 0:
+        return min(max(car.time_into_lap / pace, 0.0), 1.0)
+    return car.lap_fraction(track_length)
+
+
 def stops_from_energy(energy: float, per_lap: float, laps_remaining: float,
                       tank: float = 100.0) -> tuple[int, float]:
     """(refuels still needed, laps of energy in hand) for one car.
@@ -633,11 +655,11 @@ class Estimator:
             my_stops_done=my_tr.stops_reported,
             leader_stops_done=ld_tr.stops_reported,
             my_sigma=my_tr.sigma,
-            my_fraction=me.lap_fraction(snap.track_length),
+            my_fraction=lap_fraction_of(me, snap.track_length, my_pace),
             my_laps_completed=me.laps_completed,
             leader_pace=ld_pace,
             leader_sigma=ld_tr.sigma,
-            leader_fraction=leader.lap_fraction(snap.track_length),
+            leader_fraction=lap_fraction_of(leader, snap.track_length, ld_pace),
             leader_name=leader.driver or leader.vehicle,
             leader_class=leader.car_class,
             leader_laps_completed=leader.laps_completed,
