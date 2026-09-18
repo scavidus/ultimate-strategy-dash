@@ -105,11 +105,18 @@ REST API is on localhost, so it cannot watch the game from another machine.
      l           pin the leader's remaining stops: auto, 0, 1, 2, auto
      q  or Esc   quit (saves the window position)
 
-   About "l": until the app has seen the leader pit twice it cannot know
-   whether they stop again, and a stop is a quarter of a lap. So the odds
-   treat one more stop as a coin flip, and RISKY is rarely offered. If you
-   can see the leader has just pitted and cannot need another, press l
-   until the small print says "stops 0 set" and the coin flip goes away.
+   About "l": whether the leader stops again decides a whole lap of yours.
+   The app works it out from their own energy - it watches the top five
+   cars' usage over their last five laps - and the small print says which:
+
+     stops 0 energy (+2.4 laps)    measured: they reach the flag on this
+     stops 1 energy (-2.8 laps)    measured: they cannot, one more stop
+     stops 0? energy (+0.3 laps)   too close to call - coin flip
+     stops 0? guess (L to set)     the game is not reporting their energy
+
+   Only the last two cost you anything: the odds then carry one more stop
+   for them, and RISKY is rarely offered. If you can see the answer with
+   your own eyes, press l until it reads "stops N set".
 
    What you see: the %VE to take (huge) on the left, four tiles beside it
    (laps to flag / can stay out / the two leader margins), the call in

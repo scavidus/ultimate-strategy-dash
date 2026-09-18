@@ -466,16 +466,27 @@ class LmuSharedMemorySource(TelemetrySource):
                 self._telemetry_mm, self._telemetry_raw, self.layout["rF2Telemetry"]
             )
             player = next((c for c in cars if c.is_player), None)
-            if player is not None:
-                n = max(0, min(int(tele.mNumVehicles), MAX_VEHICLES))
-                for i in range(n):
-                    vt = tele.mVehicles[i]
-                    if int(vt.mID) == player.slot_id:
-                        fuel = float(vt.mFuel)
-                        if float(vt.mFuelCapacity) > 0:
-                            capacity = float(vt.mFuelCapacity)
-                        scheduled = int(vt.mScheduledStops)
-                        break
+            n = max(0, min(int(tele.mNumVehicles), MAX_VEHICLES))
+            # Every car, not just ours. There is no virtual energy in this
+            # buffer, but fuel against the car's own capacity answers the
+            # same question - how much of a stint is left - and needs no
+            # fuel ratio, which we could not read for another car anyway.
+            by_id = {}
+            for i in range(n):
+                vt = tele.mVehicles[i]
+                cap = float(vt.mFuelCapacity)
+                by_id[int(vt.mID)] = vt
+                if cap > 0:
+                    pct = max(0.0, min(100.0, float(vt.mFuel) / cap * 100.0))
+                    ids_index = ids.get(int(vt.mID))
+                    if ids_index is not None:
+                        cars[ids_index].energy_pct = pct
+            if player is not None and player.slot_id in by_id:
+                vt = by_id[player.slot_id]
+                fuel = float(vt.mFuel)
+                if float(vt.mFuelCapacity) > 0:
+                    capacity = float(vt.mFuelCapacity)
+                scheduled = int(vt.mScheduledStops)
 
         elapsed = float(info.mCurrentET)
         end = float(info.mEndET)

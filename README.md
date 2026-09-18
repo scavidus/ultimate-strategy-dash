@@ -450,16 +450,38 @@ both are sampled too:
   figure with `pit_loss_uncertainty` (5 s). A table entry is not a
   measurement, and a stop ten seconds quicker than planned moves your
   crossing ten seconds.
-- **The leader's stop count**, when it is a guess. The app can only estimate
-  it once it has seen the leader pit twice, which in a sprint race it never
-  does. Until then half the simulated races give them one more stop — a
-  quarter of a lap — and the odds say so. The small print reads
-  `stops 0? guess (L to set)`; if you can see the Hypercar leader has just
-  pitted and cannot need another, press `l` and the coin flip goes away.
+- **The leader's stop count**, when it is still in doubt — see below.
 
-The practical effect: in a short race with the leader's stops unknown, RISKY
-is rarely offered, because it genuinely is a gamble. Pin the stops and it
-comes back.
+## Does the leader have to stop again?
+
+This decides a whole lap of yours, so it is measured rather than guessed
+wherever the game allows it.
+
+The app keeps an energy history for **the five cars at the front** — the flag
+is shown when whoever is P1 *at the end* comes round, which need not be
+whoever leads now — and works the leader's burn out over their **last five
+laps**. Their tank against the cost of the run to the flag gives the answer
+directly, with a margin in laps attached:
+
+```
+stops 0 energy (+2.4 laps)     they get there on this tank, comfortably
+stops 1 energy (-2.8 laps)     they cannot; one more stop
+stops 0? energy (+0.3 laps)    too close to call
+```
+
+Only the third case is a coin flip, and only while it stays close: inside
+±0.6 of a lap a safety car or a bit of lifting flips it, so the odds carry
+one more stop. Outside that the answer is taken as known and RISKY becomes
+offerable again.
+
+**If the game does not report other cars' energy**, the small print says
+`leader energy not reported` and it falls back to the old route — their
+observed stint length, which needs to have seen them pit twice, and a coin
+flip until then. Run `discover.bat` and look for `cars_reporting_energy` to
+see which you have. Shared memory has no virtual energy, so there it uses
+each car's fuel against its own capacity, which answers the same question.
+
+`l` still overrides everything if you can see the answer with your own eyes.
 
 ## The race log
 

@@ -23,6 +23,42 @@ OUTLIER_FACTOR = 1.12
 MIN_SIGMA = 0.35          # seconds; never claim more certainty than this
 MAX_SIGMA = 12.0
 
+# How many of the leading cars to keep an energy history for. The flag is
+# shown when whoever is P1 AT THE END comes round, which need not be whoever
+# is P1 now, so the front of the field is watched rather than one car.
+LEADER_POOL = 5
+# Laps of energy in hand over which the leader's burn is judged. Five, as
+# asked for: enough to average out traffic and a slow lap, short enough to
+# follow a driver who starts saving.
+LEADER_BURN_LAPS = 5
+# Laps of margin inside which "do they have to stop again?" is genuinely in
+# doubt - close enough that a safety car, a lift-and-coast or a tenth of
+# pace either way flips it. Outside it the answer is taken as known.
+STOP_MARGIN_IN_DOUBT = 0.6
+
+
+def stops_from_energy(energy: float, per_lap: float, laps_remaining: float,
+                      tank: float = 100.0) -> tuple[int, float]:
+    """(refuels still needed, laps of energy in hand) for one car.
+
+    Everything is a percentage of a full tank, so it works on virtual energy
+    or on fuel against the car's own capacity without knowing which.
+
+    The margin is what makes this worth more than a guess: positive when the
+    car reaches the flag on what it is carrying, negative when it cannot,
+    and near zero when the question is genuinely open. A margin is an answer
+    with its own error bar attached; a stint length counted from two pit
+    visits is neither, and in a sprint race there are never two to count.
+    """
+    if per_lap <= 0 or laps_remaining <= 0:
+        return 0, float("inf")
+    needed = laps_remaining * per_lap
+    margin = (energy - needed) / per_lap
+    if energy >= needed:
+        return 0, margin
+    per_stop = max(tank, per_lap)
+    return int(math.ceil((needed - energy) / per_stop)), margin
+
 
 @dataclass
 class ClockMonitor:
@@ -357,16 +393,34 @@ class Estimate:
     leader_laps_completed: int = 0
     leader_stint_laps: Optional[int] = None
     leader_stops_estimated: int = 0
-    # Where the stop count came from: "set" (config or hotkey), "stints"
-    # (their observed stint length), or "guess" - nothing to go on, in which
-    # case the odds treat one more stop as a coin flip.
+    # Where the stop count came from: "set" (config or hotkey), "energy"
+    # (their own tank, measured), "stints" (their observed stint length), or
+    # "guess" - nothing to go on, in which case the odds treat one more stop
+    # as a coin flip.
     leader_stops_basis: str = "guess"
     leader_laps_since_stop: int = 0
+    # What the leader is carrying and using, when the game reports it, and
+    # how many laps of energy they have in hand at the flag: positive means
+    # they get there on this tank, negative means they cannot.
+    leader_energy: Optional[float] = None
+    leader_energy_per_lap: Optional[float] = None
+    leader_energy_laps: int = 0            # laps it was measured over
+    leader_stop_margin_laps: float = 0.0
     i_am_leader: bool = False
 
     @property
     def leader_stops_uncertain(self) -> bool:
-        return self.leader_stops_basis == "guess" and not self.i_am_leader
+        """Should the odds carry one more stop for the leader as a coin flip?
+
+        Only when the answer is genuinely open. A measured margin settles it
+        unless it is close to the boundary, which is the whole point of
+        measuring: a blanket coin flip on every race made RISKY unofferable.
+        """
+        if self.i_am_leader or self.leader_stops_basis == "set":
+            return False
+        if self.leader_stops_basis == "energy":
+            return abs(self.leader_stop_margin_laps) < STOP_MARGIN_IN_DOUBT
+        return self.leader_stops_basis == "guess"
     in_pits: bool = False
     my_place: int = 0
     my_class: str = ""
@@ -377,6 +431,9 @@ class Estimator:
 
     def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE) -> None:
         self.pace: dict[int, PaceTracker] = {}
+        # One per car at the front of the field, so the leader's burn is
+        # known before they have ever pitted in front of us.
+        self.car_energy: dict[int, ConsumptionTracker] = {}
         self.energy = ConsumptionTracker()
         self.fuel = ConsumptionTracker()
         self.model = EnergyModel()
@@ -390,10 +447,19 @@ class Estimator:
             self.pace[slot] = PaceTracker()
         return self.pace[slot]
 
+    def _burn(self, slot: int) -> ConsumptionTracker:
+        if slot not in self.car_energy:
+            self.car_energy[slot] = ConsumptionTracker(window=LEADER_BURN_LAPS)
+        return self.car_energy[slot]
+
     def update(self, snap: Snapshot) -> None:
         self.last = snap
         for car in snap.cars:
             self._tracker(car.slot_id).update(car, snap.session_elapsed)
+            # Only the front of the field: one of them will be shown the
+            # flag, and tracking a whole grid buys nothing.
+            if car.energy_pct is not None and 0 < car.place_overall <= LEADER_POOL:
+                self._burn(car.slot_id).update(car, car.energy_pct)
         leader = snap.leader
         self.clock.update(
             snap.session_time_remaining, snap.session_elapsed,
@@ -505,9 +571,37 @@ class Estimator:
 
         since = leader.laps_completed - (ld_tr.pit_visits[-1] if ld_tr.pit_visits else 0)
         est.leader_laps_since_stop = max(0, since)
+
+        ld_burn = self.car_energy.get(leader.slot_id)
+        est.leader_energy = leader.energy_pct
+        est.leader_energy_per_lap = ld_burn.per_lap if ld_burn else None
+        est.leader_energy_laps = ld_burn.samples if ld_burn else 0
+
         if leader_stops_override is not None:
             est.leader_stops_estimated = max(0, leader_stops_override)
             est.leader_stops_basis = "set"
+        elif (leader.energy_pct is not None and est.leader_energy_per_lap
+              and ld_pace):
+            # Measured: what they are carrying against what the run to the
+            # flag costs them. Their laps left are taken from the clock and
+            # their own pace - counting the stop they might make would be
+            # circular, and leaving it out overstates their lap count
+            # slightly, which errs towards predicting a stop.
+            #
+            # Deliberately NOT gated on the clock still running. A timed race
+            # ends on the leader's first crossing at or after zero, so once
+            # it has expired they are on their final lap - which this works
+            # out correctly, where `ceil(remaining / pace)` would give zero
+            # laps and fall back to a guess with the answer in plain sight.
+            to_line = (1.0 - est.leader_fraction) * ld_pace
+            after = math.ceil(
+                max(0.0, snap.session_time_remaining - to_line) / ld_pace)
+            driving = (1.0 - est.leader_fraction) + after
+            stops, margin = stops_from_energy(
+                leader.energy_pct, est.leader_energy_per_lap, driving)
+            est.leader_stops_estimated = stops
+            est.leader_stop_margin_laps = margin
+            est.leader_stops_basis = "energy"
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
             est.leader_stops_estimated = estimate_remaining_stops(

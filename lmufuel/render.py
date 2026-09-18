@@ -287,10 +287,11 @@ def tank_reading(est) -> tuple[str, str]:
 
 
 def leader_stops_text(est) -> str:
-    """The leader's remaining stops and how sure we are: 'stops 1 set'.
+    """The leader's remaining stops and where the number came from.
 
     'guess' is the one to notice - it means the odds are counting one more
-    stop as a coin flip, and the L key can settle it.
+    stop as a coin flip, and the L key can settle it. 'energy' is the good
+    case: their own tank, measured, with the laps of margin that decided it.
     """
     if getattr(est, "i_am_leader", False):
         return "stops n/a (you lead)"
@@ -298,7 +299,23 @@ def leader_stops_text(est) -> str:
     basis = getattr(est, "leader_stops_basis", "guess")
     if basis == "guess":
         return f"stops {n}? guess (L to set)"
+    if basis == "energy":
+        margin = getattr(est, "leader_stop_margin_laps", 0.0)
+        doubt = "?" if getattr(est, "leader_stops_uncertain", False) else ""
+        return f"stops {n}{doubt} energy ({margin:+.1f} laps)"
     return f"stops {n} {basis}"
+
+
+def leader_energy_text(est) -> str:
+    """What the leader is carrying and using, when the game reports it."""
+    energy = getattr(est, "leader_energy", None)
+    if energy is None:
+        return "leader energy not reported"
+    per_lap = getattr(est, "leader_energy_per_lap", None)
+    if not per_lap:
+        return f"leader {energy:.0f}% (burn not measured yet)"
+    return (f"leader {energy:.0f}% at {per_lap:.2f} %/lap"
+            f" x{getattr(est, 'leader_energy_laps', 0)}")
 
 
 def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
@@ -340,6 +357,7 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
         f"stop {plan.stop_time:.0f}s at {rate}"
         + (f"   lane {pit_lane}" if pit_lane else "")
         + f"   {ratio_txt}",
+        leader_energy_text(est),
     ]
 
 
@@ -453,9 +471,10 @@ def format_readout(r: Readout, width: int = 66) -> str:
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
-    out.append(f"  Leader {leader_stops_text(e)}"
-               + ("   - the odds count one more as a coin flip"
-                  if e.leader_stops_uncertain else ""))
+    out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")
+    if e.leader_stops_uncertain:
+        out.append("    ...too close to call - the odds count one more stop "
+                   "as a coin flip (L to set it)")
     for w in r.warnings[:4]:
         out.append(f"  ! {w}")
     return "\n".join(out)

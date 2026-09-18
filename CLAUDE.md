@@ -111,9 +111,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     is a few seconds; a stop is forty, and the leader's count was a guess.
     `lap_count_distribution` now draws every stop's lane time around its
     figure (`pit_loss_sigma`, from `pit_loss_uncertainty`) and, when the
-    leader's stop count is a guess (`CarTiming.pit_stops_uncertain`, set from
-    `Estimate.leader_stops_basis == "guess"`), gives them one more stop in
-    half the runs. The pure maths defaults both to off so the tuned test
+    leader's stop count is still in doubt (`CarTiming.pit_stops_uncertain`,
+    from `Estimate.leader_stops_uncertain`), gives them one more stop in
+    half the runs. That doubt is now usually resolved by measurement — see
+    *The leader's stops* — and the coin flip is the fallback, not the norm. The pure maths defaults both to off so the tuned test
     scenarios stand; the app always turns them on. Never let an estimate of
     zero stops that is really an absence of evidence reach the plan as a
     certainty again.
@@ -126,6 +127,28 @@ These were each arrived at the hard way. Do not relax them without asking.
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
     in packing order, so the bar must be packed before the advice band or the
     two swap places.
+
+## The leader's stops
+
+Whether the leader must pit again decides a whole lap of the owner's, so it is
+measured, not guessed. `Estimator.car_energy` keeps a `ConsumptionTracker`
+per car for the front `LEADER_POOL` (5) of the field — the flag goes to
+whoever is P1 *at the end*, so a car that inherits the lead must not arrive
+with no history — over `LEADER_BURN_LAPS` (5). `stops_from_energy` turns
+tank against distance into (stops, margin in laps), and only a margin inside
+`STOP_MARGIN_IN_DOUBT` (0.6 laps) leaves the coin flip switched on.
+
+- `CarSnapshot.energy_pct` is **percent of a full tank**, not litres and not
+  necessarily VE: REST fills it from virtual energy, shared memory from
+  `mFuel / mFuelCapacity`. Both answer "how much of a stint is left" without
+  needing another car's fuel ratio, which cannot be read.
+- Never gate this on the race clock still running. Doing so sent it back to
+  a guess for the closing laps with the answer sitting in the leader's tank;
+  the leader's remaining distance is worked from their lap fraction, so an
+  expired clock simply means they are on their last lap.
+- The REST field names for per-car energy are **unconfirmed on real data**.
+  `discover` reports `cars_reporting_energy`, and the small print says
+  `leader energy not reported` when the fallback is in force.
 
 ## The display it runs on
 
@@ -181,6 +204,8 @@ candidates loosely (`rest.py: FIELDS`, `SESSION_FIELDS`, `FUEL_RATIO_KEYS`,
 
 - Get a fresh `discover.txt` from a race session and pin the exact REST field
   names (clock, VE, fuel, lap times, fuel ratio) instead of candidate lists.
+  **`cars_reporting_energy` is the one to check first** - the leader's stop
+  prediction falls back to a coin flip without it.
 - Confirm the fuel ratio is found via the garage endpoints (the `fuel ratio:`
   line in discover output); if not, the swagger path list says where it is.
 - The refuel-rate learner has only been validated against the simulator.

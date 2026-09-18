@@ -573,10 +573,13 @@ def plan_stop(
             f"on the lap count."
         )
     elif leader.pit_stops_uncertain and not i_am_leader:
+        # "in doubt" rather than "unknown": it may be a measured call that
+        # happens to sit on the boundary, which is not the same as no
+        # information at all - but costs the same lap either way.
         notes.append(
-            f"leader's remaining stops unknown (assuming "
+            f"leader's remaining stops in doubt (assuming "
             f"{leader.pit_stops_remaining}) - the odds count one more as a "
-            f"coin flip; set them if you know"
+            f"coin flip; press L to set them if you know"
         )
 
     return StopPlan(

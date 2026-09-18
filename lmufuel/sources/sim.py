@@ -94,6 +94,7 @@ class SimCar:
             best_lap_time=self.best_lap_time,
             in_pits=self.in_pits,
             pit_state=3 if self.in_pits else 0,
+            energy_pct=self.energy,
         )
 
 

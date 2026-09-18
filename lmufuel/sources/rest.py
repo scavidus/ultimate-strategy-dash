@@ -354,6 +354,11 @@ class LmuRestSource(TelemetrySource):
         elif track_length > 0 and dist > 0:
             fraction = min(max(dist / track_length, 0.0), 1.0)
         pit_raw = find_key(row, f["in_pits"])
+        # Every car's energy, not just ours: what the leader has in the tank
+        # is what says whether they have to stop again. Scaled by the same
+        # latch as our own, so a build reporting fractions and one reporting
+        # percentages both come out as percent.
+        raw_energy = find_key(row, f["energy"])
         return CarSnapshot(
             slot_id=int(_num(find_key(row, f["slot"], index), index)),
             driver=str(find_key(row, f["driver"], "") or ""),
@@ -369,6 +374,8 @@ class LmuRestSource(TelemetrySource):
             pit_state=int(_num(pit_raw, 0)) if isinstance(pit_raw, (int, float)) else 0,
             finished=_truthy(find_key(row, f["finished"])),
             lap_fraction_direct=fraction,
+            energy_pct=(self._ve_scale(raw_energy)
+                        if raw_energy is not None else None),
         )
 
     def refresh_fuel_ratio(self, now: float,
@@ -592,8 +599,14 @@ class LmuRestSource(TelemetrySource):
             snap = self.read()
             out["session_fields_seen"] = self.session_keys
             out["clock_fields_found"] = self.clock_fields
+            # Per-car energy decides whether the leader's remaining stops are
+            # measured or guessed, so it is worth reporting plainly.
+            with_energy = [c for c in snap.cars if c.energy_pct is not None]
             out["parsed"] = {
                 "cars": len(snap.cars),
+                "cars_reporting_energy": f"{len(with_energy)} of {len(snap.cars)}",
+                "leader_energy": (snap.leader.energy_pct
+                                  if snap.leader is not None else None),
                 "elapsed": snap.session_elapsed,
                 "player": snap.player.driver if snap.player else None,
                 "leader": snap.leader.driver if snap.leader else None,

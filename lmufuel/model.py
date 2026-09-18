@@ -30,6 +30,12 @@ class CarSnapshot:
     in_pits: bool = False
     pit_state: int = 0
     finished: bool = False
+    # How full this car's energy tank is, 0-100, or None when the source
+    # does not say. Virtual energy where it is reported, fuel as a fraction
+    # of the car's own capacity where it is not: both answer the question
+    # this is here for - how much of a stint has this car got left - without
+    # needing to know its fuel ratio, which we can only read for our own car.
+    energy_pct: Optional[float] = None
     # Some sources report how far through the lap a car is directly, without
     # ever telling us how long the track is. When they do, that reading is
     # better than distance/length: what the maths wants is the fraction of the
