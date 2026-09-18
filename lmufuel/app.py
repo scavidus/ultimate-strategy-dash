@@ -138,6 +138,7 @@ class Engine:
         spp = cfg.refuel_seconds_per_percent
         self.estimator = Estimator(
             default_refuel_rate=(1.0 / spp) if spp > 0 else DEFAULT_REFUEL_RATE,
+            default_litre_rate=max(0.1, cfg.refuel_litres_per_second),
         )
         self.laps_before_stop = 1
         self.warnings: list[str] = []
@@ -229,7 +230,8 @@ class Engine:
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
 
         # Manual overrides stand in for anything telemetry has not learnt yet.
-        energy_per_lap = cfg.manual_energy_per_lap or est.energy_per_lap
+        # The per-lap override is in whatever unit the car is limited by.
+        energy_per_lap = cfg.manual_energy_per_lap or est.limit_per_lap
         my_pace = cfg.manual_my_pace or est.my_pace
         leader_pace = cfg.manual_leader_pace or est.leader_pace
 
@@ -237,7 +239,16 @@ class Engine:
         # with the car is worth saying while the app is still learning pace,
         # not only once it has a number to show.
         base_warnings = list(self.warnings)
-        if est.ratio_disagreement:
+        # ...and only for a car that has one. LMP2 and LMP3 carry no virtual
+        # energy, so there is no ratio to read and nothing to convert: the
+        # plan is already in the litres the pit menu wants.
+        if not est.uses_energy:
+            if est.limit_capacity <= 0:
+                base_warnings.insert(0, (
+                    "tank size not reported - set tank_capacity in the config "
+                    "so the app knows when a fill will not fit"
+                ))
+        elif est.ratio_disagreement:
             used, other = est.ratio_disagreement
             base_warnings.insert(0, (
                 f"the car reports two different fuel ratios ({used:.2f} and "
@@ -267,7 +278,8 @@ class Engine:
                 f"pit_lane_lengths")
 
         missing = [name for name, value in (
-            ("energy per lap", energy_per_lap),
+            ("fuel per lap" if not est.uses_energy else "energy per lap",
+             energy_per_lap),
             ("your lap time", my_pace),
             ("leader lap time", leader_pace),
         ) if not value]
@@ -295,18 +307,22 @@ class Engine:
         # to know whether what is in the tank reaches the line. The maths
         # handles it: with nothing left on the clock the leader's very next
         # crossing is the flag.
-        # Planned entirely in virtual energy: the tank is 100%, whatever the
-        # car, and the refuel rate is what a real stop measured.
+        # Planned in whatever limits the stint. For a car with virtual energy
+        # that is %VE against a 100% tank, whatever the car; for LMP2 and LMP3
+        # it is litres against the real tank. The maths does not care which -
+        # every quantity fed in is in the same unit - but the pit menu does,
+        # and it is the unit that comes back out in `fill_to`.
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
-            tank_capacity=VE_FULL,
-            reserve=cfg.reserve_energy,
+            tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
+            reserve=cfg.reserve_energy if est.uses_energy else cfg.reserve_litres,
             refuel_rate=est.refuel_rate,
             refuel_overhead=cfg.refuel_overhead,
             pit_lane_loss=lane.seconds,
             other_service_time=cfg.other_service_time,
             pit_exit_fraction=cfg.pit_exit_fraction,
-            pit_lane_fuel=cfg.pit_lane_energy,
+            pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
+                           else cfg.pit_lane_litres),
             pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
         )
         leader = CarTiming(
@@ -323,7 +339,7 @@ class Engine:
                 now=est.session_elapsed,
                 time_remaining=est.time_remaining,
                 leader=leader, me=me,
-                fuel_now=est.energy, settings=settings,
+                fuel_now=est.limit_level, settings=settings,
                 laps_before_stop=self.laps_before_stop,
                 i_am_leader=est.i_am_leader,
                 sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
@@ -357,17 +373,19 @@ class Engine:
             warnings.append(
                 f"{' and '.join(estimated)} lap time is the game's own estimate, "
                 f"not a lap anyone has turned - it firms up on the first clean one")
+        what = "energy" if est.uses_energy else "fuel"
         if est.energy_provisional:
-            warnings.append("energy use is a part-lap estimate - it firms up "
-                            "when you next cross the line")
-        elif est.energy_samples < 2 and not cfg.manual_energy_per_lap:
-            warnings.append("energy use still settling - only "
-                            f"{est.energy_samples} lap(s) measured")
+            warnings.append(f"{what} use is a part-lap estimate - it firms up "
+                            f"when you next cross the line")
+        elif est.limit_samples < 2 and not cfg.manual_energy_per_lap:
+            warnings.append(f"{what} use still settling - only "
+                            f"{est.limit_samples} lap(s) measured")
         if not est.refuel_measured:
             warnings.append(
-                f"refuel rate is the {est.refuel_seconds_per_percent:.2f} s/%VE "
-                f"baseline - it refines once a stop is seen")
-        if est.ratio_source == "inferred":
+                f"refuel rate is the {est.refuel_seconds_per_percent:.2f} "
+                f"s/{'%VE' if est.uses_energy else 'L'} baseline - it refines "
+                f"once a stop is seen")
+        if est.uses_energy and est.ratio_source == "inferred":
             warnings.append("fuel ratio guessed from the tank size - litres are "
                             "approximate until the car reports it")
         return Readout(

@@ -36,6 +36,30 @@ LEADER_BURN_LAPS = 5
 # pace either way flips it. Outside it the answer is taken as known.
 STOP_MARGIN_IN_DOUBT = 0.6
 
+# Classes that carry no virtual energy at all: the fuel tank is the limit,
+# the pit menu asks for litres, and there is no fuel ratio in the car to read.
+FUEL_ONLY_CLASSES = ("lmp2", "lmp3")
+
+
+def limited_by_fuel(car_class: str, reported_ve: Optional[float],
+                    fuel: float) -> bool:
+    """Is this car's stint limited by the tank rather than by energy?
+
+    The class decides it, because that is the question actually being asked -
+    what does the pit menu want, litres or percent - and no reading answers
+    that. Virtual energy missing from telemetry does NOT mean a car has none:
+    shared memory serves no VE field for anybody, and a GT3 read that way has
+    its VE worked out from the fuel ratio.
+
+    The second clause catches a class name this does not recognise: a car
+    reporting no energy while its tank is a third full has no energy to
+    report, whatever it is called.
+    """
+    key = "".join(ch for ch in (car_class or "").lower() if ch.isalnum())
+    if any(name in key for name in FUEL_ONLY_CLASSES):
+        return True
+    return reported_ve is not None and reported_ve <= 0.5 and fuel > 5.0
+
 
 def lap_fraction_of(car, track_length: float,
                     pace: Optional[float]) -> float:
@@ -429,6 +453,31 @@ class Estimate:
     energy_per_lap: Optional[float] = None
     energy_samples: int = 0
     energy_provisional: bool = False   # a part-lap estimate, not a full lap
+    # What actually limits this car's stint, and in what unit everything is
+    # therefore planned. Hypercar and LMGT3 run to virtual energy; LMP2 and
+    # LMP3 have none, and the fuel tank is the limit - so for those the whole
+    # calculation is in litres and there is no ratio in it anywhere. Decided
+    # from the data (does the game report VE for us?) rather than the class
+    # name, so a build that stops reporting it still plans correctly.
+    limit_unit: str = "%VE"               # "%VE" or "L"
+    limit_capacity: float = VE_FULL       # a full tank in that unit, 0 unknown
+
+    @property
+    def uses_energy(self) -> bool:
+        return self.limit_unit == "%VE"
+
+    @property
+    def limit_level(self) -> float:
+        """What is aboard now, in the unit the stint is limited by."""
+        return self.energy if self.uses_energy else self.fuel
+
+    @property
+    def limit_per_lap(self) -> Optional[float]:
+        return self.energy_per_lap if self.uses_energy else self.fuel_per_lap
+
+    @property
+    def limit_samples(self) -> int:
+        return self.energy_samples if self.uses_energy else self.fuel_samples
     fuel: float = 0.0
     fuel_reported: bool = False        # measured by the game, not derived
     fuel_capacity: float = 0.0
@@ -503,7 +552,8 @@ class Estimate:
 class Estimator:
     """Feed it snapshots; ask it for an `Estimate`."""
 
-    def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE) -> None:
+    def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE,
+                 default_litre_rate: float = 2.0) -> None:
         self.pace: dict[int, PaceTracker] = {}
         # One per car at the front of the field, so the leader's burn is
         # known before they have ever pitted in front of us.
@@ -515,6 +565,10 @@ class Estimator:
         self.clock = ClockMonitor()
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
+        # None until the first frame says which it is; then it stays put, so
+        # one dropped VE reading cannot flip the whole plan into litres.
+        self._litres_only: Optional[bool] = None
+        self._litre_rate = default_litre_rate
 
     def _tracker(self, slot: int) -> PaceTracker:
         if slot not in self.pace:
@@ -563,8 +617,22 @@ class Estimator:
         if snap.fuel_capacity:
             self.model.infer_from_capacity(snap.fuel_capacity)
 
-        ve = snap.virtual_energy
-        if ve is None:
+        # Which unit this car's stint is limited in, settled on the first
+        # frame that can answer and then left alone: one dropped reading must
+        # not flip a whole race from percent into litres half way through.
+        if self._litres_only is None:
+            self._litres_only = limited_by_fuel(
+                me.car_class, snap.virtual_energy, snap.fuel)
+            if self._litres_only:
+                self.refuel.default_rate = self._litre_rate
+
+        ve = None if self._litres_only else snap.virtual_energy
+        if self._litres_only:
+            # No energy to derive, and nothing to derive it from: an LMP2 has
+            # no fuel ratio, and inventing one out of the tank size would give
+            # a headline in units the pit menu has never heard of.
+            pass
+        elif ve is None:
             # No VE reading: derive it from litres, which needs the ratio.
             ve = self.model.ve(snap.fuel)
         elif snap.fuel and snap.fuel_is_reported:
@@ -578,7 +646,16 @@ class Estimator:
         self.fuel.update(me, snap.fuel)
         if ve is not None:
             self.energy.update(me, ve)
-        self.refuel.update(snap.session_elapsed, ve, me.in_pits)
+        # The refuel learner measures whatever limits the stint, because that
+        # is what the stop has to put back: %VE per second for a car with
+        # virtual energy, litres per second for one without. The baseline it
+        # starts from has to match, so it is set the first time we know which.
+        if self._litres_only is None:
+            self._litres_only = ve is None
+            if self._litres_only:
+                self.refuel.default_rate = self._litre_rate
+        self.refuel.update(snap.session_elapsed,
+                           snap.fuel if self._litres_only else ve, me.in_pits)
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
@@ -670,11 +747,20 @@ class Estimator:
             my_class=me.car_class,
         )
 
-        # No full lap measured yet? Offer what the lap in progress implies.
-        if est.energy_per_lap is None:
-            provisional = self.energy.provisional(est.my_fraction)
+        if self._litres_only:
+            est.limit_unit = "L"
+            est.limit_capacity = snap.fuel_capacity or 0.0
+
+        # No full lap measured yet? Offer what the lap in progress implies,
+        # from whichever tracker holds the unit the stint is limited in.
+        if est.limit_per_lap is None:
+            tracker = self.fuel if self._litres_only else self.energy
+            provisional = tracker.provisional(est.my_fraction)
             if provisional is not None:
-                est.energy_per_lap = provisional
+                if self._litres_only:
+                    est.fuel_per_lap = provisional
+                else:
+                    est.energy_per_lap = provisional
                 est.energy_provisional = True
 
         since = leader.laps_completed - (ld_tr.pit_visits[-1] if ld_tr.pit_visits else 0)
@@ -721,9 +807,12 @@ class Estimator:
             est.leader_stops_basis = "stints" if ld_tr.stint_laps else "guess"
 
         missing = []
-        if est.energy_per_lap is None:
-            missing.append("energy/lap")
-        if self._ve is None:
+        if est.limit_per_lap is None:
+            missing.append("fuel/lap" if self._litres_only else "energy/lap")
+        if self._litres_only:
+            if est.fuel <= 0:
+                missing.append("a fuel reading")
+        elif self._ve is None:
             missing.append("virtual energy (set fuel_ratio in the config)")
         if est.my_pace is None:
             missing.append("your pace")

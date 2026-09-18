@@ -259,6 +259,21 @@ def reading_it(pdf: Pdf) -> None:
         "- the race ends on the leader's next crossing AFTER the clock "
         "expires. The app keeps planning right through it.")
 
+    pdf.subheading("Cars with no virtual energy")
+    pdf.para(
+        "LMP2 and LMP3 have none: the fuel tank is what limits the stint, and "
+        "their pit menu asks for litres. The app works that out from the car "
+        "class and plans the whole race in litres instead - same maths, same "
+        "rules, different unit. The headline is then a level in LITRES, the "
+        "line under it says how full that leaves the tank, and there is no "
+        "fuel ratio anywhere because there is nothing to convert.")
+    shot(pdf, "manual-litres.png",
+         "An Oreca: fill to 35 litres, which is 47% of its 75 litre tank.")
+    pdf.para(
+        "Set tank_capacity in the config if the game does not report the tank "
+        "size - without it the app cannot tell you when a fill will not fit, "
+        "and it says so in the status strip.")
+
     pdf.subheading("The small print")
     pdf.para("Press d for everything the numbers were worked out from.")
     shot(pdf, "manual-details.png", "")
@@ -295,13 +310,19 @@ def choices(pdf: Pdf) -> None:
     pdf.para("Each of these was arrived at the hard way, most of them by "
              "losing something in a race.")
 
-    pdf.subheading("It plans in virtual energy, never in litres")
+    pdf.subheading("It plans in whatever limits the stint")
     pdf.para(
-        "VE is what limits an LMGT3 stint, so every calculation is in %VE "
-        "against a 100% tank, whatever the car. Litres are display only, and "
-        "they are worked out afterwards from the ratio. This is why the "
-        "headline number is never wrong when the ratio is unknown - the ratio "
-        "does not enter into it.")
+        "For Hypercar and LMGT3 that is virtual energy, so every calculation "
+        "is in %VE against a 100% tank, whatever the car. Litres are display "
+        "only, worked out afterwards from the ratio. This is why the headline "
+        "number is never wrong when the ratio is unknown - the ratio does not "
+        "enter into it.")
+    pdf.para(
+        "For LMP2 and LMP3, which carry no virtual energy, the tank is the "
+        "limit and the whole plan is in litres. The maths is identical: it "
+        "never knew which unit it was in, only that everything fed to it was "
+        "in the same one. What changes is what comes out, and it comes out in "
+        "whatever that car's pit menu asks for.")
 
     pdf.subheading("The fuel ratio is read from the car, never configured")
     pdf.para(

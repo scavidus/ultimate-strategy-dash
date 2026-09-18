@@ -26,6 +26,27 @@ def fill_litres(ve: Optional[float], ratio: Optional[float]) -> str:
     return f"{math.ceil(round(ve * ratio, 6)):.0f} L"
 
 
+def fill_unit(est) -> str:
+    """What the headline number is in - and what the pit menu will ask for."""
+    return "% VE" if getattr(est, "uses_energy", True) else "L"
+
+
+def fill_second_line(level: Optional[float], est) -> str:
+    """The supporting line under the headline, in the other unit.
+
+    A car on virtual energy gets the litres that level works out to, as a
+    check against the garage. A car on fuel has no second unit to give - the
+    litres ARE the headline - so it gets how full that leaves the tank,
+    which is the same sanity check from the other side.
+    """
+    if getattr(est, "uses_energy", True):
+        return fill_litres(level, getattr(est, "fuel_ratio", None))
+    capacity = getattr(est, "limit_capacity", 0.0)
+    if level is None or capacity <= 0:
+        return ""
+    return f"{min(level / capacity * 100.0, 100.0):.0f}% of the tank"
+
+
 def laps_covered_text(plan) -> str:
     """Times you still cross the line, on the count the load is for.
 
@@ -147,7 +168,7 @@ def chance_label(p_extra: Optional[float]) -> str:
 
 
 def advice(plan, ratio: Optional[float] = None,
-           split_threshold: float = 0.10) -> Advice:
+           split_threshold: float = 0.10, unit: str = "%") -> Advice:
     """The call, as reasoning rather than numbers.
 
     The loads themselves are on screen in large type already, so the band
@@ -155,7 +176,10 @@ def advice(plan, ratio: Optional[float] = None,
     and what covering them costs - the things the numbers alone cannot.
     """
     def amount(ve):
-        # A level to fill to, so it is shown the way the headline shows it.
+        # A level to fill to, so it is shown the way the headline shows it -
+        # and in the unit that car's pit menu asks for.
+        if unit == "L":
+            return f"{fill_percent(ve)} L"
         litres = fill_litres(ve, ratio)
         return f"{fill_percent(ve)}%" + (f" / {litres}" if litres else "")
 
@@ -194,7 +218,8 @@ def advice(plan, ratio: Optional[float] = None,
                       chance_text=chance_label(plan.extra_lap_probability))
 
     p_extra = plan.extra_lap_probability
-    cost = f"+{plan.extra_lap_litres:.1f}%, +{plan.extra_lap_seconds:.1f}s in the pits"
+    cost = (f"+{plan.extra_lap_litres:.1f}{' L' if unit == 'L' else '%'}, "
+            f"+{plan.extra_lap_seconds:.1f}s in the pits")
 
     if p_extra <= 0.0:
         # No extra lap possible - but "certain" would be wrong if there is
@@ -341,13 +366,23 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     engine words it ("36s Spa-Francorchamps", "45s config").
     """
     ratio = est.fuel_ratio
+    on_energy = getattr(est, "uses_energy", True)
     tank_l, tank_sep = tank_reading(est)
-    per_lap = f"{est.energy_per_lap:.2f}" if est.energy_per_lap else "--"
+    unit = "%" if on_energy else "L"
+    per_lap_value = est.limit_per_lap if hasattr(est, "limit_per_lap") \
+        else est.energy_per_lap
+    per_lap = f"{per_lap_value:.2f}" if per_lap_value else "--"
     if est.energy_provisional:
         per_lap = "~" + per_lap
-    rate = f"{est.refuel_seconds_per_percent:.2f} s/%" + (
+    rate = f"{est.refuel_seconds_per_percent:.2f} s/{unit}" + (
         f" x{est.refuel_stops_seen}" if est.refuel_measured else " base")
-    if ratio:
+    if not on_energy:
+        # No virtual energy in this car, so no ratio and nothing to convert:
+        # what the tank holds IS the plan.
+        capacity = getattr(est, "limit_capacity", 0.0)
+        ratio_txt = (f"tank {capacity:.0f} L" if capacity > 0
+                     else "tank size unknown - set tank_capacity")
+    elif ratio:
         ratio_txt = f"ratio {ratio:.3f} {est.ratio_source}"
         if est.ratio_disagreement:
             ratio_txt += f" != {est.ratio_disagreement[1]:.3f}"
@@ -355,10 +390,13 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
             ratio_txt += " (stale)"
     else:
         ratio_txt = "ratio unknown - %VE only"
+    level = (f"energy {est.energy:.1f} %" if on_energy
+             else f"fuel {est.fuel:.1f} L")
     return [
-        f"energy {est.energy:.1f} %"
-        + (f"  {tank_sep} {tank_l}" if tank_l else "")
-        + f"   use {per_lap} %/lap   at stop {plan.fuel_at_stop:.1f} %",
+        level
+        + (f"  {tank_sep} {tank_l}" if tank_l and on_energy else "")
+        + f"   use {per_lap} {unit}/lap"
+        + f"   at stop {plan.fuel_at_stop:.1f} {unit}",
         f"clock {clock(est.time_remaining)}   "
         f"you {'~' if est.my_pace_estimated else ''}{laptime(est.my_pace)}   "
         f"leader {'~' if est.leader_pace_estimated else ''}"

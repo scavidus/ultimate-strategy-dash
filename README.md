@@ -27,6 +27,20 @@ position on track, works out which side of it you land on, and converts that
 into energy. It also tells you what the safety lap costs, so *you* decide
 whether to carry it.
 
+## LMP2 and LMP3
+
+Those classes carry no virtual energy — the fuel tank is what limits the
+stint, and their pit menu asks for litres. The app recognises them from the
+car class and plans the whole race in litres instead: the headline becomes a
+level in **litres**, the line under it says how full that leaves the tank,
+and no fuel ratio appears anywhere because there is nothing to convert.
+
+Everything else is identical — the lap count, the odds, the leader's stops,
+the margins. The maths never knew which unit it was in.
+
+Set `tank_capacity` in the config if the game does not report the tank size;
+without it the app cannot tell you when a fill will not fit, and says so.
+
 ## Virtual energy, not litres
 
 LMGT3 cars are limited by virtual energy, so that is what the app plans in.
@@ -305,6 +319,9 @@ run.bat --write-config
 | --- | --- |
 | `source` | `auto`, `sharedmem`, `rest` or `sim` |
 | `reserve_energy` | %VE still aboard at the flag. Default 1.0 |
+| `reserve_litres` | The same, in litres, for LMP2/LMP3. Default 1.0 |
+| `pit_lane_litres` | Litres burned crawling the lane, for LMP2/LMP3. Default 0.3 |
+| `refuel_litres_per_second` | Litres a second while fuelling, for LMP2/LMP3. Default 2.0; your stops refine it |
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
 | `refuel_overhead` | Fixed crew seconds on any stop that takes energy. Default 3.0 |
 | `pit_lane_energy` | %VE used crawling through the lane |

@@ -47,8 +47,21 @@ tests/                   297 tests. UI tests need a display and skip without one
 
 These were each arrived at the hard way. Do not relax them without asking.
 
-1. **Plan in virtual energy, never litres.** VE is what limits an LMGT3 stint.
-   `plan_stop` is fed %VE/lap, a 100% tank, %VE/s. Litres are display only.
+1. **Plan in whatever limits the stint, and only ever in one unit at a time.**
+   For Hypercar and LMGT3 that is virtual energy: `plan_stop` is fed %VE/lap,
+   a 100% tank, %VE/s, and litres are display only. LMP2 and LMP3 carry no
+   VE, so the tank is the limit and the same maths runs in litres — it never
+   knew which unit it was in, only that every quantity fed to it matched.
+   `Estimate.uses_energy` / `limit_level` / `limit_per_lap` / `limit_capacity`
+   are the seam; `app.readout` builds `FuelSettings` from them.
+   - `estimator.limited_by_fuel` decides, from the CAR CLASS. Not from
+     whether telemetry reports VE: shared memory serves no VE field for
+     anybody, and a GT3 read that way has its VE derived from the ratio.
+   - Never let `infer_from_capacity` fabricate a ratio for a fuel-only car.
+     Dividing its litres by one gives a plausible-looking percentage that its
+     pit menu has never heard of. `_litres_only` short-circuits that.
+   - The unit is settled on the first frame that can answer and then left
+     alone, so one dropped reading cannot flip a race mid-stint.
 2. **The fuel ratio is read from the car, never configured.** There is no
    `fuel_ratio` setting and there must not be one: it can change mid-race.
    Precedence: telemetry > observed (VE and litres seen together) > inferred

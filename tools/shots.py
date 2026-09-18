@@ -110,6 +110,30 @@ def readout(my_fraction: float, fuel: float, remaining: float = 2100.0,
                    pit_lane_known=True, split_threshold=0.10)
 
 
+def litres_readout() -> Readout:
+    """An Oreca: no virtual energy, a 75 litre tank, about 3.1 L a lap."""
+    settings = FuelSettings(fuel_per_lap=3.1, tank_capacity=75.0, reserve=1.0,
+                            refuel_rate=2.0, refuel_overhead=3.0,
+                            pit_lane_loss=29.3, pit_exit_fraction=0.05,
+                            pit_lane_fuel=0.3)
+    plan = plan_stop(now=0.0, time_remaining=2100.0,
+                     leader=CarTiming(0.5, 210.0), me=CarTiming(0.65, 210.0),
+                     fuel_now=12.0, settings=settings,
+                     sigma_leader=2.5, sigma_me=2.5, mc_runs=600, seed=3)
+    est = Estimate(ok=True, fuel=12.0, fuel_reported=True, fuel_per_lap=3.1,
+                   fuel_samples=5, limit_unit="L", limit_capacity=75.0,
+                   my_pace=210.0, leader_pace=210.0, leader_class="Hypercar",
+                   my_class="LMP2", my_fraction=0.65, time_remaining=2100.0,
+                   refuel_seconds_per_percent=0.50, leader_energy=61.0,
+                   leader_energy_per_lap=4.3, leader_energy_laps=5,
+                   leader_stops_basis="energy", leader_stops_estimated=0,
+                   leader_stop_margin_laps=2.4, leader_stops_done=2,
+                   refuel_measured=True, refuel_stops_seen=1)
+    return Readout(ok=True, status="live", plan=plan, estimate=est,
+                   source="rest", pit_lane_text="29s Spa-Francorchamps",
+                   pit_lane_known=True, split_threshold=0.10)
+
+
 def shoot(name: str, r: Readout, details: bool = False) -> str:
     cfg = Config(source="rest", log_races=False)
     cfg.window_w, cfg.window_h = ui.window_for_screen(2560, 1440)
@@ -156,6 +180,8 @@ def main() -> int:
     shoot("manual-finish.png", readout(0.35, 60.0, remaining=500.0))
     # The small print, which `d` toggles.
     shoot("manual-details.png", readout(0.65, 25.0), details=True)
+    # A class with no virtual energy: the whole plan is in litres.
+    shoot("manual-litres.png", litres_readout())
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",

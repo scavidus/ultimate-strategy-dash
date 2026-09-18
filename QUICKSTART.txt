@@ -30,8 +30,17 @@ REST API is on localhost, so it cannot watch the game from another machine.
    read and step 4 will just say so.
 
 
-3. FUEL RATIO  (nothing to do)
-------------------------------
+3. FUEL RATIO  (nothing to do - and nothing at all in an LMP2)
+--------------------------------------------------------------
+   LMP2 and LMP3 have no virtual energy: the tank is the limit and the pit
+   menu asks for litres. The app spots those classes and plans the whole
+   race in litres - the big number is then a level in LITRES, with how full
+   that leaves the tank underneath. There is no ratio involved, so the rest
+   of this step does not apply to you. Set "tank_capacity" in the config if
+   the game does not report your tank size.
+
+   For Hypercar and LMGT3:
+
    The app reads the Fuel Ratio from the car, continuously, because you can
    change it mid-race. There is no setting for it and you should not write it
    down anywhere.

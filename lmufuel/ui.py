@@ -14,9 +14,10 @@ from typing import Optional
 
 from .app import Engine, Readout
 from .config import Config
-from .render import (advice, detail_lines, fill_litres, fill_percent,
-                     laps_covered_text, laps_likely_text, margin_position,
-                     risk_label, stay_out_text, to_run_text, wrap_width)
+from .render import (advice, detail_lines, fill_percent, fill_second_line,
+                     fill_unit, laps_covered_text, laps_likely_text,
+                     margin_position, risk_label, stay_out_text, to_run_text,
+                     wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
@@ -344,8 +345,10 @@ class Overlay(tk.Tk):
         self.lbl_add_risky = tk.Label(row2, text="--", bg=BG, fg=RISKY,
                                       font=self.f_huge)
         self.lbl_add_risky.pack(side="left")
-        tk.Label(row2, text="% VE", bg=BG, fg=DIM, font=self.f_unit).pack(
-            side="left", padx=self._pad(8, 0), pady=self._pad(26, 0))
+        self.lbl_unit_risky = tk.Label(row2, text="% VE", bg=BG, fg=DIM,
+                                       font=self.f_unit)
+        self.lbl_unit_risky.pack(side="left", padx=self._pad(8, 0),
+                                 pady=self._pad(26, 0))
         self.lbl_litres_risky = tk.Label(self.col_risky, text="", bg=BG, fg=RISKY,
                                          font=self.f_litres, anchor="w")
         self.lbl_litres_risky.pack(anchor="w")
@@ -605,7 +608,7 @@ class Overlay(tk.Tk):
         p, e, end = r.plan, r.estimate, r.plan.race_end
         word, why = risk_label(p)
 
-        tip = advice(p, e.fuel_ratio, r.split_threshold)
+        tip = advice(p, e.fuel_ratio, r.split_threshold, fill_unit(e).strip("% "))
         self._show_split(tip.split)
         risk_colour = LEVEL_COLOUR[tip.level] if tip.level != "info" else DIM
 
@@ -623,15 +626,19 @@ class Overlay(tk.Tk):
         else:
             col, tag = SAFE, "SAFE  -  FILL TO"
         # Whole numbers, rounded up: what the pit menu takes, never short.
-        litres = fill_litres(headline, e.fuel_ratio)
+        # The unit is the one that car's menu asks for - percent of virtual
+        # energy, or litres for the classes that have none.
+        unit = fill_unit(e)
+        self.lbl_unit.config(text=unit)
+        self.lbl_unit_risky.config(text=unit)
         self.lbl_tag.config(text=tag, fg=col)
         self.lbl_add.config(text=fill_percent(headline), fg=col)
-        self.lbl_litres.config(text=litres or "", fg=col)
+        self.lbl_litres.config(text=fill_second_line(headline, e) or "", fg=col)
         self.lbl_laps.config(
             text=(f"{to_run_text(p)} laps to run" if tip.to_finish
                   else f"{p.recommended_laps} laps"), fg=col)
         if tip.split:
-            risky_l = fill_litres(p.fill_to_exact, e.fuel_ratio)
+            risky_l = fill_second_line(p.fill_to_exact, e)
             self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
             self.lbl_litres_risky.config(text=risky_l or "", fg=RISKY)
             self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)

@@ -379,7 +379,19 @@ class LmuRestSource(TelemetrySource):
         # is what says whether they have to stop again. Scaled by the same
         # latch as our own, so a build reporting fractions and one reporting
         # percentages both come out as percent.
+        #
+        # An LMP2 or LMP3 has no virtual energy, and reads 0 where a Hypercar
+        # reads 0.87. Its fuel against its own tank answers the same question
+        # - how much of a stint is left - so that stands in, and a leader in
+        # one of those classes is not read as running on empty.
         raw_energy = find_key(row, f["energy"])
+        energy_pct = self._ve_scale(raw_energy) if raw_energy is not None else None
+        if energy_pct is None or energy_pct <= 0.5:
+            fraction = _num(find_key(row, f["fuel_frac"]), -1.0)
+            if 0.0 < fraction <= 1.0:
+                energy_pct = fraction * 100.0
+            elif 1.0 < fraction <= 100.0:
+                energy_pct = fraction
         return CarSnapshot(
             slot_id=int(_num(find_key(row, f["slot"], index), index)),
             driver=str(find_key(row, f["driver"], "") or ""),
@@ -396,8 +408,7 @@ class LmuRestSource(TelemetrySource):
             finished=_truthy(find_key(row, f["finished"])),
             lap_fraction_direct=fraction,
             time_into_lap=t_lap,
-            energy_pct=(self._ve_scale(raw_energy)
-                        if raw_energy is not None else None),
+            energy_pct=energy_pct,
             stops_completed=int(_num(find_key(row, f["stops"], -1), -1)),
             estimated_lap_time=_num(find_key(row, f["est_lap"]), -1.0),
         )

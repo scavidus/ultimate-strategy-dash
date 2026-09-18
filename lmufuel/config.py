@@ -43,6 +43,15 @@ class Config:
     # be changed mid-race, and a copy kept here would silently scale every
     # litre figure the app shows. It is read from the game, every stint.
     reserve_energy: float = 1.0       # % of VE still aboard at the flag
+    # The same three settings again, in litres, for the classes that have no
+    # virtual energy at all - LMP2 and LMP3, where the tank is the limit and
+    # the pit menu asks for litres. Nothing else about the plan changes.
+    reserve_litres: float = 1.0       # litres still aboard at the flag
+    pit_lane_litres: float = 0.3      # litres burned crawling through the lane
+    # Litres a second while the hose is in. A full tank in about forty
+    # seconds, the same as the %VE baseline implies, and refined by your own
+    # stops exactly the same way.
+    refuel_litres_per_second: float = 2.0
     # Community baseline: about 0.4 s to take on 1% of VE, so a full 100% fill
     # is roughly 40 s of flow. Your own stops refine this as they are seen.
     refuel_seconds_per_percent: float = 0.40
