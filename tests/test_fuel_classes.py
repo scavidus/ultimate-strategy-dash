@@ -113,7 +113,8 @@ class TestTheEstimator(unittest.TestCase):
 class TestTheWholePlan(unittest.TestCase):
     """What comes out of the engine is litres, and says so."""
 
-    def readout(self, klass="LMP2", capacity=75.0):
+    def readout(self, klass="LMP2", capacity=75.0, capacity_from="",
+                capacities=None):
         from lmufuel.app import Engine
         from lmufuel.config import Config
         from lmufuel.sources.base import TelemetrySource
@@ -138,12 +139,14 @@ class TestTheWholePlan(unittest.TestCase):
                     fuel=self.fuel if capacity else 0.0,
                     fuel_is_reported=bool(capacity),
                     fuel_capacity=capacity,
+                    fuel_capacity_from=capacity_from,
                     cars=[car(1, 1, self.lap, pct=90.0, last=100.0, frac=0.3),
                           car(9, 5, self.lap, pct=pct, player=True,
                               klass=klass, last=100.0, frac=0.5)],
                     source="rest")
 
         eng = Engine(Config(source="rest", log_races=False,
+                            tank_capacities=dict(capacities or {}),
                             manual_my_pace=100.0, manual_leader_pace=100.0),
                      source=Feed())
         eng.connect()
@@ -216,6 +219,66 @@ class TestTheWholePlan(unittest.TestCase):
         r = self.readout(klass="LMGT3")
         self.assertTrue(r.estimate.uses_energy)
         self.assertEqual(fill_unit(r.estimate), "% VE")
+
+    def test_the_screen_says_whose_tank_it_planned_on(self):
+        from lmufuel.render import detail_lines
+        r = self.readout(capacity=75.0, capacity_from="LMP2")
+        self.assertIn("tank 75 L (LMP2)", " ".join(detail_lines(r.plan, r.estimate)))
+
+    def test_an_unlisted_class_is_warned_about_not_planned_around(self):
+        # An LMP3 racing on a config that only names the LMP2 would otherwise
+        # be planned on 75 litres it does not have, silently.
+        r = self.readout(klass="LMP3", capacity=75.0, capacity_from="config",
+                         capacities={"LMP2": 75.0})
+        self.assertTrue(any("no tank size listed" in w and "LMP3" in w
+                            for w in r.warnings), r.warnings)
+
+    def test_a_listed_class_is_not_warned_about(self):
+        r = self.readout(klass="LMP2", capacity=75.0, capacity_from="LMP2",
+                         capacities={"LMP2": 75.0, "LMP3": 63.0})
+        self.assertFalse(any("no tank size listed" in w for w in r.warnings))
+
+    def test_nor_is_a_config_with_no_per_class_sizes_at_all(self):
+        # One car, one tank, one figure: nothing to be wrong about.
+        r = self.readout(klass="LMP2", capacity=75.0, capacity_from="config")
+        self.assertFalse(any("no tank size listed" in w for w in r.warnings))
+
+
+class TestWhichTankGoesWithWhichCar(unittest.TestCase):
+    """`tank_capacities` maps a class name fragment to litres."""
+
+    def cap(self, klass, table, fallback=0.0):
+        from lmufuel.config import capacity_for_class
+        return capacity_for_class(klass, table, fallback)
+
+    def test_a_fragment_of_the_reported_class_matches(self):
+        self.assertEqual(self.cap("LMP2_ELMS", {"LMP2": 75.0}), (75.0, "LMP2"))
+        self.assertEqual(self.cap("Ligier JS P320 LMP3", {"lmp3": 63.0}),
+                         (63.0, "lmp3"))
+
+    def test_the_longest_match_wins(self):
+        # So a second LMP2 spec can be given without unsetting the first.
+        table = {"LMP2": 75.0, "LMP2 Pro": 70.0}
+        self.assertEqual(self.cap("Oreca LMP2 Pro-Am", table), (70.0, "LMP2 Pro"))
+
+    def test_the_single_figure_stands_in_and_says_so(self):
+        self.assertEqual(self.cap("LMP3", {"LMP2": 75.0}, 80.0), (80.0, "config"))
+        self.assertEqual(self.cap("LMP2", {}, 80.0), (80.0, "config"))
+        self.assertEqual(self.cap("", {"LMP2": 75.0}, 0.0), (0.0, "config"))
+
+    def test_junk_in_the_table_is_skipped_not_planned_on(self):
+        for bad in ("seventy five", None, 0.0, -75.0):
+            with self.subTest(litres=bad):
+                self.assertEqual(self.cap("LMP2", {"LMP2": bad}, 80.0),
+                                 (80.0, "config"))
+
+    def test_the_rest_source_resolves_it_per_class(self):
+        from lmufuel.sources.rest import LmuRestSource
+        src = LmuRestSource("http://x", tank_capacity=100.0,
+                            tank_capacities={"LMP2": 75.0, "LMP3": 63.0})
+        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2"))
+        self.assertEqual(src.capacity_for("Duqueine M30 LMP3"), (63.0, "LMP3"))
+        self.assertEqual(src.capacity_for("Hypercar"), (100.0, "config"))
 
 
 if __name__ == "__main__":

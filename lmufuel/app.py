@@ -88,10 +88,12 @@ def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
     if which == "rest":
         from .sources.rest import LmuRestSource
         return LmuRestSource(cfg.rest_base, tank_capacity=cfg.tank_capacity,
+                             tank_capacities=cfg.tank_capacities,
                              field_overrides=cfg.rest_field_overrides)
     if which == "sharedmem":
         from .sources.sharedmem import LmuSharedMemorySource
-        return LmuSharedMemorySource(tank_capacity=cfg.tank_capacity)
+        return LmuSharedMemorySource(tank_capacity=cfg.tank_capacity,
+                                     tank_capacities=cfg.tank_capacities)
     raise SourceError(f"unknown source {which!r}")
 
 
@@ -243,6 +245,16 @@ class Engine:
         # energy, so there is no ratio to read and nothing to convert: the
         # plan is already in the litres the pit menu wants.
         if not est.uses_energy:
+            if (est.limit_unit == "L" and cfg.tank_capacities
+                    and est.limit_capacity_from == "config"):
+                # Capacities are listed per class, and none of them is this
+                # car's: the generic figure is almost certainly another
+                # car's tank. Half a tank wrong is a race thrown away.
+                base_warnings.insert(0, (
+                    f"no tank size listed for class '{est.my_class}' - using "
+                    f"the generic tank_capacity of {est.limit_capacity:.0f} L, "
+                    f"which may be another car's"
+                ))
             if est.limit_unit == "% tank":
                 base_warnings.insert(0, (
                     "tank size not reported, so levels are shown as % OF THE "

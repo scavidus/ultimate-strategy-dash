@@ -22,6 +22,7 @@ from ctypes import (
 )
 from typing import Optional
 
+from ..config import capacity_for_class
 from ..model import CarSnapshot, Snapshot
 from .base import SourceError, TelemetrySource
 
@@ -200,8 +201,12 @@ class LmuSharedMemorySource(TelemetrySource):
     name = "sharedmem"
 
     def __init__(self, tank_capacity: float = 0.0,
-                 dump_dir: Optional[str] = None) -> None:
+                 dump_dir: Optional[str] = None,
+                 tank_capacities: Optional[dict] = None) -> None:
         self.tank_capacity = tank_capacity
+        # Only reached when the telemetry map is closed; with it open the car
+        # reports its own tank and nothing here is consulted.
+        self.tank_capacities = dict(tank_capacities or {})
         self.dump_dir = dump_dir          # read from saved buffers instead
         self._scoring_mm = None
         self._telemetry_mm = None
@@ -462,7 +467,9 @@ class LmuSharedMemorySource(TelemetrySource):
             ))
 
         fuel = 0.0
-        capacity = self.tank_capacity
+        my_class = next((c.car_class for c in cars if c.is_player), "")
+        capacity, capacity_from = capacity_for_class(
+            my_class, self.tank_capacities, self.tank_capacity)
         scheduled = 0
         if self.telemetry_ok:
             tele = self._read_struct(
@@ -488,7 +495,7 @@ class LmuSharedMemorySource(TelemetrySource):
                 vt = by_id[player.slot_id]
                 fuel = float(vt.mFuel)
                 if float(vt.mFuelCapacity) > 0:
-                    capacity = float(vt.mFuelCapacity)
+                    capacity, capacity_from = float(vt.mFuelCapacity), "car"
                 scheduled = int(vt.mScheduledStops)
 
         elapsed = float(info.mCurrentET)
@@ -505,6 +512,7 @@ class LmuSharedMemorySource(TelemetrySource):
             fuel=fuel,
             fuel_is_reported=self.telemetry_ok and fuel > 0,
             fuel_capacity=capacity,
+            fuel_capacity_from=capacity_from,
             scheduled_stops=scheduled,
             cars=cars,
             source="sharedmem",

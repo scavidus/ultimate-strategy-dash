@@ -89,6 +89,11 @@ class Snapshot:
     # Player car physics.
     fuel: float = 0.0                 # litres in the tank right now
     fuel_capacity: float = 0.0        # litres, 0 if unknown
+    # Where that capacity came from: "car" when telemetry reported it, the
+    # matched class name when it came from `tank_capacities`, or "config".
+    # On screen, so that a tank size meant for another car is visible rather
+    # than quietly halving every number.
+    fuel_capacity_from: str = ""
     # Virtual energy, 0-100%. This is what actually limits an LMGT3 stint;
     # litres follow from it via the garage's fuel ratio. None when the source
     # cannot supply it and no ratio is known to derive it.

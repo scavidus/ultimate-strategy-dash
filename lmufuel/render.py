@@ -388,9 +388,11 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     if not on_energy:
         # No virtual energy in this car, so no ratio and nothing to convert:
         # what the tank holds IS the plan.
-        ratio_txt = (f"tank {est.limit_capacity:.0f} L"
-                     if getattr(est, "limit_unit", "") == "L"
-                     else "tank size unknown - set tank_capacity for litres")
+        if getattr(est, "limit_unit", "") == "L":
+            whose = getattr(est, "limit_capacity_from", "") or "config"
+            ratio_txt = f"tank {est.limit_capacity:.0f} L ({whose})"
+        else:
+            ratio_txt = "tank size unknown - set tank_capacity for litres"
     elif ratio:
         ratio_txt = f"ratio {ratio:.3f} {est.ratio_source}"
         if est.ratio_disagreement:

@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Iterable, Optional
 
+from ..config import capacity_for_class
 from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
 from ..model import CarSnapshot, Snapshot
 from .base import SourceError, TelemetrySource
@@ -263,10 +264,13 @@ class LmuRestSource(TelemetrySource):
 
     def __init__(self, base: str = DEFAULT_BASE, timeout: float = 1.5,
                  tank_capacity: float = 0.0,
+                 tank_capacities: Optional[dict] = None,
                  field_overrides: Optional[dict] = None) -> None:
         self.base = base.rstrip("/")
         self.timeout = timeout
         self.tank_capacity = tank_capacity
+        self.tank_capacities = dict(tank_capacities or {})
+        self.capacity_from = "config"
         # The ratio is always read from the car - never configured.
         self.detected_ratio: Optional[float] = None
         self._ratio_path: Optional[str] = None
@@ -413,6 +417,16 @@ class LmuRestSource(TelemetrySource):
             estimated_lap_time=_num(find_key(row, f["est_lap"]), -1.0),
         )
 
+    def capacity_for(self, car_class: str) -> tuple[float, str]:
+        """(litres, where it came from) for the car we are driving.
+
+        This API serves no tank size at all, so it can only come from the
+        config - but one figure is one car, and a class that matches wins
+        over the single fallback.
+        """
+        return capacity_for_class(car_class, self.tank_capacities,
+                                  self.tank_capacity)
+
     def refresh_fuel_ratio(self, now: float,
                            in_pits: bool = False) -> Optional[float]:
         """Ask the car what Fuel Ratio it is set to.
@@ -509,6 +523,8 @@ class LmuRestSource(TelemetrySource):
         fuel_reported = False
         energy: Optional[float] = None
         me = next((c for c in cars if c.is_player), None)
+        capacity, self.capacity_from = self.capacity_for(
+            me.car_class if me is not None else "")
         if me is not None and rows:
             row = rows[cars.index(me)]
 
@@ -517,7 +533,7 @@ class LmuRestSource(TelemetrySource):
                 energy = self._ve_scale(raw_ve)
 
             raw = find_key(row, self.FIELDS["fuel_frac"])
-            litres, how = interpret_fuel(raw, energy, self.tank_capacity)
+            litres, how = interpret_fuel(raw, energy, capacity)
             if litres is not None:
                 fuel, fuel_reported = litres, True
                 self._fuel_reading = how
@@ -535,7 +551,8 @@ class LmuRestSource(TelemetrySource):
             track_length=track_length,
             session_type=str(find_key(session, sf["session"], "") or ""),
             fuel=fuel,
-            fuel_capacity=self.tank_capacity,
+            fuel_capacity=capacity,
+            fuel_capacity_from=self.capacity_from,
             virtual_energy=energy,
             fuel_is_reported=fuel_reported,
             fuel_ratio=ratio,

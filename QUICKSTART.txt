@@ -39,6 +39,17 @@ REST API is on localhost, so it cannot watch the game from another machine.
    of this step does not apply to you. Set "tank_capacity" in the config if
    the game does not report your tank size.
 
+   Race BOTH an LMP2 and an LMP3? One tank size is one car, so list them
+   separately instead - the key is any part of the class name:
+
+     "tank_capacities": {"LMP2": 75.0, "LMP3": 63.0}
+
+   Read the real numbers off your car's garage/setup screen; those are only
+   examples. The small print under the big number says which tank the plan
+   used - "tank 75 L (LMP2)" matched the LMP2 entry, "(config)" fell back to
+   the single "tank_capacity", "(car)" came from the game itself. If your
+   class is not listed the app warns you rather than guessing.
+
    For Hypercar and LMGT3:
 
    The app reads the Fuel Ratio from the car, continuously, because you can

@@ -98,7 +98,8 @@ def cmd_discover(cfg: Config, args) -> int:
             print(f"  layout pack={pack}: scoring="
                   f"{ctypes.sizeof(layout['rF2Scoring'])} bytes, telemetry="
                   f"{ctypes.sizeof(layout['rF2Telemetry'])} bytes")
-        src = LmuSharedMemorySource(tank_capacity=cfg.tank_capacity)
+        src = LmuSharedMemorySource(tank_capacity=cfg.tank_capacity,
+                                    tank_capacities=cfg.tank_capacities)
         try:
             src.open()
         except Exception as exc:

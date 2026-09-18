@@ -65,6 +65,15 @@ These were each arrived at the hard way. Do not relax them without asking.
      Rather than show nothing, the plan runs in percent of the tank, which
      every source and class can give. It is labelled `% TANK`, never `L`: a
      percentage typed into a menu asking for litres is a race thrown away.
+   - **One tank size is one car.** `tank_capacity` is a single figure, so a
+     driver who races both an LMP2 and an LMP3 has it wrong for one of them.
+     `config.capacity_for_class` matches `tank_capacities` keys as fragments
+     of the reported class, longest first; both sources use it, and the
+     resolved name rides along as `Snapshot.fuel_capacity_from` ->
+     `Estimate.limit_capacity_from` so the strip can read `tank 75 L (LMP2)`.
+     A capacity the game reports (`mFuelCapacity`) still wins — it is the one
+     number nobody had to type. Never invent a tank size for a car: it scales
+     every litre on screen, and the garage screen has the real one.
    - Never let `infer_from_capacity` fabricate a ratio for a fuel-only car.
      Dividing its litres by one gives a plausible-looking percentage that its
      pit menu has never heard of. `_litres_only` short-circuits that.

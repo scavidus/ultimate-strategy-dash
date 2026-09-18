@@ -16,6 +16,31 @@ VALID_SOURCES = {"auto", "rest", "sharedmem", "sim"}
 RUNTIME_ONLY_SOURCES = {"sim"}
 
 
+def capacity_for_class(car_class: str, table: dict,
+                       fallback: float = 0.0) -> tuple[float, str]:
+    """(litres, where it came from) for one car's class.
+
+    Keys are matched as fragments of the class name the game reports, so
+    "LMP2" finds "LMP2_ELMS". Longest match wins, so a "LMP2 Pro" entry beats
+    a plain "LMP2" one. With nothing matching, the single `tank_capacity`
+    stands in and says so - the caller can then warn rather than plan a race
+    on another car's tank.
+    """
+    key = "".join(ch for ch in (car_class or "").lower() if ch.isalnum())
+    best: tuple[int, float, str] = (0, 0.0, "")
+    for name, litres in (table or {}).items():
+        frag = "".join(ch for ch in str(name).lower() if ch.isalnum())
+        try:
+            value = float(litres)
+        except (TypeError, ValueError):
+            continue
+        if frag and frag in key and value > 0:
+            best = max(best, (len(frag), value, str(name)))
+    if best[0]:
+        return best[1], best[2]
+    return fallback, "config"
+
+
 def default_config_path() -> str:
     appdata = os.environ.get("APPDATA")
     if appdata:
@@ -34,6 +59,14 @@ class Config:
     source: str = "auto"
     rest_base: str = "http://localhost:6397"
     tank_capacity: float = 0.0        # litres; 0 = take it from telemetry
+    # One tank size is one car. Race an LMP2 and an LMP3 on the same config
+    # and the single figure above is wrong by half for one of them, quietly,
+    # which is the kind of error this app exists to avoid - so capacities can
+    # be given per class instead, keyed by any fragment of the class name the
+    # game reports ("LMP2" matches "LMP2_ELMS"). Preferred over the single
+    # figure - but not over a tank the game itself reports, which is the one
+    # nobody had to type. The REST API never reports one.
+    tank_capacities: dict = field(default_factory=dict)
     update_hz: float = 4.0
 
     # Everything is planned in virtual energy, because that is what limits the

@@ -48,6 +48,25 @@ One line in the config fixes it:
 "tank_capacity": 75.0
 ```
 
+**Race more than one of them?** One tank size is one car: an LMP3 planned on
+the LMP2's tank is wrong by about a fifth, quietly, which is the kind of error
+this app exists to avoid. So give the sizes per class instead, keyed by any
+fragment of the class name the game reports (`LMP2` matches `LMP2_ELMS`,
+longest match wins):
+
+```json
+"tank_capacities": {"LMP2": 75.0, "LMP3": 63.0}
+```
+
+Those numbers are examples, not gospel — **read your car's own tank size off
+the garage/setup screen** rather than trusting a figure from anywhere else.
+The small print under the headline says which one the plan was built on:
+`tank 75 L (LMP2)` means the LMP2 entry matched, `(config)` means it fell back
+to the single `tank_capacity`, and `(car)` means the shared-memory plugin
+reported it — that last one is the only figure nobody had to type. If
+`tank_capacities` is set and your class is not in it, the app says so in the
+warning strip instead of quietly planning on the fallback.
+
 ## Virtual energy, not litres
 
 LMGT3 cars are limited by virtual energy, so that is what the app plans in.
@@ -343,6 +362,7 @@ run.bat --write-config
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres. Only needed by the REST source when it reports fuel as a fraction |
+| `tank_capacities` | Litres per car class, e.g. `{"LMP2": 75.0, "LMP3": 63.0}`. Keys match any fragment of the reported class name, longest first. Beats `tank_capacity`; a tank the game itself reports beats both |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
 | `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
 | `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |

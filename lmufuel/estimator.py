@@ -465,6 +465,7 @@ class Estimate:
     # nobody has told us, where how full it is answers the same question.
     limit_unit: str = "%VE"
     limit_capacity: float = VE_FULL       # a full tank in that unit, 0 unknown
+    limit_capacity_from: str = ""         # "car", a class name, or "config"
     # How full the tank is, 0-100, whatever the car. The one reading every
     # source and every class can give.
     tank_pct: float = 0.0
@@ -785,6 +786,7 @@ class Estimator:
             # question, and is never mistakable for a number of litres.
             if snap.fuel_capacity > 0 and snap.fuel > 0:
                 est.limit_unit, est.limit_capacity = "L", snap.fuel_capacity
+                est.limit_capacity_from = snap.fuel_capacity_from
             else:
                 est.limit_unit, est.limit_capacity = "% tank", VE_FULL
 

@@ -273,6 +273,20 @@ def reading_it(pdf: Pdf) -> None:
         "Set tank_capacity in the config if the game does not report the tank "
         "size - without it the app cannot tell you when a fill will not fit, "
         "and it says so in the status strip.")
+    pdf.para(
+        "One tank size is one car, though. If you race both an LMP2 and an "
+        "LMP3, list them separately - the key is any part of the class name "
+        "the game reports, and the longest match wins:")
+    pdf.para('"tank_capacities": {"LMP2": 75.0, "LMP3": 63.0}', "F2", 9,
+             indent=14)
+    pdf.para(
+        "Read the real figures off your car's garage screen; those are "
+        "examples. The small print says which tank the plan was built on - "
+        "\"tank 75 L (LMP2)\" matched that entry, \"(config)\" fell back to "
+        "the single tank_capacity, and \"(car)\" came from the game itself, "
+        "which is the only one nobody had to type. List some classes and race "
+        "one that is not among them and the app warns you rather than "
+        "quietly planning on another car's tank.")
 
     pdf.subheading("The small print")
     pdf.para("Press d for everything the numbers were worked out from.")
