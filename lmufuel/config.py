@@ -77,6 +77,12 @@ class Config:
     scale: float = 1.0
     window_x: Optional[int] = None
     window_y: Optional[int] = None
+    # Window size. Left unset the overlay takes a quarter of the display it
+    # opens on. Pin both to size it by hand - worth doing on a multi-monitor
+    # rig, where the display it lives on may not be the one Windows calls
+    # primary and reports the size of.
+    window_w: Optional[int] = None
+    window_h: Optional[int] = None
 
     rest_field_overrides: dict = field(default_factory=dict)
 

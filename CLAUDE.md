@@ -69,6 +69,29 @@ These were each arrived at the hard way. Do not relax them without asking.
    exists, red = the tank cannot hold it, neutral = prose. See `LEVEL_COLOUR`.
 10. **The app refuses to show a number it cannot stand behind** rather than
     guessing. "waiting for ..." is a feature.
+11. **One layout, grown to fit — never a second layout.** Every font and fixed
+    dimension in `ui.py` is a multiple of `BASE_W x BASE_H` (620x675), and a
+    window of any other size is a scale factor (`fit_scale`) applied to that.
+    `fit_scale(620, 675)` must stay exactly 1.0, or every existing window and
+    the screenshot in `docs/` silently change. It takes the *smaller* of the
+    two axis ratios: growing by the larger pushes the margin bar off the
+    bottom edge.
+
+## The display it runs on
+
+the owner runs it on a monitor of its own, not over the game, so it sizes itself
+to a quarter of that monitor. Two things about this machine bite:
+
+- **Tk's `winfo_screenwidth` is the whole virtual desktop**, not a monitor:
+  7680x1440 here, because three 2560x1440 panels are fused into one Surround
+  display. A quarter of that spans two panels. `screen_size()` asks Windows
+  about a single monitor instead - the one under the last saved window
+  position (`window_x/y`), which is how it finds the fourth screen at all.
+- **DPI awareness must be set before the first Tk window exists**
+  (`make_process_dpi_aware`, called from `run_window` and deliberately not
+  from `Overlay.__init__`, so tests are unaffected). Both displays are at
+  100% today, so this buys nothing visible yet - it is what stops the window
+  going blurry the day one of them is not.
 
 ## Testing conventions
 
@@ -76,8 +99,11 @@ These were each arrived at the hard way. Do not relax them without asking.
   (`plan.extra_lap_probability`, `chance_label(...)`). Bitten twice.
 - UI tests: construct `Overlay(..., autostart=False)` so the engine's own tick
   cannot overwrite a rendered readout; use `settle()` before measuring
-  geometry; the test window must be the size `run_window` opens at (620x675),
-  or Tk's packer starves the last-packed widget.
+  geometry; the test window must be a size the app really opens at, or Tk's
+  packer starves the last-packed widget. Two are covered: 620x675, the size
+  the layout was drawn at and its floor, and 1280x720, a quarter of a 1440p
+  monitor. Never let a UI test size itself from the real screen - it would
+  pass or fail according to the machine it ran on.
 - Anything that reaches the window must be tested in `render.py` first
   (`detail_lines`, `advice`, `tank_reading`) - a renamed field once crashed
   the overlay mid-session because the tkinter path had no coverage.

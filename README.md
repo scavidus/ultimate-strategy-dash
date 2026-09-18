@@ -300,6 +300,21 @@ run.bat --write-config
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres. Only needed by the REST source when it reports fuel as a fraction |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
+| `window_w` / `window_h` | Window size in pixels. Unset: a quarter of the display it opens on |
+| `scale` | Type size on top of whatever the window size implies. Default 1.0 |
+
+### The window and the display
+
+Left to itself the overlay takes **a quarter of the monitor it opens on** —
+1280x720 on a 2560x1440 screen — and grows the type to match. It picks that
+monitor from the position it was last quit at, so drag it where you want it
+once and it will size itself correctly from then on. Before it has ever been
+placed it uses the primary display, which on a triple-screen rig is the whole
+Surround array; pin `window_w` and `window_h` if that is not what you want.
+
+The process declares itself DPI-aware at startup. Without that, Windows lays
+the window out in virtual pixels and stretches the result on any display not
+at 100% scaling, which leaves it the right size and blurry.
 
 ### The refuel rate
 

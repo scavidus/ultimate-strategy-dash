@@ -1,4 +1,4 @@
-"""Always-on-top overlay window.
+﻿"""Always-on-top overlay window.
 
 Built to be read in the fraction of a second you can spare on a straight: one
 huge number, one coloured line saying what to do, three big tiles, a bar. The
@@ -6,6 +6,7 @@ small print exists but is hidden until you ask for it with `d`.
 """
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from tkinter import font as tkfont
 from typing import Optional
@@ -17,6 +18,117 @@ from .render import (advice, as_litres, detail_lines, margin_position,
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
+
+# The size the layout was drawn at, and the size at which it only just fits:
+# below FIT_W x FIT_H the packer starves whichever widget was packed last.
+# Every font and fixed dimension in here is a multiple of BASE, so any other
+# window size is expressed as a scale factor rather than a second layout.
+BASE_W, BASE_H = 620, 675
+FIT_W, FIT_H = 560, 645
+
+
+def quarter_of(screen_w: int, screen_h: int) -> tuple[int, int]:
+    """A quarter of the screen: half its width by half its height.
+
+    The overlay has a monitor to itself, so it is sized from the display
+    rather than pinned to a resolution. Never smaller than the size the
+    layout was drawn at, however small the display claims to be.
+    """
+    return max(BASE_W, screen_w // 2), max(BASE_H, screen_h // 2)
+
+
+def fit_scale(w: int, h: int) -> float:
+    """How much to grow the layout to fill a w x h window.
+
+    The smaller of the two ratios against the size the layout was drawn at,
+    so that BASE_W x BASE_H is exactly 1.0 and nothing about the original
+    window changes. Growing by the larger ratio would push the bottom of the
+    layout past the bottom of the window; the spare room on the other axis is
+    taken up by the frames that already stretch. Never shrinks - the layout
+    has a floor, and `minsize` is what keeps the window above it.
+    """
+    return max(1.0, min(w / BASE_W, h / BASE_H))
+
+
+def make_process_dpi_aware() -> bool:
+    """Tell Windows this process draws in real pixels. True if it took.
+
+    Without it a scaled display lays the window out in virtual pixels and
+    then bitmap-stretches the result, which softens every glyph - the window
+    is the right size and blurry. Must be called before the first Tk window
+    exists, because the mode is fixed for the process at that point.
+
+    Windows only, and a no-op everywhere else: this is developed on Linux.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    user32 = getattr(ctypes, "windll", None) and ctypes.windll.user32
+    if user32 is not None:
+        try:
+            # Windows 10 1703+. Per-monitor v2 is the only mode that stays
+            # crisp when the window sits on a display whose scaling differs
+            # from the primary one - the usual case on a multi-monitor rig.
+            per_monitor_v2 = ctypes.c_void_p(-4)
+            if user32.SetProcessDpiAwarenessContext(per_monitor_v2):
+                return True
+        except (AttributeError, OSError):
+            pass
+    try:                                    # Windows 8.1+
+        return ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0
+    except (AttributeError, OSError):
+        pass
+    try:                                    # Vista+, system DPI only
+        return bool(ctypes.windll.user32.SetProcessDPIAware())
+    except (AttributeError, OSError):
+        return False
+
+
+def screen_size(at: Optional[tuple[int, int]] = None) -> tuple[int, int]:
+    """One display's size in real pixels: the one holding `at`, else primary.
+
+    Deliberately not Tk's `winfo_screenwidth`, which reports the whole
+    virtual desktop - 7680x1440 across three 2560x1440 panels on the machine
+    this runs on - so a quarter of it would span two monitors. Windows is
+    asked about a single monitor instead, the one under the window's last
+    saved position if there is one.
+
+    Call after `make_process_dpi_aware`, or the answer is in virtual pixels.
+    Falls back to the base size anywhere the question cannot be asked.
+    """
+    if sys.platform != "win32":
+        return BASE_W, BASE_H
+    import ctypes
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                    ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", RECT),
+                    ("rcWork", RECT), ("dwFlags", ctypes.c_ulong)]
+
+    try:
+        user32 = ctypes.windll.user32
+        user32.MonitorFromPoint.argtypes = [POINT, ctypes.c_ulong]
+        user32.MonitorFromPoint.restype = ctypes.c_void_p
+        # DEFAULTTOPRIMARY (1) with no point, DEFAULTTONEAREST (2) with one:
+        # a saved position can sit just off a monitor that has since moved.
+        point = POINT(*at) if at else POINT(0, 0)
+        monitor = user32.MonitorFromPoint(point, 2 if at else 1)
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+            return BASE_W, BASE_H
+        box = info.rcMonitor
+        return box.right - box.left, box.bottom - box.top
+    except (AttributeError, OSError, ValueError):
+        return BASE_W, BASE_H
+
 
 BG = "#0d0f12"
 PANEL = "#161a20"
@@ -68,7 +180,15 @@ class Overlay(tk.Tk):
         if cfg.window_x is not None and cfg.window_y is not None:
             self.geometry(f"+{cfg.window_x}+{cfg.window_y}")
 
-        s = cfg.scale
+        # The window size drives the type size: the layout is one design at
+        # one set of proportions, grown to fit. `scale` stays a taste knob on
+        # top of that. Unset size means the size it was drawn at, so tests and
+        # a bare Overlay() behave exactly as they always did.
+        self.win_w = cfg.window_w or BASE_W
+        self.win_h = cfg.window_h or BASE_H
+        self.ui_scale = cfg.scale * fit_scale(self.win_w, self.win_h)
+
+        s = self.ui_scale
         fam = "Segoe UI"
         self.f_huge = tkfont.Font(family=fam, size=int(60 * s), weight="bold")
         self.f_huge_split = tkfont.Font(family=fam, size=int(46 * s), weight="bold")
@@ -174,8 +294,8 @@ class Overlay(tk.Tk):
         # A cell on the right holding the one number the band is about: the
         # chance of an extra lap. Fixed size, as wide as the largest value
         # needs, so the text column wraps around it rather than the reverse.
-        self.cell_w = int(212 * self.cfg.scale)
-        self.cell_h = int(136 * self.cfg.scale)   # the 68pt line box, with room
+        self.cell_w = int(212 * self.ui_scale)
+        self.cell_h = int(136 * self.ui_scale)   # the 68pt line box, with room
         self.cell_size = self.cell_w          # what the text column yields to
         self.chance_cell = tk.Frame(self.advice_box, bg=PANEL,
                                     width=self.cell_w, height=self.cell_h)
@@ -221,7 +341,7 @@ class Overlay(tk.Tk):
         # Where you sit between a knife edge and a wasted lap. Packed from the
         # bottom too, so a tall header can never push it off the window - the
         # packer would otherwise starve whichever widget was packed last.
-        self.canvas = tk.Canvas(self, height=int(54 * self.cfg.scale), bg=BG,
+        self.canvas = tk.Canvas(self, height=int(54 * self.ui_scale), bg=BG,
                                 highlightthickness=0)
         self.canvas.pack(fill="x", side="bottom", padx=16, pady=(4, 10))
         self._last_bar = None
@@ -239,7 +359,7 @@ class Overlay(tk.Tk):
         # Captions wrap onto a second line rather than being cut off at the
         # tile edge; the width is refreshed on each render from the tile size.
         cap = tk.Label(box, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
-                       justify="center", wraplength=int(125 * self.cfg.scale))
+                       justify="center", wraplength=int(125 * self.ui_scale))
         cap.pack(pady=(0, 8), padx=6)
         return val, cap
 
@@ -348,7 +468,7 @@ class Overlay(tk.Tk):
         val, cap = tile
         val.config(text=value, fg=colour)
         tile_w = cap.master.winfo_width()
-        cap.config(text=caption, wraplength=max(tile_w - 12, int(100 * self.cfg.scale)))
+        cap.config(text=caption, wraplength=max(tile_w - 12, int(100 * self.ui_scale)))
 
     def _render(self, r: Readout) -> None:
         if not r.ok or r.plan is None:
@@ -481,7 +601,7 @@ class Overlay(tk.Tk):
             # <Configure> will redraw at the true width in a moment anyway.
             w = self.winfo_width() - 32
         w = max(w, 240)
-        h = int(20 * self.cfg.scale)
+        h = int(20 * self.ui_scale)
         end = plan.race_end
         lap = est.my_pace or 1.0
         if end.i_am_leader:
@@ -510,11 +630,19 @@ def cfg_source_is_sim(cfg: Config) -> bool:
 
 def run_window(cfg: Config, stop_in: int = 1,
                config_path: Optional[str] = None) -> int:
+    # Before any window exists, and before anything asks how big the screen
+    # is: both answers are wrong once Tk has started.
+    make_process_dpi_aware()
+    if cfg.window_w is None or cfg.window_h is None:
+        at = ((cfg.window_x, cfg.window_y)
+              if cfg.window_x is not None and cfg.window_y is not None else None)
+        cfg.window_w, cfg.window_h = quarter_of(*screen_size(at))
+
     app = Overlay(cfg, stop_in=stop_in, config_path=config_path)
     # Tall enough for the SAFE / RISKY row without pushing the bar's caption
     # under the status strip.
-    app.minsize(int(560 * cfg.scale), int(645 * cfg.scale))
-    app.geometry(f"{int(620 * cfg.scale)}x{int(675 * cfg.scale)}"
+    app.minsize(int(FIT_W * app.ui_scale), int(FIT_H * app.ui_scale))
+    app.geometry(f"{app.win_w}x{app.win_h}"
                  + (f"+{cfg.window_x}+{cfg.window_y}"
                     if cfg.window_x is not None and cfg.window_y is not None else ""))
     app.mainloop()

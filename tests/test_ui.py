@@ -32,6 +32,39 @@ class TestWrapWidth(unittest.TestCase):
             self.assertGreaterEqual(wrap_width(width), 260)
 
 
+class TestWindowSizing(unittest.TestCase):
+    """The window is sized from the display; the type is sized from the window.
+
+    No display needed: these are the arithmetic, not the widgets.
+    """
+
+    def test_a_quarter_is_half_by_half(self):
+        from lmufuel.ui import quarter_of
+        self.assertEqual(quarter_of(2560, 1440), (1280, 720))
+        self.assertEqual(quarter_of(3840, 2160), (1920, 1080))
+
+    def test_a_quarter_never_goes_below_the_drawn_size(self):
+        from lmufuel.ui import BASE_H, BASE_W, quarter_of
+        self.assertEqual(quarter_of(800, 600), (BASE_W, BASE_H))
+
+    def test_the_drawn_size_scales_by_exactly_one(self):
+        # The guard that keeps every existing window and screenshot honest:
+        # an unconfigured overlay must look exactly as it always has.
+        from lmufuel.ui import BASE_H, BASE_W, fit_scale
+        self.assertEqual(fit_scale(BASE_W, BASE_H), 1.0)
+
+    def test_it_grows_by_the_tighter_of_the_two_axes(self):
+        # A quarter of 2560x1440 is far wider than the layout but barely
+        # taller, so height is what may be grown by - anything more would
+        # push the margin bar off the bottom.
+        from lmufuel.ui import BASE_H, fit_scale
+        self.assertAlmostEqual(fit_scale(1280, 720), 720 / BASE_H, places=6)
+
+    def test_it_never_shrinks(self):
+        from lmufuel.ui import fit_scale
+        self.assertEqual(fit_scale(200, 200), 1.0)
+
+
 @unittest.skipUnless(has_display(), "needs a display")
 class TestOverlayRenders(unittest.TestCase):
     def setUp(self):
@@ -40,7 +73,8 @@ class TestOverlayRenders(unittest.TestCase):
         # autostart=False: otherwise the engine's first tick can fire during
         # update() and overwrite whatever readout the test just rendered.
         self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
-        # The size run_window opens at; anything smaller squeezes the layout.
+        # The size the layout was drawn at, which is also the floor: an
+        # unconfigured overlay opens here, and anything smaller squeezes it.
         self.app.geometry("620x675+0+0")
         self.app.update()
 
@@ -334,6 +368,63 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
         self.app.update()
         self.assertEqual(self.app.lbl_chance.cget("text"), "--")
+
+
+@unittest.skipUnless(has_display(), "needs a display")
+class TestQuarterScreenWindow(unittest.TestCase):
+    """The layout at a quarter of a 2560x1440 monitor: 1280x720.
+
+    A different shape from the one it was drawn at - half again as wide, and
+    only slightly taller - which is exactly the case where the packer starves
+    whichever widget was packed last.
+    """
+
+    def setUp(self):
+        from lmufuel.config import Config
+        from lmufuel.ui import Overlay
+        cfg = Config(source="sim")
+        cfg.window_w, cfg.window_h = 1280, 720
+        self.app = Overlay(cfg, stop_in=1, autostart=False)
+        self.app.geometry("1280x720+0+0")
+        self.app.update()
+
+    def tearDown(self):
+        try:
+            self.app.engine.close()
+        finally:
+            self.app.destroy()
+
+    def settle(self, timeout=3.0):
+        import time
+        deadline = time.monotonic() + timeout
+        while self.app.winfo_width() <= 1 and time.monotonic() < deadline:
+            self.app.update()
+            time.sleep(0.02)
+        self.app.update_idletasks()
+        self.app.update()
+
+    def test_the_type_grew_with_the_window(self):
+        self.assertGreater(self.app.ui_scale, 1.0)
+        self.assertGreater(self.app.f_huge.cget("size"), 60)
+
+    def test_the_whole_layout_still_fits(self):
+        self.settle()
+        # Everything the window needs, against what it has. A negative margin
+        # here is the bar's caption disappearing under the status strip.
+        self.assertLessEqual(self.app.winfo_reqheight(), 720)
+        self.assertLessEqual(self.app.winfo_reqwidth(), 1280)
+
+    def test_the_bottom_widgets_are_not_starved(self):
+        self.settle()
+        # The canvas is packed last from the bottom, so it is the first thing
+        # to lose its height when the header grows.
+        self.assertGreater(self.app.canvas.winfo_height(), 40)
+        self.assertTrue(self.app.foot.winfo_manager())
+
+    def test_the_bar_spans_the_wider_window(self):
+        self.settle()
+        # The margin bar is drawn to the canvas width, not to a fallback.
+        self.assertGreater(self.app.canvas.winfo_width(), 1000)
 
 
 if __name__ == "__main__":
