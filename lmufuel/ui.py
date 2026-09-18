@@ -15,8 +15,8 @@ from typing import Optional
 from .app import Engine, Readout
 from .config import Config
 from .render import (advice, detail_lines, fill_litres, fill_percent,
-                     laps_to_flag_text, margin_position, risk_label,
-                     stay_out_text, to_run_text, wrap_width)
+                     laps_covered_text, laps_likely_text, margin_position,
+                     risk_label, stay_out_text, to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
@@ -639,15 +639,15 @@ class Overlay(tk.Tk):
 
         self._set_advice(tip)
 
-        # Crossings left as the number - what a driver counts and what the
-        # fuel is worked out from - with the distance under it, to a tenth,
-        # falling all the way round the lap.
+        # The count the load is for, matching the headline, with the
+        # distance under it to a tenth. When the expected count is lower it
+        # is named too, rather than shown instead: the odds themselves are
+        # already in the band's cell, in large type.
         caption = f"LAPS TO FLAG\n{to_run_text(p)} to run"
-        if p.extra_lap_probability > 0:
-            pct = (f"{p.extra_lap_probability * 100:.0f}%"
-                   if p.extra_lap_probability >= 0.005 else "<1%")
-            caption += f"\n+1 possible ({pct})"
-        self._set_tile(self.tile_laps, laps_to_flag_text(p), caption, risk_colour)
+        if p.recommended_laps > p.laps_to_flag:
+            caption += (f"\n{laps_likely_text(p)} likely, "
+                        f"{laps_covered_text(p)} covered")
+        self._set_tile(self.tile_laps, laps_covered_text(p), caption, risk_colour)
         if end.i_am_leader:
             self._set_tile(self.tile_later, "--", "LEADER LATER BY\nyou lead")
             self._set_tile(self.tile_earlier, "--", "LEADER EARLIER BY\nyou lead")

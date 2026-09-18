@@ -127,7 +127,10 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    LAPS TO FLAG is the number of times you still cross the line - the lap
    you are on counts as one - with the laps still to DRIVE underneath it,
-   to a tenth. CAN STAY OUT is also to a tenth and falls all the way round.
+   to a tenth. It is the count you are CARRYING ENERGY FOR, the same one
+   the big number shows, so when an extra lap is on the cards it includes
+   it and says "11 likely, 12 covered" underneath. CAN STAY OUT is also to
+   a tenth and falls all the way round.
 
    Top right of the title bar is the pit lane time being used, e.g.
    "lane 36s Spa-Francorchamps". If it turns yellow and says "track not

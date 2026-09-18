@@ -26,26 +26,36 @@ def fill_litres(ve: Optional[float], ratio: Optional[float]) -> str:
     return f"{math.ceil(round(ve * ratio, 6)):.0f} L"
 
 
-def laps_to_flag_text(plan) -> str:
-    """Times you still cross the line, the lap in progress included.
+def laps_covered_text(plan) -> str:
+    """Times you still cross the line, on the count the load is for.
 
-    A whole number, because that is what a driver counts and what the fuel
-    is worked out from: eleven crossings is eleven crossings for the whole
-    of the lap you are on. Showing the DISTANCE here instead read a lap
-    short all the way round - at 0.51 through a lap with two crossings left
-    it said 1.5, when the answer to "how many laps to go" is two. The
-    distance is still worth having, so it goes underneath, in `to_run_text`.
+    The RECOMMENDED count, not the bare expected one, because that is the
+    number the headline is already showing and the number you are carrying
+    energy for. The two differ by one whenever there is any chance of an
+    extra lap, and a screen that says "12 laps" beside a tile reading 11 is
+    telling the driver two different things - the tile being the one that
+    was short, on race after race, because the extra lap kept happening.
+
+    A whole number: eleven crossings is eleven for the whole of the lap you
+    are on. The distance goes underneath, in `to_run_text`.
     """
+    return str(max(getattr(plan, "recommended_laps", 0) or plan.laps_to_flag, 0))
+
+
+def laps_likely_text(plan) -> str:
+    """The expected count - one fewer than covered, when they differ."""
     return str(max(plan.laps_to_flag, 0))
 
 
 def to_run_text(plan) -> str:
-    """Laps of driving left, to a tenth: the part-lap in progress included.
+    """Laps of driving left, to a tenth, on the count that is covered.
 
     Counts down continuously and reaches 0.0 as you take the flag, which the
     crossing count cannot do - it steps.
     """
-    return f"{max(getattr(plan, 'laps_of_driving_left', 0.0), 0.0):.1f}"
+    extra = max(0, getattr(plan, "recommended_laps", 0) - plan.laps_to_flag)
+    left = getattr(plan, "laps_of_driving_left", 0.0) + extra
+    return f"{max(left, 0.0):.1f}"
 
 
 def stay_out_text(plan) -> str:
@@ -417,11 +427,14 @@ def format_readout(r: Readout, width: int = 66) -> str:
 
     to_go = to_run_text(p)
     if p.tank_limited:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to run)"
+        out.append(f"  Laps to the flag, covered : {laps_covered_text(p)} "
+                   f"({to_go} to run)"
                    f"   (fills the tank at 100% - not enough to finish)")
     else:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to run)"
-                   f"   (fill to {fill(p.fill_to_exact)})")
+        out.append(f"  Laps to the flag, covered : {laps_covered_text(p)} "
+                   f"({to_go} to run)"
+                   f"   (expected {p.laps_to_flag}, "
+                   f"fill to {fill(p.fill_to_exact)})")
         out.append(f"  If it goes one lap longer : {p.laps_to_flag + 1}"
                    f"   (fill to {fill(p.fill_to_one_more)}, "
                    f"+{p.extra_lap_seconds:.1f}s in the pits)")

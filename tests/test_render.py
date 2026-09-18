@@ -38,10 +38,25 @@ class TestFillLevels(unittest.TestCase):
         # the answer to "how many laps to go" is two for the whole of the
         # lap you are on, not 1.5 once you are half way round it.
         from types import SimpleNamespace
-        from lmufuel.render import laps_to_flag_text
+        from lmufuel.render import laps_covered_text
         for frac in (0.0, 0.51, 0.99):
-            plan = SimpleNamespace(laps_to_flag=2, laps_of_driving_left=2 - frac)
-            self.assertEqual(laps_to_flag_text(plan), "2")
+            plan = SimpleNamespace(laps_to_flag=2, recommended_laps=2,
+                                   laps_of_driving_left=2 - frac)
+            self.assertEqual(laps_covered_text(plan), "2")
+
+    def test_it_shows_the_count_the_load_is_for_not_the_bare_estimate(self):
+        # Race after race the expected count came in one under what was run,
+        # while the recommended count - the one the headline already shows,
+        # and the one energy was taken for - was right. A tile disagreeing
+        # with the headline beside it is telling the driver two things.
+        from types import SimpleNamespace
+        from lmufuel.render import (laps_covered_text, laps_likely_text,
+                                    to_run_text)
+        plan = SimpleNamespace(laps_to_flag=11, recommended_laps=12,
+                               laps_of_driving_left=11 - 0.3)
+        self.assertEqual(laps_covered_text(plan), "12")
+        self.assertEqual(laps_likely_text(plan), "11")
+        self.assertEqual(to_run_text(plan), "11.7")      # the covered count
 
     def test_the_distance_is_the_one_that_counts_down(self):
         from types import SimpleNamespace
@@ -50,14 +65,17 @@ class TestFillLevels(unittest.TestCase):
         # round, 10.3 - and it reaches 0.0 as the flag falls.
         for frac, expected in ((0.0, "11.0"), (0.7, "10.3"), (1.0, "10.0")):
             self.assertEqual(
-                to_run_text(SimpleNamespace(laps_of_driving_left=11 - frac)),
+                to_run_text(SimpleNamespace(laps_to_flag=11, recommended_laps=11,
+                                            laps_of_driving_left=11 - frac)),
                 expected)
 
     def test_both_survive_a_plan_that_has_not_filled_them_in(self):
         from types import SimpleNamespace
-        from lmufuel.render import laps_to_flag_text, stay_out_text, to_run_text
-        self.assertEqual(laps_to_flag_text(SimpleNamespace(laps_to_flag=3)), "3")
-        self.assertEqual(to_run_text(SimpleNamespace()), "0.0")
+        from lmufuel.render import (laps_covered_text, stay_out_text,
+                                    to_run_text)
+        bare = SimpleNamespace(laps_to_flag=3)
+        self.assertEqual(laps_covered_text(bare), "3")
+        self.assertEqual(to_run_text(bare), "0.0")
         self.assertEqual(stay_out_text(SimpleNamespace()), "0.0")
 
     def test_stay_out_is_a_decimal_that_falls_round_the_lap(self):

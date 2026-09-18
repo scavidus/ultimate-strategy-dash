@@ -142,13 +142,18 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertIn("waiting", self.app.lbl_advice.cget("text").lower())
         self.assertEqual(self.app.lbl_add.cget("text"), "--")
 
-    def live(self):
-        """A complete readout, built directly so the test is deterministic."""
+    def live(self, my_fraction: float = 0.6):
+        """A complete readout, built directly so the test is deterministic.
+
+        `my_fraction` moves the car round the lap, which is what decides
+        whether an extra lap is on the cards - and so which state the
+        display is in. See the scenario positions in CLAUDE.md.
+        """
         from lmufuel.estimator import Estimate
         from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
         plan = plan_stop(
             now=0.0, time_remaining=1800.0,
-            leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+            leader=CarTiming(0.4, 208.0), me=CarTiming(my_fraction, 232.0),
             fuel_now=30.0,
             settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
             mc_runs=200, seed=3,
@@ -157,6 +162,7 @@ class TestOverlayRenders(unittest.TestCase):
                        fuel_reported=True, fuel_ratio=0.84,
                        ratio_source="telemetry", my_pace=232.0,
                        leader_pace=208.0, leader_class="Hypercar",
+                       my_fraction=my_fraction,
                        time_remaining=1800.0, refuel_seconds_per_percent=0.40)
         return self.readout(ok=True, status="live", plan=plan, estimate=est,
                             source="test")
@@ -388,6 +394,34 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.advice_box.cget("bg"), BG)
         # ...and the cell is packed with a gap on its text-facing side.
         self.assertGreater(int(self.app.chance_cell.pack_info()["padx"][0]), 0)
+
+    def test_the_tile_and_the_headline_agree_on_the_lap_count(self):
+        # They did not, and the tile was the one that was short: the
+        # headline has always shown the count energy was taken for, the
+        # tile showed the bare expected one, and the difference is the
+        # extra lap that kept happening.
+        from lmufuel.render import laps_covered_text
+        for my_frac in (0.30, 0.65, 0.75, 0.84):
+            with self.subTest(frac=my_frac):
+                r = self.live(my_frac)
+                self.app._render(r)
+                self.app.update()
+                headline = self.app.lbl_laps.cget("text")
+                tile = self.app.tile_laps[0].cget("text")
+                self.assertEqual(headline, f"{tile} laps")
+                self.assertEqual(tile, laps_covered_text(r.plan))
+
+    def test_the_expected_count_is_still_named_when_it_is_lower(self):
+        # 0.60 is where this fixture straddles a crossing: 9 expected, 10
+        # covered. Found by sweep, like the other scenario positions.
+        from lmufuel.render import laps_likely_text
+        r = self.live(0.60)
+        self.assertGreater(r.plan.recommended_laps, r.plan.laps_to_flag)
+        self.app._render(r)
+        self.app.update()
+        caption = self.app.tile_laps[1].cget("text")
+        self.assertIn(f"{laps_likely_text(r.plan)} likely", caption)
+        self.assertIn("covered", caption)
 
     def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
         # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.

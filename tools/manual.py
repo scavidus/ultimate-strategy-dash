@@ -204,7 +204,10 @@ def reading_it(pdf: Pdf) -> None:
     pdf.subheading("The four tiles")
     pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
                "the lap you are on included, with the laps still to DRIVE "
-               "underneath it to a tenth.")
+               "underneath it to a tenth. It is the count you are carrying "
+               "energy for - the same one the big number shows - so when an "
+               "extra lap is on the cards it is included, and the expected "
+               "count is named underneath as \"11 likely, 12 covered\".")
     pdf.bullet("CAN STAY OUT - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round.")
     pdf.bullet("LEADER LATER BY - your cushion. If their flag slips by more "
@@ -328,6 +331,13 @@ def choices(pdf: Pdf) -> None:
         "pit time the extra energy costs. The confidence level can push the "
         "count higher still, if there is a real chance of TWO extra laps. It "
         "can never argue one away.")
+    pdf.para(
+        "Every lap count on screen is that covered count, not the bare "
+        "expected one. The two differ by one whenever an extra lap is "
+        "possible, and the expected figure sits on the wrong side of the "
+        "boundary often enough that it is not worth showing on its own - "
+        "replayed against a real race it matched what was actually run on "
+        "18% of frames, against 84% for the covered count.")
 
     pdf.subheading("It refuses to show a number it cannot stand behind")
     pdf.para(

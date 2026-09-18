@@ -111,6 +111,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     count, with `to_run_text` underneath for the part-lap. `stay_out_text`
     is the same idea for CAN STAY OUT: `laps_can_stay_out` is the continuous
     form of `latest_possible_stop - 1`.
+20. **Every lap count on screen is `recommended_laps`, never `laps_to_flag`.**
+    The headline has always shown the count energy was taken for; the tile
+    showed the bare expected one, and the two differ by one whenever there
+    is any chance of an extra lap. So the screen said "12 laps" beside a
+    tile reading 11, and the tile was the one that was wrong - replayed
+    against a real race it was right on 18% of frames against 84% for the
+    covered count, and 0% against 81% before the stop. `laps_covered_text`
+    is what goes on screen, `laps_likely_text` names the expected count
+    underneath when it is lower. The point estimate sits on the wrong side
+    of a boundary often enough that it is not a number to show on its own.
 17. **Never divide time-into-lap by the LAST lap time.** That ratio pins at
     1.0 for the whole of any lap slower than the one before it, so a car
     reads as being at the line with fifteen seconds still to run. It can
