@@ -242,6 +242,22 @@ class TestReachability(unittest.TestCase):
         self.assertTrue(alive)
         self.assertIn("404", detail)
 
+    def test_the_404_response_is_released(self):
+        """An HTTPError carries the open response; alive() must close it.
+
+        urllib's error object is a file wrapper, so one left to the garbage
+        collector holds the socket open and warns on the way out.
+        """
+        import io
+        import urllib.error
+
+        body = io.BytesIO(b"")
+
+        def behaviour(path):
+            raise urllib.error.HTTPError(path, 404, "Not Found", {}, body)
+        self.make(behaviour).alive()
+        self.assertTrue(body.closed)
+
     def test_a_refused_connection_is_not_alive(self):
         import urllib.error
 

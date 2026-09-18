@@ -303,6 +303,11 @@ class LmuRestSource(TelemetrySource):
                 self.get(path)
                 return True, f"responded at {path}"
             except urllib.error.HTTPError as exc:
+                # The error *is* the response: it holds the body, and the
+                # socket behind it, until something closes it. We only want
+                # the status, so let go of it here rather than at the next
+                # collection.
+                exc.close()
                 return True, f"HTTP {exc.code} at {path} - the server is up"
             except (urllib.error.URLError, OSError, TimeoutError) as exc:
                 last = str(exc)
@@ -564,6 +569,7 @@ class LmuRestSource(TelemetrySource):
             try:
                 out["endpoints"][path] = self.get(path)
             except urllib.error.HTTPError as exc:
+                exc.close()                     # as in alive(): release the response
                 out["endpoints"][path] = f"<HTTP {exc.code}>"
             except Exception as exc:
                 out["endpoints"][path] = f"<error: {exc}>"
