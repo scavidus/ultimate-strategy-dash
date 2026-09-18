@@ -73,7 +73,10 @@ class Config:
     # Window.
     show_details: bool = False        # the small print; `d` toggles it
     always_on_top: bool = True
-    opacity: float = 0.92
+    # Opaque: it has a monitor to itself, so there is nothing behind it worth
+    # seeing through, and translucency only costs contrast. Lower it if you
+    # ever put the window back on top of the game.
+    opacity: float = 1.0
     scale: float = 1.0
     window_x: Optional[int] = None
     window_y: Optional[int] = None

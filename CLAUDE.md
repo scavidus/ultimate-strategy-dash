@@ -70,12 +70,20 @@ These were each arrived at the hard way. Do not relax them without asking.
 10. **The app refuses to show a number it cannot stand behind** rather than
     guessing. "waiting for ..." is a feature.
 11. **One layout, grown to fit — never a second layout.** Every font and fixed
-    dimension in `ui.py` is a multiple of `BASE_W x BASE_H` (620x675), and a
-    window of any other size is a scale factor (`fit_scale`) applied to that.
-    `fit_scale(620, 675)` must stay exactly 1.0, or every existing window and
-    the screenshot in `docs/` silently change. It takes the *smaller* of the
-    two axis ratios: growing by the larger pushes the margin bar off the
-    bottom edge.
+    dimension in `ui.py` is a multiple of `BASE_W x BASE_H` (1280x720, a
+    quarter of the 1440p screen it runs on), and a window of any other size
+    is a scale factor (`fit_scale`) applied to that. `fit_scale(BASE_W,
+    BASE_H)` must stay exactly 1.0, or every existing window and the
+    screenshot in `docs/` silently change. It takes the *smaller* of the two
+    axis ratios: growing by the larger pushes the margin bar off the bottom.
+    If a size ever needs its own arrangement, change this one — do not add a
+    branch.
+12. **Reading order, top to bottom: the load, the call, the margin bar.** The
+    bar and the status strip hold the bottom edge, so `main` is packed last
+    and is the only thing that expands — spare pixels go to the numbers
+    rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
+    in packing order, so the bar must be packed before the advice band or the
+    two swap places.
 
 ## The display it runs on
 
@@ -100,10 +108,14 @@ to a quarter of that monitor. Two things about this machine bite:
 - UI tests: construct `Overlay(..., autostart=False)` so the engine's own tick
   cannot overwrite a rendered readout; use `settle()` before measuring
   geometry; the test window must be a size the app really opens at, or Tk's
-  packer starves the last-packed widget. Two are covered: 620x675, the size
-  the layout was drawn at and its floor, and 1280x720, a quarter of a 1440p
-  monitor. Never let a UI test size itself from the real screen - it would
-  pass or fail according to the machine it ran on.
+  packer starves the last-packed widget. Three are covered: `BASE` (1280x720),
+  `FIT` (900x690, the floor `minsize` holds it to) and one larger, to prove
+  the type actually grows. Never let a UI test size itself from the real
+  screen - it would pass or fail according to the machine it ran on.
+- **One `Overlay` alive at a time.** It is a `tk.Tk`, and with two roots up
+  the geometry calls answer for the wrong one: a 1920x1080 layout measured
+  while a 1280x720 one was still open reported as needing *less* height. Use
+  the `window()` context manager in `TestLayoutAtOtherSizes`, not `addCleanup`.
 - Anything that reaches the window must be tested in `render.py` first
   (`detail_lines`, `advice`, `tank_reading`) - a renamed field once crashed
   the overlay mid-session because the tkinter path had no coverage.

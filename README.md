@@ -312,6 +312,11 @@ once and it will size itself correctly from then on. Before it has ever been
 placed it uses the primary display, which on a triple-screen rig is the whole
 Surround array; pin `window_w` and `window_h` if that is not what you want.
 
+The layout is drawn for that shape: the load you are reading on the left, the
+four supporting numbers in a block beside it, the call across the bottom above
+the margin bar. It is one layout at one set of proportions, grown or shrunk to
+whatever window it is given, down to a floor of 900x690.
+
 The process declares itself DPI-aware at startup. Without that, Windows lays
 the window out in virtual pixels and stretches the result on any display not
 at 100% scaling, which leaves it the right size and blurry.

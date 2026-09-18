@@ -23,8 +23,14 @@ DEFAULT_WRAP = 460
 # below FIT_W x FIT_H the packer starves whichever widget was packed last.
 # Every font and fixed dimension in here is a multiple of BASE, so any other
 # window size is expressed as a scale factor rather than a second layout.
-BASE_W, BASE_H = 620, 675
-FIT_W, FIT_H = 560, 645
+#
+# 1280x720 is a quarter of a 2560x1440 monitor, which is where this runs. The
+# layout was drawn portrait once, for an overlay sitting on top of the game,
+# and reflowed into two columns when it got a screen of its own: a stack tall
+# enough to read is the wrong shape for a 16:9 box, and stretching one to fit
+# only buys white space.
+BASE_W, BASE_H = 1280, 720
+FIT_W, FIT_H = 900, 690
 
 
 def quarter_of(screen_w: int, screen_h: int) -> tuple[int, int]:
@@ -190,22 +196,22 @@ class Overlay(tk.Tk):
 
         s = self.ui_scale
         fam = "Segoe UI"
-        self.f_huge = tkfont.Font(family=fam, size=int(60 * s), weight="bold")
-        self.f_huge_split = tkfont.Font(family=fam, size=int(46 * s), weight="bold")
-        self.f_unit = tkfont.Font(family=fam, size=int(20 * s), weight="bold")
-        self.f_litres = tkfont.Font(family=fam, size=int(22 * s), weight="bold")
-        self.f_laps = tkfont.Font(family=fam, size=int(28 * s), weight="bold")
-        self.f_tag = tkfont.Font(family=fam, size=int(14 * s), weight="bold")
-        self.f_chance = tkfont.Font(family=fam, size=int(68 * s), weight="bold")
+        self.f_huge = tkfont.Font(family=fam, size=int(100 * s), weight="bold")
+        self.f_huge_split = tkfont.Font(family=fam, size=int(76 * s), weight="bold")
+        self.f_unit = tkfont.Font(family=fam, size=int(26 * s), weight="bold")
+        self.f_litres = tkfont.Font(family=fam, size=int(30 * s), weight="bold")
+        self.f_laps = tkfont.Font(family=fam, size=int(38 * s), weight="bold")
+        self.f_tag = tkfont.Font(family=fam, size=int(17 * s), weight="bold")
+        self.f_chance = tkfont.Font(family=fam, size=int(80 * s), weight="bold")
         # For a four-character value such as "100%", which would not fit.
-        self.f_chance_narrow = tkfont.Font(family=fam, size=int(50 * s), weight="bold")
-        self.f_sub = tkfont.Font(family=fam, size=int(12 * s))
-        self.f_advice = tkfont.Font(family=fam, size=int(17 * s), weight="bold")
-        self.f_advice_sub = tkfont.Font(family=fam, size=int(12 * s))
-        self.f_tile_val = tkfont.Font(family=fam, size=int(24 * s), weight="bold")
-        self.f_tile_cap = tkfont.Font(family=fam, size=int(9 * s))
-        self.f_small = tkfont.Font(family=fam, size=int(10 * s))
-        self.f_chip = tkfont.Font(family=fam, size=int(11 * s), weight="bold")
+        self.f_chance_narrow = tkfont.Font(family=fam, size=int(58 * s), weight="bold")
+        self.f_sub = tkfont.Font(family=fam, size=int(14 * s))
+        self.f_advice = tkfont.Font(family=fam, size=int(22 * s), weight="bold")
+        self.f_advice_sub = tkfont.Font(family=fam, size=int(15 * s))
+        self.f_tile_val = tkfont.Font(family=fam, size=int(42 * s), weight="bold")
+        self.f_tile_cap = tkfont.Font(family=fam, size=int(12 * s))
+        self.f_small = tkfont.Font(family=fam, size=int(12 * s))
+        self.f_chip = tkfont.Font(family=fam, size=int(14 * s), weight="bold")
 
         self._build()
         self._bind_keys()
@@ -241,13 +247,27 @@ class Overlay(tk.Tk):
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
 
+        # Everything between the title bar and the advice band, in two
+        # columns: the load you are here to read on the left, the four
+        # supporting numbers on the right. Packed last and the only thing
+        # that expands, so every spare pixel in the window ends up here
+        # rather than pooling as a dead band above the margin bar.
+        # `uniform` is what makes this an actual three-to-two split: without
+        # it a weight only divides the space left over once both columns have
+        # been given what they asked for, and four tiles ask for a lot.
+        self.main = tk.Frame(self, bg=BG)
+        self.main.columnconfigure(0, weight=3, uniform="main")   # the headline
+        self.main.columnconfigure(1, weight=2, uniform="main")   # the tiles
+        self.main.rowconfigure(0, weight=1)
+
         # The number you actually look at. Two columns: the second appears
         # only when the extra-lap odds are low enough that the gamble is a
         # real option, so SAFE and RISKY can be read side by side. SAFE is
         # always green, RISKY always yellow, and each carries its own litres
         # and the lap count it covers - big, because that is the decision.
-        head = tk.Frame(self, bg=BG)
-        head.pack(fill="x", padx=16, pady=(6, 8))
+        head = tk.Frame(self.main, bg=BG)
+        head.grid(row=0, column=0, sticky="nsew", padx=(16, 8), pady=(6, 8))
+        self.head = head
         self.col_safe = tk.Frame(head, bg=BG)
         self.col_safe.pack(side="left", fill="x", expand=True)
         self.lbl_tag = tk.Label(self.col_safe, text="SAFE  -  FILL TO", bg=BG, fg=SAFE,
@@ -286,16 +306,19 @@ class Overlay(tk.Tk):
         self._split_shown = False
 
         # The call itself. Colour-coded, because at the last stop the decision
-        # matters more than any of the numbers underneath it.
+        # matters more than any of the numbers underneath it. It spans both
+        # columns, under them: it is prose, and prose wants the full width.
         # Outer frame in the window background: the coloured panels inside
         # it leave a dark gap between them, as the tile row does.
+        # Packed further down, once the margin bar has claimed the bottom
+        # edge: bottom-packed widgets stack upwards in the order they are
+        # packed, so the bar has to go first to stay underneath this.
         self.advice_box = tk.Frame(self, bg=BG)
-        self.advice_box.pack(fill="x", padx=12, pady=(0, 10))
         # A cell on the right holding the one number the band is about: the
         # chance of an extra lap. Fixed size, as wide as the largest value
         # needs, so the text column wraps around it rather than the reverse.
-        self.cell_w = int(212 * self.ui_scale)
-        self.cell_h = int(136 * self.ui_scale)   # the 68pt line box, with room
+        self.cell_w = int(260 * self.ui_scale)
+        self.cell_h = int(158 * self.ui_scale)   # the 80pt line box, with room
         self.cell_size = self.cell_w          # what the text column yields to
         self.chance_cell = tk.Frame(self.advice_box, bg=PANEL,
                                     width=self.cell_w, height=self.cell_h)
@@ -318,18 +341,22 @@ class Overlay(tk.Tk):
                                        justify="left", wraplength=DEFAULT_WRAP)
         self.lbl_advice_why.pack(fill="x", padx=12, pady=(2, 8))
 
-        # Three things worth a glance, each big enough to read at speed.
-        # Four things worth a glance. The two time thresholds are a pair:
-        # how much later the leader could finish before you owe a lap, and
-        # how much earlier before you would have been spared one.
-        tiles = tk.Frame(self, bg=BG)
-        tiles.pack(fill="x", padx=12, pady=(0, 8))
-        for col in range(4):
+        # Four things worth a glance, in a 2x2 block beside the headline
+        # rather than a row beneath it: on a 16:9 screen that is the width
+        # the headline cannot use, and it buys the headline the height it
+        # can. The two time thresholds are a pair, so they share a row: how
+        # much later the leader could finish before you owe a lap, and how
+        # much earlier before you would have been spared one.
+        tiles = tk.Frame(self.main, bg=BG)
+        tiles.grid(row=0, column=1, sticky="nsew", padx=(8, 12), pady=(6, 8))
+        for col in range(2):
             tiles.columnconfigure(col, weight=1, uniform="tile")
-        self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
-        self.tile_later = self._tile(tiles, 1, "LEADER LATER BY\n= one MORE lap")
-        self.tile_earlier = self._tile(tiles, 2, "LEADER EARLIER BY\n= one FEWER lap")
-        self.tile_stay = self._tile(tiles, 3, "CAN STAY OUT")
+        for row in range(2):
+            tiles.rowconfigure(row, weight=1, uniform="tilerow")
+        self.tile_laps = self._tile(tiles, 0, 0, "LAPS TO FLAG")
+        self.tile_stay = self._tile(tiles, 0, 1, "CAN STAY OUT")
+        self.tile_later = self._tile(tiles, 1, 0, "LEADER LATER BY\n= one MORE lap")
+        self.tile_earlier = self._tile(tiles, 1, 1, "LEADER EARLIER BY\n= one FEWER lap")
 
         # The small print, off by default. `d` toggles it. Packed from the
         # bottom (above the status strip) so it sits under the bar.
@@ -341,26 +368,30 @@ class Overlay(tk.Tk):
         # Where you sit between a knife edge and a wasted lap. Packed from the
         # bottom too, so a tall header can never push it off the window - the
         # packer would otherwise starve whichever widget was packed last.
-        self.canvas = tk.Canvas(self, height=int(54 * self.ui_scale), bg=BG,
+        self.canvas = tk.Canvas(self, height=int(62 * self.ui_scale), bg=BG,
                                 highlightthickness=0)
         self.canvas.pack(fill="x", side="bottom", padx=16, pady=(4, 10))
         self._last_bar = None
         self.canvas.bind("<Configure>", lambda e: self._redraw_bar())
+        # Now the bar has the bottom edge, the call sits directly above it.
+        self.advice_box.pack(fill="x", side="bottom", padx=12, pady=(0, 10))
         self._apply_details_visibility()
         # (the thresholds that used to sit here as small print are now tiles)
 
+        # Packed last, so it is handed what the fixed strips did not take
+        # rather than being allowed to squeeze them.
+        self.main.pack(fill="both", expand=True)
 
-
-    def _tile(self, parent, col, caption):
+    def _tile(self, parent, row, col, caption):
         box = tk.Frame(parent, bg=TILE)
-        box.grid(row=0, column=col, sticky="nsew", padx=4)
+        box.grid(row=row, column=col, sticky="nsew", padx=4, pady=4)
         val = tk.Label(box, text="--", bg=TILE, fg=FG, font=self.f_tile_val)
-        val.pack(pady=(8, 0))
+        val.pack(expand=True, pady=(8, 0))
         # Captions wrap onto a second line rather than being cut off at the
         # tile edge; the width is refreshed on each render from the tile size.
         cap = tk.Label(box, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
-                       justify="center", wraplength=int(125 * self.ui_scale))
-        cap.pack(pady=(0, 8), padx=6)
+                       justify="center", wraplength=int(200 * self.ui_scale))
+        cap.pack(expand=True, pady=(0, 8), padx=6)
         return val, cap
 
     def _show_split(self, on: bool) -> None:
@@ -468,7 +499,7 @@ class Overlay(tk.Tk):
         val, cap = tile
         val.config(text=value, fg=colour)
         tile_w = cap.master.winfo_width()
-        cap.config(text=caption, wraplength=max(tile_w - 12, int(100 * self.ui_scale)))
+        cap.config(text=caption, wraplength=max(tile_w - 12, int(160 * self.ui_scale)))
 
     def _render(self, r: Readout) -> None:
         if not r.ok or r.plan is None:
@@ -601,7 +632,7 @@ class Overlay(tk.Tk):
             # <Configure> will redraw at the true width in a moment anyway.
             w = self.winfo_width() - 32
         w = max(w, 240)
-        h = int(20 * self.ui_scale)
+        h = int(24 * self.ui_scale)
         end = plan.race_end
         lap = est.my_pace or 1.0
         if end.i_am_leader:
