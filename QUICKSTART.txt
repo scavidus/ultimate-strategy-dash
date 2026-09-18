@@ -4,6 +4,9 @@ LMU FUEL - QUICK START
 Everything here runs on the PC you play on. Shared memory is local and the
 REST API is on localhost, so it cannot watch the game from another machine.
 
+   The long version, with screenshots and the reasoning behind the
+   numbers, is in  docs\LMU-Fuel-Manual.pdf
+
 
 1. INSTALL PYTHON  (once)
 -------------------------

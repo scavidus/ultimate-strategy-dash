@@ -172,6 +172,13 @@ The two margins are the heart of it:
 The bar in the window plots exactly that, from *knife edge* on the left to
 *lap wasted* on the right.
 
+## The manual
+
+**[docs/LMU-Fuel-Manual.pdf](docs/LMU-Fuel-Manual.pdf)** — 12 pages: installing
+it, reading the display, and a section each on the choices behind the numbers
+and the assumptions they rest on, with what each one costs when it is wrong.
+Rebuild it with `build-manual.bat`.
+
 ## Install
 
 Needs **Python 3.10+** on the machine you race on

@@ -15,6 +15,7 @@ run.bat                   the overlay (reads the game)
 practice.bat              the overlay against a simulated race (--source sim)
 discover.bat              probe the game's APIs, write discover.txt   <- see Open items
 config.bat                show the settings in force and where they came from
+build-manual.bat          rebuild docs/LMU-Fuel-Manual.pdf (screenshots, then the PDF)
 run.bat selftest          the test suite  (python -m unittest discover -s tests)
 run.bat --console         same numbers as text, in a terminal
 ```
@@ -31,6 +32,10 @@ lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-
 lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
+tools/                   build-time only, never imported by the app:
+tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
+tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
+tools/manual.py            the manual's text; builds docs/LMU-Fuel-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
@@ -259,6 +264,28 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 - `cmd_discover` truncates the raw dump at 60 000 characters, which on a
   36-car grid cuts the standings off part way. Fine for reading field names,
   not for a full capture.
+
+## The manual
+
+`docs/LMU-Fuel-Manual.pdf` is committed, and is the place the *reasoning*
+is written down for the owner rather than for whoever edits the code — what the
+app assumes, and what each assumption costs when it is wrong. Rebuild it
+with `build-manual.bat` after changing anything it describes.
+
+- There is no PDF library, and there must not be one: `tools/minipdf.py`
+  writes the file directly. Only the base-14 fonts are used, so nothing is
+  embedded, but their widths have to be right or every paragraph wraps in
+  the wrong place — the tables in there are Adobe's.
+- `tools/shots.py` drives the real `Overlay` with synthetic readouts and
+  grabs the window through GDI, so the screenshots cannot drift from what
+  the app actually draws. Windows only; `tools/manual.py` is not, and
+  rebuilds the PDF from the PNGs already in `docs/`.
+- The lap fractions in `shots.py` were found by sweep, because the odds
+  decide which state the display is in. Re-sweep them if the maths moves:
+  a "both loads offered" screenshot showing only one is the failure mode.
+- `tests/test_manual.py` checks the xref offsets, that nothing is written
+  off the page, and that the built PDF still contains the install steps and
+  the assumptions — a silently truncated manual would otherwise pass.
 
 ## Style
 

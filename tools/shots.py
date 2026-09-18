@@ -1,0 +1,168 @@
+"""Capture the overlay in each of the states the manual has to explain.
+
+Windows only: the window is grabbed through GDI, which is also the only way
+to photograph a composited Tk window without a screenshot key. The PNG is
+written by hand for the same reason everything else here is - no libraries.
+
+    python tools/shots.py            writes docs/manual-*.png
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import struct
+import sys
+import time
+import zlib
+from ctypes import wintypes
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from lmufuel import ui                                            # noqa: E402
+from lmufuel.app import Readout                                   # noqa: E402
+from lmufuel.config import Config                                 # noqa: E402
+from lmufuel.estimator import Estimate                            # noqa: E402
+from lmufuel.strategy import CarTiming, FuelSettings, plan_stop   # noqa: E402
+
+DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "docs")
+SETTINGS = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
+                        refuel_rate=2.5, refuel_overhead=3.0,
+                        pit_lane_loss=29.3, pit_exit_fraction=0.05,
+                        pit_lane_fuel=0.3)
+
+
+def write_png(path: str, w: int, h: int, rgb: bytes) -> None:
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)                              # filter: none
+        raw += rgb[y * w * 3:(y + 1) * w * 3]
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    with open(path, "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n"
+                 + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+                 + chunk(b"IEND", b""))
+
+
+def grab(hwnd: int, w: int, h: int) -> bytes:
+    """The window's pixels, as RGB."""
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    src = user32.GetWindowDC(hwnd)
+    dst = gdi32.CreateCompatibleDC(src)
+    bmp = gdi32.CreateCompatibleBitmap(src, w, h)
+    gdi32.SelectObject(dst, bmp)
+    # PW_RENDERFULLCONTENT: without it a composited window comes back black.
+    if not user32.PrintWindow(hwnd, dst, 2):
+        gdi32.BitBlt(dst, 0, 0, w, h, src, 0, 0, 0x00CC0020)
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long),
+                    ("biHeight", ctypes.c_long), ("biPlanes", wintypes.WORD),
+                    ("biBitCount", wintypes.WORD),
+                    ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD),
+                    ("biXPelsPerMeter", ctypes.c_long),
+                    ("biYPelsPerMeter", ctypes.c_long),
+                    ("biClrUsed", wintypes.DWORD),
+                    ("biClrImportant", wintypes.DWORD)]
+
+    info = BITMAPINFOHEADER()
+    info.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+    info.biWidth, info.biHeight = w, -h          # negative: rows top-down
+    info.biPlanes, info.biBitCount = 1, 32
+    buf = ctypes.create_string_buffer(w * h * 4)
+    gdi32.GetDIBits(dst, bmp, 0, h, buf, ctypes.byref(info), 0)
+    gdi32.DeleteObject(bmp)
+    gdi32.DeleteDC(dst)
+    user32.ReleaseDC(hwnd, src)
+    # BGRA to RGB by strided slice, not a loop over half a million pixels -
+    # and `buf.raw` once, because every reference to it copies the buffer.
+    raw = buf.raw
+    out = bytearray(w * h * 3)
+    out[0::3], out[1::3], out[2::3] = raw[2::4], raw[1::4], raw[0::4]
+    return bytes(out)
+
+
+def readout(my_fraction: float, fuel: float, remaining: float = 2100.0,
+            details: bool = False) -> Readout:
+    plan = plan_stop(now=0.0, time_remaining=remaining,
+                     leader=CarTiming(0.5, 210.0),
+                     me=CarTiming(my_fraction, 210.0),
+                     fuel_now=fuel, settings=SETTINGS,
+                     sigma_leader=2.5, sigma_me=2.5, mc_runs=600, seed=3)
+    est = Estimate(ok=True, energy=fuel, energy_per_lap=7.4, fuel=fuel * 0.84,
+                   fuel_reported=True, fuel_ratio=0.84, ratio_source="telemetry",
+                   my_pace=210.0, leader_pace=210.0, leader_class="Hypercar",
+                   my_fraction=my_fraction, leader_fraction=0.5,
+                   time_remaining=remaining, refuel_seconds_per_percent=0.40,
+                   leader_energy=61.0, leader_energy_per_lap=4.3,
+                   leader_energy_laps=5, leader_stops_basis="energy",
+                   leader_stops_estimated=0, leader_stop_margin_laps=2.4,
+                   leader_stops_done=2, refuel_measured=True,
+                   refuel_stops_seen=1)
+    return Readout(ok=True, status="live", plan=plan, estimate=est,
+                   source="rest", pit_lane_text="29s Spa-Francorchamps",
+                   pit_lane_known=True, split_threshold=0.10)
+
+
+def shoot(name: str, r: Readout, details: bool = False) -> str:
+    cfg = Config(source="rest", log_races=False)
+    cfg.window_w, cfg.window_h = ui.window_for_screen(2560, 1440)
+    cfg.show_details = details
+    app = ui.Overlay(cfg, stop_in=1, autostart=False)
+    try:
+        app.geometry(f"{cfg.window_w}x{cfg.window_h}+120+120")
+        app.update()
+        app._render(r)
+        deadline = time.monotonic() + 3
+        while app.winfo_width() <= 1 and time.monotonic() < deadline:
+            app.update()
+            time.sleep(0.02)
+        for _ in range(14):
+            app.update_idletasks()
+            app.update()
+            time.sleep(0.04)
+        w, h = app.winfo_width(), app.winfo_height()
+        path = os.path.join(DOCS, name)
+        write_png(path, w, h, grab(app.winfo_id(), w, h))
+        print(f"  {name:28s} {w}x{h}  "
+              f"headline {app.lbl_add.cget('text')!r} "
+              f"tag {app.lbl_tag.cget('text')!r}")
+        return path
+    finally:
+        app.engine.close()
+        app.destroy()
+
+
+def main() -> int:
+    if sys.platform != "win32":
+        print("shots.py grabs windows through GDI; Windows only.", file=sys.stderr)
+        return 2
+    ui.make_process_dpi_aware()
+    os.makedirs(DOCS, exist_ok=True)
+    print("writing screenshots to docs/")
+    # Lap fractions chosen by sweep, because the odds are what decide which
+    # state the display is in - see `Testing conventions` in CLAUDE.md.
+    # 0.65 leaves a 2% chance: low enough that both loads are offered.
+    shoot("manual-split.png", readout(0.65, 25.0))
+    # 0.75 is about a coin flip, well above the 10% threshold: SAFE only.
+    shoot("manual-safe.png", readout(0.75, 25.0))
+    # Enough in the tank to reach the line: no stop left to plan.
+    shoot("manual-finish.png", readout(0.35, 60.0, remaining=500.0))
+    # The small print, which `d` toggles.
+    shoot("manual-details.png", readout(0.65, 25.0), details=True)
+    # Before it has learnt enough to say anything.
+    shoot("manual-waiting.png",
+          Readout(ok=False, status="waiting for energy per lap, your lap time",
+                  source="rest: localhost:6397",
+                  pit_lane_text="29s Spa-Francorchamps", pit_lane_known=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

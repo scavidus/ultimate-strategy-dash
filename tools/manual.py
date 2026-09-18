@@ -1,0 +1,508 @@
+"""Build docs/LMU-Fuel-Manual.pdf.
+
+    python tools/manual.py
+
+Screenshots come from `tools/shots.py`, which has to run on Windows. This
+does not: it reads the PNGs that are already in docs/, so the manual can be
+rebuilt anywhere after a text change.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from minipdf import Pdf                                           # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCS = os.path.join(ROOT, "docs")
+OUT = os.path.join(DOCS, "LMU-Fuel-Manual.pdf")
+
+INK = (0.05, 0.09, 0.16)
+QUIET = (0.35, 0.37, 0.40)
+
+
+# Screenshots are set a little narrower than the text column: at full width
+# one is a third of a page, which leaves an image stranded on a page of its
+# own whenever it does not quite fit under the paragraph that introduces it.
+SHOT_WIDTH = 415.0
+
+
+def shot(pdf: Pdf, name: str, caption: str, width: float = SHOT_WIDTH) -> None:
+    path = os.path.join(DOCS, name)
+    if os.path.exists(path):
+        pdf.image(path, caption, max_width=width)
+    else:
+        pdf.para(f"[{name} missing - run tools/shots.py on Windows]",
+                 "F3", 9, QUIET)
+
+
+def cover(pdf: Pdf) -> None:
+    pdf.space(60)
+    pdf.line("LMU FUEL", "F2", 34, INK)
+    pdf.space(6)
+    pdf.line("How much energy to take at the next stop", "F1", 14, QUIET)
+    pdf.space(4)
+    pdf.line("A manual, and the reasoning behind the numbers", "F1", 14, QUIET)
+    pdf.space(24)
+    shot(pdf, "manual-split.png", "", width=pdf.text_width)
+    pdf.space(10)
+    pdf.rule()
+    pdf.para("For timed, multi-class endurance racing in Le Mans Ultimate. "
+             "Reads the game, does the arithmetic, and tells you the one "
+             "number the pit menu asks for.", "F1", 11)
+    pdf.para(f"Built {time.strftime('%d %B %Y')}.", "F3", 9, QUIET)
+
+
+def what_it_does(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("What it does", 18, top=0)
+    pdf.para(
+        "A timed race does not end when the clock reaches zero. It ends when "
+        "the OVERALL leader next crosses the start/finish line after that "
+        "moment, and every other car is shown the flag at its own next "
+        "crossing. So the only quantity that decides your fuel load is:")
+    pdf.space(2)
+    pdf.line("how many more times will I cross the line?", "F2", 12,
+             (0.12, 0.22, 0.34), indent=14)
+    pdf.space(8)
+    pdf.para(
+        "That is an integer, and it flips on a knife edge. If the leader takes "
+        "the flag two seconds before you reach the line, you are done. If they "
+        "take it two seconds after you crossed, you have a whole extra lap to "
+        "cover - and if you did not fuel for it, you will not finish it.")
+    pdf.para(
+        "This app works that integer out from live telemetry, every quarter "
+        "second, and turns it into the level to fill to. It also tells you how "
+        "close to the knife edge you are, because at the last stop that "
+        "matters more than the number itself.")
+
+    pdf.subheading("What it does not do")
+    pdf.bullet("It does not touch the game. Setting the energy in the pit "
+               "menu is still yours to do.")
+    pdf.bullet("It does not drive. Lift-and-coast, saving, and when to come "
+               "in are your calls; it tells you what they cost.")
+    pdf.bullet("It will not guess. When it has not got the data it says what "
+               "it is waiting for, and shows nothing else.")
+
+
+def installing(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("Installing it", 18, top=0)
+    pdf.para(
+        "Everything runs on the PC you play on. Shared memory is local and the "
+        "REST API is on localhost, so it cannot watch the game from another "
+        "machine.")
+
+    pdf.subheading("1. Install Python (once)")
+    pdf.para("https://www.python.org/downloads/windows/", "F2", 10)
+    pdf.para("On the FIRST screen of the installer, tick \"Add python.exe to "
+             "PATH\". Nothing else to install - the app has no other "
+             "dependencies.")
+
+    pdf.subheading("2. Check it can see the game (once)")
+    pdf.para("Start LMU and get into a RACE session - on track, engine "
+             "running. Alt-tab out, then double-click:")
+    pdf.para("discover.bat", "F2", 10, indent=14)
+    pdf.para("It writes discover.txt. Open it and look for:")
+    pdf.bullet("== LMU REST API ==  \"reachable\": true, and a list of "
+               "endpoints.")
+    pdf.bullet("== Shared memory ==  \"validation: PASS\" - only if you "
+               "installed the plugin, which is optional (step 5).")
+    pdf.para("At least ONE of those must work. If neither does, the app has "
+             "nothing to read and will say so.")
+    pdf.para("Worth checking while you are there: cars_reporting_energy. If "
+             "that reads \"36 of 36\", the app can measure whether the leader "
+             "has to stop again rather than guessing - which is worth a whole "
+             "lap of yours. See \"Whether the leader has to stop again\".",
+             "F1", 10, QUIET)
+
+    pdf.subheading("3. Fuel ratio (nothing to do)")
+    pdf.para(
+        "The app reads the Fuel Ratio from the car, continuously, because you "
+        "can change it mid-race. There is no setting for it and you should "
+        "not write it down anywhere. The overlay shows where it came from in "
+        "the small print:")
+    pdf.bullet("ratio 0.840 telemetry - the car told us. Good.")
+    pdf.bullet("ratio 0.840 observed - worked out exactly from VE and litres "
+               "seen together. Good.")
+    pdf.bullet("ratio 0.840 inferred - guessed from the tank size. Litres "
+               "approximate.")
+    pdf.bullet("ratio unknown - no ratio. %VE still correct, litres not "
+               "shown.")
+    pdf.para("The %VE number, the one you type into the pit menu, is never "
+             "affected by the ratio at all, even when it is unknown.")
+
+    pdf.subheading("4. Rehearse (before you need it)")
+    pdf.para("practice.bat", "F2", 10)
+    pdf.para(
+        "Runs a simulated 6-hour Le Mans at 120x, joining about 30 minutes "
+        "from the end with roughly five laps of energy left, so the last stop "
+        "is a live decision from the first frame. No game required. The window "
+        "is marked PRACTICE - SIMULATED RACE in red while it runs, so it "
+        "cannot be mistaken for a live session, and practice settings are "
+        "never written to your config.")
+
+    pdf.subheading("5. Optional: the shared memory plugin")
+    pdf.para(
+        "Only needed if the REST API does not report your energy - step 2 will "
+        "have told you. Copy rFactor2SharedMemoryMapPlugin64.dll into:")
+    pdf.para("...\\steamapps\\common\\Le Mans Ultimate\\Plugins\\", "F2", 9.5,
+             indent=14)
+    pdf.para("A known-good copy ships with CrewChief under CrewChiefV4\\"
+             "plugins\\rFactor 2\\Bin64\\Plugins\\, or from "
+             "github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin")
+    pdf.para("Then in ...\\Le Mans Ultimate\\UserData\\player\\"
+             "CustomPluginVariables.JSON:")
+    pdf.para("\"rFactor2SharedMemoryMapPlugin64.dll\": { \" Enabled\": 1, "
+             "\"EnableDirectMemoryAccess\": 1 }", "F2", 9, indent=14)
+    pdf.para("Restart LMU. (Yes, the space before \"Enabled\" is real.)")
+
+    pdf.subheading("6. Race with it")
+    pdf.para("run.bat", "F2", 10)
+    pdf.para(
+        "Start it any time from the green flag. It needs to see you cross the "
+        "line once to set a baseline, then shows a provisional figure partway "
+        "round the next lap. Call it a lap and a half from when you open it. "
+        "Until then it says what it is waiting for:")
+    shot(pdf, "manual-waiting.png",
+         "Before it has learnt enough. It names what is missing rather than "
+         "inventing a number.")
+    pdf.para(
+        "The overlay opens on its own monitor at an eighth of that screen's "
+        "area, and remembers where you put it. If you would rather run it over "
+        "the game, use windowed or borderless mode - an always-on-top window "
+        "cannot draw over exclusive fullscreen.")
+
+
+def reading_it(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("Reading the display", 18, top=0)
+    shot(pdf, "manual-split.png", "")
+    pdf.para(
+        "The number to read is the big one: the % VE to FILL TO. That is the "
+        "level you leave the pit stall with, which is exactly what the pit "
+        "menu asks for. It is NOT the amount to add. Litres beneath it are "
+        "what will be in the tank, as a sanity check against the garage.")
+    pdf.para(
+        "Whole numbers, always rounded UP. The menu takes whole percents, and "
+        "a level rounded to nearest would hand back 81 on 81.4 - a fill that "
+        "is short by design.")
+
+    pdf.subheading("SAFE and RISKY")
+    pdf.para(
+        "SAFE covers one more lap than expected. RISKY covers exactly the "
+        "expected count and nothing more. Both are shown only while the chance "
+        "of that extra lap is 10% or less, which is when the gamble is a real "
+        "option. Above that you get SAFE alone - the app is not going to offer "
+        "you a bet it thinks you lose one time in five.")
+    shot(pdf, "manual-safe.png",
+         "A coin flip on the lap count: RISKY is withheld and only the safe "
+         "level is offered.")
+
+    pdf.subheading("The four tiles")
+    pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
+               "the lap you are on included, with the laps still to DRIVE "
+               "underneath it to a tenth.")
+    pdf.bullet("CAN STAY OUT - laps of driving the energy still allows beyond "
+               "the one in progress, to a tenth, falling all the way round.")
+    pdf.bullet("LEADER LATER BY - your cushion. If their flag slips by more "
+               "than that, you are sent out again and owe another lap.")
+    pdf.bullet("LEADER EARLIER BY - how close you came to not needing this "
+               "lap at all. A small number means you are carrying nearly a "
+               "lap of energy you barely need.")
+
+    pdf.subheading("The bar along the bottom")
+    pdf.para(
+        "The same fact as the two margins, drawn across one lap of yours. Hard "
+        "LEFT is a knife edge: efficient, but the smallest slip costs you a "
+        "lap. Hard RIGHT is a near-wasted lap: safe, but you are carrying fuel "
+        "you did not need.")
+
+    pdf.subheading("One meaning per colour")
+    pdf.bullet("GREEN - safe. The SAFE level, and the big chance number when "
+               "it is 0%.")
+    pdf.bullet("YELLOW - a risk exists. The RISKY level, and the big chance "
+               "number whenever the odds are above zero. They are the same "
+               "fact said twice.")
+    pdf.bullet("RED - danger. The tank cannot hold enough for the extra lap. "
+               "The level is then tagged MAX: take it and save energy on "
+               "track.")
+    pdf.para("The band's text carries no colour of its own. Read the big "
+             "number.")
+
+    pdf.subheading("The title bar")
+    pdf.para(
+        "Top right is the pit lane time in force, e.g. \"lane 29s "
+        "Spa-Francorchamps\". If it turns yellow and says \"track not "
+        "recognised\", the app fell back to the generic figure from your "
+        "config and the stop is costed with a number that is not this "
+        "circuit's. Top left, next to the name, is how exposed the lap count "
+        "is: SETTLED, LIKELY, MARGINAL or KNIFE EDGE.")
+
+    pdf.subheading("When there is no stop left")
+    pdf.para(
+        "Once what is in the tank reaches the line, the question stops being "
+        "\"what do I fill to\" and becomes \"does what I have get me there\". "
+        "The headline changes with it, to the %VE the rest of the race costs, "
+        "and the RISKY column disappears - there is no load left to gamble "
+        "on.")
+    shot(pdf, "manual-finish.png",
+         "TO FINISH - NEED: the energy the run to the line costs, not a level "
+         "to set in a pit menu you are not going to open.")
+    pdf.para(
+        "The last lap or two are run on a clock reading zero, which is normal "
+        "- the race ends on the leader's next crossing AFTER the clock "
+        "expires. The app keeps planning right through it.")
+
+    pdf.subheading("The small print")
+    pdf.para("Press d for everything the numbers were worked out from.")
+    shot(pdf, "manual-details.png", "")
+
+
+def keys(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("Keys", 18, top=0)
+    rows = [
+        ("+  /  -", "Plan for a stop one lap later / earlier. The one you "
+                    "will actually use."),
+        ("[  /  ]", "Lower / raise the confidence level. It can only ever ADD "
+                    "laps beyond the extra one, never argue one away."),
+        ("d", "Show / hide the small print."),
+        ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
+              "saved - it is a fact about this race."),
+        ("drag", "Move the window."),
+        ("q  or Esc", "Quit. The window position is saved."),
+    ]
+    for key, what in rows:
+        pdf.need(30)
+        y = pdf.y
+        pdf.line(key, "F2", 10, (0.12, 0.22, 0.34))
+        pdf.y = y
+        for i, ln in enumerate(
+                __import__("minipdf").wrap(what, "F1", 10, pdf.text_width - 92)):
+            pdf.line(ln, "F1", 10, indent=92)
+        pdf.space(5)
+
+
+def choices(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("The choices behind the numbers", 18, top=0)
+    pdf.para("Each of these was arrived at the hard way, most of them by "
+             "losing something in a race.")
+
+    pdf.subheading("It plans in virtual energy, never in litres")
+    pdf.para(
+        "VE is what limits an LMGT3 stint, so every calculation is in %VE "
+        "against a 100% tank, whatever the car. Litres are display only, and "
+        "they are worked out afterwards from the ratio. This is why the "
+        "headline number is never wrong when the ratio is unknown - the ratio "
+        "does not enter into it.")
+
+    pdf.subheading("The fuel ratio is read from the car, never configured")
+    pdf.para(
+        "It belongs to the garage, it can be changed between stints or in the "
+        "pit menu mid-race, and a copy kept in a config file would silently "
+        "scale every litre figure the app shows. It is re-read continuously, "
+        "and much more often while you are in the pits, which is where it "
+        "would change.")
+
+    pdf.subheading("The tank level is read from the game, not computed")
+    pdf.para(
+        "The ratio only ever converts an AMOUNT of energy into litres. What is "
+        "in the tank right now is measured. In the small print, \"=\" means "
+        "the game reported the litres and \"~\" means they had to be derived.")
+
+    pdf.subheading("The headline is a level to fill TO, not an amount to add")
+    pdf.para(
+        "Because that is what LMU's pit menu asks for. Arrival level plus the "
+        "add, capped at 100%. It also means the number self-corrects: if you "
+        "stay out an extra lap and arrive lower, filling to the same level "
+        "still leaves you with what you need.")
+
+    pdf.subheading("Any chance of an extra lap above 0% is covered")
+    pdf.para(
+        "Not 5%, not 1% - any. Running dry on the last lap is the one outcome "
+        "this app exists to prevent, and it is never worth the few seconds of "
+        "pit time the extra energy costs. The confidence level can push the "
+        "count higher still, if there is a real chance of TWO extra laps. It "
+        "can never argue one away.")
+
+    pdf.subheading("It refuses to show a number it cannot stand behind")
+    pdf.para(
+        "\"Waiting for energy per lap\" is a feature. So is refusing to plan "
+        "on a race clock that is not counting down at one second per second - "
+        "a wrong clock doubles the lap count while looking perfectly "
+        "plausible, and that has happened.")
+
+
+def assumptions(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("The assumptions, and where they can be wrong", 18, top=0)
+    pdf.para(
+        "Everything below is an estimate standing in for something the game "
+        "does not tell us directly. They are listed with what they would cost "
+        "if they are wrong, because that is the part worth knowing at the "
+        "moment you set the fuel.")
+
+    pdf.subheading("Your pace, and the leader's")
+    pdf.para(
+        "The median of recent clean laps, with in-laps, out-laps and anything "
+        "more than 12% off the median thrown away. Lap times are also timed "
+        "independently from the crossings, and if the game's own figure "
+        "disagrees by more than 5% the timed one wins - a lap time in the "
+        "wrong unit would otherwise halve or double every prediction.")
+    pdf.para(
+        "Before anyone has turned a clean lap it falls back to the game's own "
+        "estimate for the circuit, marked with a \"~\". Where the game reports "
+        "one figure for the whole session rather than one per car, it is used "
+        "for your car only: on the grid this was checked against, that shared "
+        "figure was a GT3 pace, and handing it to a Hypercar leader would move "
+        "their flag by a minute over a stint.")
+
+    pdf.subheading("How far round the lap each car is")
+    pdf.para(
+        "Time into the lap over that car's median pace. It used to be time "
+        "into the lap over their LAST lap time, which pins at 1.0 for the "
+        "whole of any lap slower than the one before it - the leader read as "
+        "being AT the line with fifteen seconds still to run. That error only "
+        "ever runs one way, so the flag came early and the lap count came out "
+        "short. It cost a race.")
+
+    pdf.subheading("The pit lane")
+    pdf.para(
+        "Worked out from the lane's length at the 60 km/h limit, plus 6.6s to "
+        "slow down and 8.8s to get back up to speed. The app knows the lengths "
+        "for Sebring, Spa, Le Mans, Imola, Sao Paulo, Fuji, Bahrain and "
+        "Portimao and matches the track by name, however the game spells it.")
+    pdf.para(
+        "What goes into the plan is the time LOST, not the time spent: the "
+        "lane replaces a stretch of circuit you would have driven anyway, "
+        "about 7s of the 36 at Spa. It is still calculated rather than "
+        "measured, and on the one stop there is data for it charged about 47s "
+        "where the in-lap and out-lap together cost about 27s. That is the "
+        "largest known error left, and it errs towards fewer laps.")
+    pdf.para(
+        "A track it does not recognise falls back to pit_lane_loss from your "
+        "config and says so in yellow. Add the lane length under "
+        "pit_lane_lengths to fix it.")
+
+    pdf.subheading("Whether the leader has to stop again")
+    pdf.para(
+        "This decides a whole lap of yours, so it is measured wherever the "
+        "game allows. The app keeps an energy history for the five cars at the "
+        "front - the flag goes to whoever is P1 at the END, which need not be "
+        "whoever leads now - and works their burn out over their last five "
+        "laps. Their tank against the run to the flag gives the answer with a "
+        "margin in laps attached:")
+    pdf.bullet("stops 0 energy (+2.4 laps) - they reach the flag on this tank.")
+    pdf.bullet("stops 1 energy (-2.8 laps) - they cannot; one more stop.")
+    pdf.bullet("stops 0? energy (+0.3 laps) - too close to call.")
+    pdf.bullet("stops 0? guess - the game is not reporting their energy.")
+    pdf.para(
+        "Only the last two cost you anything: the odds then carry one more "
+        "stop for the leader as a coin flip, which is a quarter of a lap, and "
+        "RISKY is rarely offered. Press l if you can see the answer yourself.")
+
+    pdf.page_break()
+    pdf.subheading("The odds on the lap count")
+    pdf.para(
+        "The percentage in the band is a Monte Carlo - 1500 simulated races by "
+        "default - over everything that can move the leader's flag relative to "
+        "your crossing. Lap-time scatter is the small part. Two things move it "
+        "by more, and both are sampled:")
+    pdf.bullet("Every stop's lane time, drawn around its figure with a 5s "
+               "spread. A table entry is not a measurement.")
+    pdf.bullet("The leader's stop count, when it is in doubt: half the "
+               "simulated races give them one more stop.")
+    pdf.para(
+        "What it does NOT model: safety cars, traffic, weather, a driver "
+        "starting to save, or anyone crashing. Beyond about 25 laps from the "
+        "flag it does not put odds on the lap count at all, because at that "
+        "range the number is dominated by things no lap-time distribution "
+        "captures - it says TOO EARLY TO CALL THE LAP COUNT instead.")
+
+    pdf.subheading("The refuel rate")
+    pdf.para(
+        "A community baseline of 0.4 seconds per 1% of VE, refined by your own "
+        "measured stops and never replaced outright by a single sample. It "
+        "only affects how long the stop takes, which in turn nudges where you "
+        "rejoin - it does not change how much energy you need.")
+
+    pdf.subheading("What a stop costs you, in laps")
+    pdf.para(
+        "The first lap out of the pits is short: you rejoin partway round, and "
+        "the plan assumes 5% of a lap by default (pit_exit_fraction). Getting "
+        "this wrong is worth a few percent of one lap's energy.")
+
+
+def limits(pdf: Pdf) -> None:
+    pdf.heading("Limits worth knowing", 18)
+    pdf.bullet("The pit lane loss is calculated from the lane's length, not "
+               "measured from your stops. It is the largest known error, and "
+               "it errs towards predicting fewer laps.")
+    pdf.bullet("If the leader retires or is passed, the app follows whoever "
+               "is P1 now - and it has already been watching the top five, so "
+               "the new leader arrives with an energy history.")
+    pdf.bullet("Litres are only as right as the fuel ratio. The %VE is not "
+               "affected either way.")
+    pdf.bullet("It reads telemetry and does arithmetic. It does not know "
+               "about damage, penalties, or a driver change you have not told "
+               "it about (other_service_time).")
+    pdf.bullet("Lap-limited races are not the target: everything here assumes "
+               "a timed race ending on the leader's crossing.")
+
+    pdf.heading("If something looks wrong")
+    pdf.subheading("It says \"waiting for ...\"")
+    pdf.para("It genuinely has not got that data yet - it is not stuck. Give "
+             "it a lap and a half from a standing start.")
+    pdf.subheading("It says \"not trusting the race clock\"")
+    pdf.para(
+        "The app checks the game's time remaining against wall time before it "
+        "will plan anything. If the game is paused, this is expected. During "
+        "green running, run discover.bat and send discover.txt - it lists the "
+        "session fields the game is serving.")
+    pdf.subheading("run.bat shows a simulated race")
+    pdf.para(
+        "Your config has a stale \"source\": \"sim\" in it from an early "
+        "version of practice.bat. Recent versions ignore it and say so on "
+        "startup; config.bat will find the file.")
+    pdf.subheading("The numbers look implausible")
+    pdf.para("config.bat shows which settings are in force and where they came "
+             "from. discover.bat shows what the game is actually serving.")
+
+    pdf.subheading("The race log")
+    pdf.para(
+        "Every session writes one JSON line every two seconds to "
+        "%APPDATA%\\lmufuel\\logs, with what each plan was built from - "
+        "positions, paces, the stop count assumed for the leader, the lane "
+        "time, the odds - and an extra line the moment you enter or leave the "
+        "pits. If a race ends a lap longer or shorter than the app said, that "
+        "is what the reason is found in. Set log_races to false to switch it "
+        "off.")
+    pdf.space(10)
+    pdf.rule()
+    pdf.para("run.bat --help lists every command. README.md has the "
+             "configuration reference in full.", "F3", 9.5, QUIET)
+
+
+def main() -> int:
+    pdf = Pdf()
+    cover(pdf)
+    what_it_does(pdf)
+    installing(pdf)
+    reading_it(pdf)
+    keys(pdf)
+    choices(pdf)
+    assumptions(pdf)
+    limits(pdf)
+    pdf.number_pages()
+    pdf.save(OUT)
+    print(f"wrote {OUT}  ({os.path.getsize(OUT):,} bytes, "
+          f"{len(pdf.pages)} pages)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,3 +6,5 @@
 *.txt text eol=lf
 *.json text eol=lf
 *.png binary
+# The manual is generated, and a single mangled byte makes it unopenable.
+*.pdf binary
