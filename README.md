@@ -292,7 +292,8 @@ run.bat --write-config
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
 | `refuel_overhead` | Fixed crew seconds on any stop that takes energy. Default 3.0 |
 | `pit_lane_energy` | %VE used crawling through the lane |
-| `pit_lane_loss` | Seconds lost in the lane, service excluded |
+| `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
+| `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Tyres/driver change; runs in parallel with fuelling |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
@@ -320,6 +321,25 @@ whatever window it is given, down to a floor of 900x690.
 The process declares itself DPI-aware at startup. Without that, Windows lays
 the window out in virtual pixels and stretches the result on any display not
 at 100% scaling, which leaves it the right size and blurry.
+
+### The pit lane
+
+The time a stop costs is the service plus the lane — slowing to the limit,
+crawling its length, getting back up to speed — and the lane is a property of
+the circuit. `lmufuel/tracks.py` knows it for Sebring, Spa, Le Mans, Imola,
+Sao Paulo, Fuji, Bahrain and Portimao, worked out from the lane length at a
+60 km/h limit plus 6.6 s to slow and 8.8 s to accelerate: 36 s at Spa, 51 s at
+Le Mans. The track is recognised from the name the game reports, however it
+is spelled; the small print (`d`) shows which figure is in force and where it
+came from, e.g. `lane 36s Spa-Francorchamps`.
+
+A track it does not recognise falls back to `pit_lane_loss` and says so in
+the status strip. Add the lane length under `pit_lane_lengths` to fix that,
+keyed by any fragment of the reported name.
+
+These are the times *spent* in the lane. The loss against staying out is a
+few seconds less, because the lane replaces a stretch of track that also
+takes time to drive — see *Limits worth knowing*.
 
 ### The refuel rate
 

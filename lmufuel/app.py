@@ -11,6 +11,7 @@ from .estimator import Estimate, Estimator
 from .model import Snapshot
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+from .tracks import pit_lane_loss as track_pit_lane_loss
 
 
 @dataclass
@@ -25,6 +26,38 @@ class Readout:
     snapshot: Optional[Snapshot] = None
     warnings: list[str] = field(default_factory=list)
     split_threshold: float = 0.10
+    # The lane time the plan was built with and where it came from, e.g.
+    # "36s Spa-Francorchamps" or "45s config", for the small print.
+    pit_lane_text: str = ""
+
+
+@dataclass(frozen=True)
+class PitLane:
+    """The lane time in force for this session, and its provenance."""
+
+    seconds: float
+    leader_seconds: float
+    basis: str            # the matched track name, or "config"
+    known: bool           # False when the track was not recognised
+
+    @property
+    def text(self) -> str:
+        return f"{self.seconds:.0f}s {self.basis}"
+
+
+def resolve_pit_lane(cfg: Config, track_name: str) -> PitLane:
+    """Lane time for the reported track, or the configured fallback.
+
+    The leader's stop is lane plus service. Their service is not something
+    we observe, so it is whatever the config implies - `leader_pit_loss`
+    less `pit_lane_loss` - laid on top of the same lane time we use.
+    """
+    found = track_pit_lane_loss(track_name, cfg.pit_lane_lengths)
+    leader_service = max(0.0, cfg.leader_pit_loss - cfg.pit_lane_loss)
+    if found is None:
+        return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
+    seconds, name = found
+    return PitLane(seconds, seconds + leader_service, name, True)
 
 
 # LMU's own REST API first: it is on by default, needs no plugin installed,
@@ -198,6 +231,18 @@ class Engine:
                 f"fuel ratio {est.fuel_ratio:.2f} not reconfirmed recently"
             ))
 
+        # The lane time is a property of the circuit. A stop planned with
+        # the wrong one moves your crossing by the difference, which is more
+        # than the lap-time scatter the odds are built from - so an
+        # unrecognised track is said out loud, not quietly defaulted.
+        track_name = self._last_snapshot.track_name if self._last_snapshot else ""
+        lane = resolve_pit_lane(cfg, track_name)
+        if not lane.known and track_name:
+            base_warnings.append(
+                f"pit lane time for '{track_name}' not known - using "
+                f"{lane.seconds:.0f}s from config; add its lane length under "
+                f"pit_lane_lengths")
+
         missing = [name for name, value in (
             ("energy per lap", energy_per_lap),
             ("your lap time", my_pace),
@@ -209,7 +254,7 @@ class Engine:
                 status="waiting for " + ", ".join(missing),
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings,
+                warnings=base_warnings, pit_lane_text=lane.text,
             )
 
         if est.clock_ok is False:
@@ -218,7 +263,7 @@ class Engine:
                 ok=False, status=f"not trusting the race clock: {est.clock_problem}",
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings,
+                warnings=base_warnings, pit_lane_text=lane.text,
             )
 
         if est.time_remaining <= 0 and self._last_snapshot is not None:
@@ -226,7 +271,7 @@ class Engine:
                 ok=False, status="race clock has expired - flag is imminent",
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings,
+                warnings=base_warnings, pit_lane_text=lane.text,
             )
 
         # Planned entirely in virtual energy: the tank is 100%, whatever the
@@ -237,7 +282,7 @@ class Engine:
             reserve=cfg.reserve_energy,
             refuel_rate=est.refuel_rate,
             refuel_overhead=cfg.refuel_overhead,
-            pit_lane_loss=cfg.pit_lane_loss,
+            pit_lane_loss=lane.seconds,
             other_service_time=cfg.other_service_time,
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=cfg.pit_lane_energy,
@@ -246,7 +291,7 @@ class Engine:
             lap_fraction=est.leader_fraction,
             lap_time=leader_pace,
             pit_stops_remaining=est.leader_stops_estimated,
-            pit_loss=cfg.leader_pit_loss,
+            pit_loss=lane.leader_seconds,
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
 
@@ -266,7 +311,7 @@ class Engine:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,
                            source=self.source.describe() if self.source else "",
-                           warnings=base_warnings)
+                           warnings=base_warnings, pit_lane_text=lane.text)
 
         warnings = base_warnings + list(plan.notes)
         if est.clock_ok is None:
@@ -295,7 +340,7 @@ class Engine:
             ok=True, status="live", estimate=est, plan=plan,
             snapshot=self._last_snapshot, split_threshold=cfg.split_threshold,
             source=self.source.describe() if self.source else "",
-            warnings=warnings,
+            warnings=warnings, pit_lane_text=lane.text,
         )
 
     def close(self) -> None:

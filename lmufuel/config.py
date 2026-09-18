@@ -48,7 +48,14 @@ class Config:
     refuel_seconds_per_percent: float = 0.40
     refuel_overhead: float = 3.0      # crew seconds either side of the fill
     pit_lane_energy: float = 0.3      # %VE used crawling through the lane
-    pit_lane_loss: float = 45.0       # seconds lost in the lane, service excluded
+    # Seconds in the lane, service excluded. Only the FALLBACK: the app knows
+    # the lane time of the tracks in lmufuel/tracks.py and uses that when it
+    # recognises the track name. This figure is for tracks it does not know.
+    pit_lane_loss: float = 45.0
+    # Lane lengths in metres for tracks the table lacks, or to correct one:
+    # {"Circuit of the Americas": 500}. Keyed by any fragment of the name the
+    # game reports; the time is worked out the same way as the table's.
+    pit_lane_lengths: dict = field(default_factory=dict)
     other_service_time: float = 0.0   # tyres / driver change, parallel to fuelling
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
@@ -63,6 +70,9 @@ class Config:
 
     # Leader assumptions. null = estimate from their observed stint length.
     leader_stops: Optional[int] = None
+    # The leader's whole stop, lane and service. When the track is known the
+    # lane part is taken from the table and only the difference between this
+    # and `pit_lane_loss` - their service, in effect - is kept from here.
     leader_pit_loss: float = 50.0
 
     # Manual overrides, used when telemetry cannot supply them.

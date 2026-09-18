@@ -29,6 +29,7 @@ lmufuel/strategy.py      race-end prediction + fuel maths. Pure, unit-agnostic, 
 lmufuel/estimator.py     turns telemetry snapshots into steady inputs (pace, burn, ratio, clock check)
 lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-rate learner
 lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
+lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py

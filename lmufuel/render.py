@@ -244,12 +244,15 @@ def tank_reading(est) -> tuple[str, str]:
     return (derived or ""), "~"
 
 
-def detail_lines(plan, est) -> list[str]:
+def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     """The small print under the headline, as plain strings.
 
     Lives here rather than in the window so it can be tested without a display:
     the overlay is a thin shell over these, and a typo in one used to be
     invisible until it crashed mid-race.
+
+    `pit_lane` is the lane time in force and where it came from, as the
+    engine words it ("36s Spa-Francorchamps", "45s config").
     """
     ratio = est.fuel_ratio
     tank_l, tank_sep = tank_reading(est)
@@ -275,7 +278,9 @@ def detail_lines(plan, est) -> list[str]:
         f"stop on {ordinal(plan.laps_before_stop)} crossing   "
         f"energy lasts to {ordinal(plan.latest_possible_stop)}   "
         + ("last stop" if plan.is_last_stop else "another stop needed"),
-        f"stop {plan.stop_time:.0f}s at {rate}   {ratio_txt}",
+        f"stop {plan.stop_time:.0f}s at {rate}"
+        + (f"   lane {pit_lane}" if pit_lane else "")
+        + f"   {ratio_txt}",
     ]
 
 
@@ -377,6 +382,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  At the stop {p.fuel_at_stop:.1f} %"
                f"{litres(p.fuel_at_stop)}"
                f"   stop {p.stop_time:.0f}s ({rate_note})")
+    if r.pit_lane_text:
+        out.append(f"  Pit lane {r.pit_lane_text}   (lost per stop: "
+                   f"{p.pit_loss:.0f}s with the service)")
     out.append(f"  Your pace {laptime(e.my_pace)} (+/-{e.my_sigma:.1f}s)"
                f"   leader {laptime(e.leader_pace)} (+/-{e.leader_sigma:.1f}s)")
     out.append(f"  Stop on your {ordinal(p.laps_before_stop)} crossing"

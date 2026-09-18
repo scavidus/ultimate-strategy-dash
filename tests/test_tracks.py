@@ -1,0 +1,153 @@
+"""Tests for the per-track pit lane table and the name matching."""
+import unittest
+
+from lmufuel.tracks import (PIT_LANE_LENGTH_M, lane_seconds, match_track,
+                            normalise, pit_lane_loss)
+
+
+class TestTheSheet(unittest.TestCase):
+    """The figures reproduce the owner's sheet exactly, from the lane length."""
+
+    SHEET = {
+        "Sebring": 39.4, "Spa-Francorchamps": 36.4, "Le Mans": 51.4,
+        "Imola": 36.4, "Sao Paulo": 39.4, "Fuji": 39.4, "Bahrain": 42.4,
+        "Portimao": 36.4,
+    }
+
+    def test_every_row(self):
+        for name, total in self.SHEET.items():
+            with self.subTest(track=name):
+                self.assertAlmostEqual(lane_seconds(PIT_LANE_LENGTH_M[name]),
+                                       total, places=6)
+
+    def test_nothing_in_the_table_is_missing_from_the_sheet(self):
+        self.assertEqual(set(PIT_LANE_LENGTH_M), set(self.SHEET))
+
+
+class TestMatching(unittest.TestCase):
+    """Names come from three sources and none of them agree on spelling."""
+
+    def test_the_ways_the_game_spells_them(self):
+        cases = {
+            "Circuit de Spa-Francorchamps": "Spa-Francorchamps",
+            "Spa Francorchamps 2024": "Spa-Francorchamps",
+            "SPA": "Spa-Francorchamps",
+            "Circuit de la Sarthe": "Le Mans",
+            "Circuit de la Sarthe (simulated)": "Le Mans",
+            "Le Mans 24h": "Le Mans",
+            "LeMans": "Le Mans",
+            "Autodromo Internazionale Enzo e Dino Ferrari": "Imola",
+            "Imola": "Imola",
+            "Autódromo José Carlos Pace": "Sao Paulo",
+            "Interlagos": "Sao Paulo",
+            "São Paulo": "Sao Paulo",
+            "Fuji Speedway": "Fuji",
+            "Bahrain International Circuit": "Bahrain",
+            "Sakhir": "Bahrain",
+            "Algarve International Circuit": "Portimao",
+            "Portimão": "Portimao",
+            "Sebring International Raceway": "Sebring",
+        }
+        for reported, expected in cases.items():
+            with self.subTest(reported=reported):
+                self.assertEqual(match_track(reported), expected)
+
+    def test_an_unknown_track_is_none_not_a_guess(self):
+        for name in ("Circuit of the Americas", "Monza", "", "   ", "Lusail"):
+            with self.subTest(name=name):
+                self.assertIsNone(match_track(name))
+                self.assertIsNone(pit_lane_loss(name))
+
+    def test_normalise(self):
+        self.assertEqual(normalise("São Paulo"), "saopaulo")
+        self.assertEqual(normalise("Spa-Francorchamps 2024"), "spafrancorchamps2024")
+        self.assertEqual(normalise(None), "")
+
+
+class TestUserOverrides(unittest.TestCase):
+    """Lengths from the config add tracks and can correct the table."""
+
+    def test_a_track_the_table_does_not_know(self):
+        extra = {"Circuit of the Americas": 500.0}
+        loss = pit_lane_loss("Circuit of the Americas", extra)
+        self.assertIsNotNone(loss)
+        seconds, name = loss
+        self.assertEqual(name, "Circuit of the Americas")
+        self.assertAlmostEqual(seconds, lane_seconds(500.0))
+
+    def test_a_fragment_is_enough_as_a_key(self):
+        loss = pit_lane_loss("Circuit of the Americas", {"americas": 500.0})
+        self.assertIsNotNone(loss)
+        self.assertAlmostEqual(loss[0], lane_seconds(500.0))
+
+    def test_the_user_figure_beats_the_table(self):
+        loss = pit_lane_loss("Circuit de Spa-Francorchamps", {"spa": 300.0})
+        self.assertAlmostEqual(loss[0], lane_seconds(300.0))
+        self.assertEqual(loss[1], "spa")
+
+    def test_a_nonsense_length_falls_through_to_nothing(self):
+        self.assertIsNone(pit_lane_loss("Circuit of the Americas", {"americas": 0}))
+
+
+class TestInTheEngine(unittest.TestCase):
+    """What the stop plan is actually built with."""
+
+    def test_a_known_track_replaces_the_configured_fallback(self):
+        from lmufuel.app import resolve_pit_lane
+        from lmufuel.config import Config
+        cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
+        lane = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps")
+        self.assertTrue(lane.known)
+        self.assertEqual(lane.basis, "Spa-Francorchamps")
+        self.assertAlmostEqual(lane.seconds, 36.4)
+        # The leader keeps the 5s of service the config implied, on the
+        # same lane time we use.
+        self.assertAlmostEqual(lane.leader_seconds, 41.4)
+        self.assertEqual(lane.text, "36s Spa-Francorchamps")
+
+    def test_an_unknown_track_uses_the_config_and_says_so(self):
+        from lmufuel.app import resolve_pit_lane
+        from lmufuel.config import Config
+        cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
+        lane = resolve_pit_lane(cfg, "Circuit of the Americas")
+        self.assertFalse(lane.known)
+        self.assertEqual(lane.basis, "config")
+        self.assertAlmostEqual(lane.seconds, 45.0)
+        self.assertAlmostEqual(lane.leader_seconds, 50.0)
+
+    def test_the_readout_warns_about_an_unknown_track(self):
+        from lmufuel.app import Engine
+        from lmufuel.config import Config
+        from lmufuel.model import Snapshot
+        eng = Engine(Config(source="rest"))
+        eng._last_snapshot = Snapshot(track_name="Circuit of the Americas")
+        r = eng.readout()
+        self.assertTrue(any("pit lane time for 'Circuit of the Americas'" in w
+                            for w in r.warnings), r.warnings)
+        self.assertEqual(r.pit_lane_text, "45s config")
+
+    def test_no_warning_while_the_track_is_not_yet_known(self):
+        # Before the first snapshot there is no name to complain about.
+        from lmufuel.app import Engine
+        from lmufuel.config import Config
+        r = Engine(Config(source="rest")).readout()
+        self.assertFalse(any("pit lane" in w for w in r.warnings))
+
+    def test_the_small_print_shows_the_lane_in_force(self):
+        from lmufuel.estimator import Estimate
+        from lmufuel.render import detail_lines
+        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        plan = plan_stop(now=0.0, time_remaining=1800.0,
+                         leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
+                         fuel_now=25.0,
+                         settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
+                         mc_runs=100, seed=3)
+        est = Estimate(ok=True, energy=26.7, energy_per_lap=7.5, my_pace=232.0,
+                       leader_pace=208.0, time_remaining=1800.0)
+        text = " ".join(detail_lines(plan, est, "36s Spa-Francorchamps"))
+        self.assertIn("lane 36s Spa-Francorchamps", text)
+        self.assertNotIn("lane", " ".join(detail_lines(plan, est)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -585,7 +585,7 @@ class Overlay(tk.Tk):
 
         self._draw_bar(p, e)
 
-        self.lbl_detail.config(text="\n".join(detail_lines(p, e)))
+        self.lbl_detail.config(text="\n".join(detail_lines(p, e, r.pit_lane_text)))
         # Warnings only. The chip's explanation added nothing the band did
         # not already say, so a clean run shows no strip at all.
         self._set_status(r.warnings[0] if r.warnings else "")
