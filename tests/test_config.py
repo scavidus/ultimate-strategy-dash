@@ -149,5 +149,7 @@ class TestSourceSanitising(unittest.TestCase):
         p = self.write({"source": "sim"})
         cfg = Config.load(p)
         cfg.save(p)
-        self.assertNotIn("load_notes", json.load(open(p)))
-        self.assertEqual(json.load(open(p))["source"], "auto")
+        with open(p) as fh:
+            written = json.load(fh)
+        self.assertNotIn("load_notes", written)
+        self.assertEqual(written["source"], "auto")
