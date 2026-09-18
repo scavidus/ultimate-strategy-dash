@@ -244,6 +244,12 @@ class Engine:
         # ...and only for a car that has one. LMP2 and LMP3 carry no virtual
         # energy, so there is no ratio to read and nothing to convert: the
         # plan is already in the litres the pit menu wants.
+        if est.capacity_changed:
+            was, now_cap = est.capacity_changed
+            base_warnings.insert(0, (
+                f"the car's tank changed size mid-race, {was:.0f} L to "
+                f"{now_cap:.0f} L - every litre shown rests on this"
+            ))
         if not est.uses_energy:
             if est.limit_unit == "L" and est.limit_capacity_from == "config":
                 # LMP2 and LMP3 are known by class, and the game reports the

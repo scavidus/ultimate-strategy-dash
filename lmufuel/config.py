@@ -16,14 +16,25 @@ VALID_SOURCES = {"auto", "rest", "sharedmem", "sim"}
 RUNTIME_ONLY_SOURCES = {"sim"}
 
 
-# The classes whose tank is fixed by the regulations rather than by the car,
-# so the app can know them without being told. Both LMP2 chassis run a 75
-# litre tank; LMP3 runs 100 - larger, which is the way round nobody guesses.
+# Tank sizes the app can work out from the class, for the sources that serve
+# none. Keys are matched longest-first, so the more specific entry wins.
 #
-# Only put a class here when every car in it carries the same tank. Anything
-# that varies by manufacturer belongs in the user's `tank_capacities`, where
-# a wrong figure is at least their own.
-TANK_CAPACITY_BY_CLASS = {"LMP2": 75.0, "LMP3": 100.0}
+#   LMP2        63 L   CONFIRMED - the car itself reported it at Monza
+#   LMP2_ELMS   75 L   unconfirmed; believed, not measured
+#   LMP3       100 L   unconfirmed; believed, not measured
+#
+# "The LMP2 tank" is not one number: the two types differ by 12 litres, which
+# is a fifth of a tank, and the app was briefly shipped believing both were
+# 75 because that is the regulation figure. Only the game's own mFuelCapacity
+# settled it. So: never put a class here on a spec sheet or a recollection.
+# Take it from telemetry (the race log records `tank`/`tank_from`) or from
+# someone reading it off the garage screen of that exact car.
+#
+# Each entry must also hold for EVERY car in the class - anything varying by
+# manufacturer belongs in the user's `tank_capacities`, where a wrong figure
+# is at least their own. A class the game reports a tank for never reaches
+# this table at all.
+TANK_CAPACITY_BY_CLASS = {"LMP2": 63.0, "LMP2_ELMS": 75.0, "LMP3": 100.0}
 
 
 def _match(car_class: str, table: dict) -> tuple[int, float, str]:

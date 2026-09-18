@@ -38,17 +38,26 @@ and no fuel ratio appears anywhere because there is nothing to convert.
 Everything else is identical — the lap count, the odds, the leader's stops,
 the margins. The maths never knew which unit it was in.
 
-**There is nothing to configure.** Both LMP2 chassis run a **75 litre** tank
-and LMP3 runs **100** — fixed by the regulations, not by the car, so the app
-knows them from the class name and needs no help. (LMP3 is the *larger* tank.
-It is the way round a guess gets wrong, which is why it is in the code and
-not in a note somewhere.)
+**There is usually nothing to configure.** The app knows these tanks from the
+class name:
+
+| class the game reports | tank | |
+|---|---|---|
+| `LMP2` | **63 L** | confirmed — the car itself reported it |
+| `LMP2_ELMS` | **75 L** | believed, not measured |
+| `LMP3` | **100 L** | believed, not measured |
+
+**"The LMP2 tank" is not one number.** The two types differ by 12 litres — a
+fifth of a tank — and this app briefly shipped believing both were 75, which
+is the regulation figure and wrong for one of them. The game's own
+`mFuelCapacity` settled it. If you race a car in the bottom two rows, check
+the small print says the right number before trusting a stint.
 
 The small print under the headline says which tank the plan was built on:
 
 | | |
 |---|---|
-| `tank 75 L (LMP2 spec)` | the regulated figure above |
+| `tank 63 L (LMP2 spec)` | the figure for that class above |
 | `tank 75 L (LMP2)` | your own `tank_capacities` entry matched |
 | `tank 75 L (car)` | the shared-memory plugin reported it — the only figure nobody had to type |
 | `tank 75 L (config)` | nothing could say what *this* car holds, so the class-agnostic `tank_capacity` stood in. The app warns you |
@@ -368,7 +377,7 @@ run.bat --write-config
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
-| `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — LMP2 (75) and LMP3 (100) are known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
+| `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — see the table above for what is known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
 | `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
 | `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |

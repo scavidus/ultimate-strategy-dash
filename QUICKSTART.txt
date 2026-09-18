@@ -36,16 +36,21 @@ REST API is on localhost, so it cannot watch the game from another machine.
    menu asks for litres. The app spots those classes and plans the whole
    race in litres - the big number is then a level in LITRES, with how full
    that leaves the tank underneath. There is no ratio involved, so the rest
-   of this step does not apply to you, and there is nothing to configure:
-   both LMP2 chassis run a 75 litre tank and LMP3 runs 100, fixed by the
-   regulations, so the app knows them from the class name.
+   of this step does not apply to you, and there is usually nothing to
+   configure: the app knows these tanks from the class name.
 
-   The small print under the big number says which tank it used:
+     LMP2         63 L   confirmed - the car itself reported it
+     LMP2_ELMS    75 L   believed, not measured
+     LMP3        100 L   believed, not measured
 
-     tank 75 L (LMP2 spec)   the regulated figure. Good.
-     tank 75 L (car)         the game itself reported it. Better.
-     tank 75 L (LMP2)        your own tank_capacities entry.
-     tank 75 L (config)      nothing knew this car - see below.
+   "The LMP2 tank" is NOT one number - the two types differ by 12 litres,
+   a fifth of a tank. Check the small print under the big number, which
+   says which tank the plan actually used:
+
+     tank 63 L (LMP2 spec)   the figure for that class above. Good.
+     tank 63 L (car)         the game itself reported it. Better.
+     tank 63 L (LMP2)        your own tank_capacities entry.
+     tank 63 L (config)      nothing knew this car - see below.
 
    Only a class the app has never heard of needs a figure from you. Give it
    one per class, keyed by any part of the class name, and it beats anything

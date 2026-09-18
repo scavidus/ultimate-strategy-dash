@@ -466,6 +466,8 @@ class Estimate:
     limit_unit: str = "%VE"
     limit_capacity: float = VE_FULL       # a full tank in that unit, 0 unknown
     limit_capacity_from: str = ""         # "car", a class name, or "config"
+    # (was, now) if the tank changed size mid-race, which it cannot really do
+    capacity_changed: Optional[tuple] = None
     # How full the tank is, 0-100, whatever the car. The one reading every
     # source and every class can give.
     tank_pct: float = 0.0
@@ -589,6 +591,10 @@ class Estimator:
         # one dropped VE reading cannot flip the whole plan into litres.
         self._litres_only: Optional[bool] = None
         self._litre_rate = default_litre_rate
+        # The last tank size the car reported, to notice it changing, and the
+        # first change seen once the race is under way, which is kept.
+        self._capacity_seen: Optional[float] = None
+        self._capacity_changed: Optional[tuple] = None
 
     def _tracker(self, slot: int) -> PaceTracker:
         if slot not in self.pace:
@@ -787,6 +793,23 @@ class Estimator:
             if snap.fuel_capacity > 0 and snap.fuel > 0:
                 est.limit_unit, est.limit_capacity = "L", snap.fuel_capacity
                 est.limit_capacity_from = snap.fuel_capacity_from
+                # A tank does not change size. Shared memory serves a stale
+                # frame or two before a session is properly under way - a real
+                # one read 100 L on a 63 L car for the first 1.2 seconds - so
+                # a change before the first lap is that, and is left alone.
+                # A change AFTER the car has been round is something else
+                # entirely, and every litre on screen depends on it.
+                if (self._capacity_seen is not None
+                        and est.my_laps_completed > 0
+                        and self._capacity_changed is None
+                        and abs(self._capacity_seen - snap.fuel_capacity) > 0.5):
+                    # Latched: it is one frame's event but a whole race's
+                    # doubt, and a warning that flashes past at 4 Hz is no
+                    # warning at all.
+                    self._capacity_changed = (self._capacity_seen,
+                                              snap.fuel_capacity)
+                self._capacity_seen = snap.fuel_capacity
+                est.capacity_changed = self._capacity_changed
             else:
                 est.limit_unit, est.limit_capacity = "% tank", VE_FULL
 

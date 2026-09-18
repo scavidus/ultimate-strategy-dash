@@ -68,24 +68,36 @@ These were each arrived at the hard way. Do not relax them without asking.
    - **One tank size is one car.** `tank_capacity` is a single figure, so a
      driver who races both an LMP2 and an LMP3 has it wrong for one of them.
      `config.capacity_for_class` resolves it from the class, in this order:
-     the user's `tank_capacities`, then `TANK_CAPACITY_BY_CLASS` (**LMP2 75 L,
-     LMP3 100 L** — fixed by the regulations, confirmed by the owner; LMP3 is the
-     *larger* tank, which is the way round a guess gets wrong), then the
+     the user's `tank_capacities`, then `TANK_CAPACITY_BY_CLASS`, then the
      single figure. Keys match as fragments of the reported class, longest
      first. A capacity the game reports (`mFuelCapacity`) beats all of it —
      the one number nobody had to type.
+   - **"The LMP2 tank" is not one number.** `LMP2` is **63 L** (confirmed:
+     the car reported it at Monza); `LMP2_ELMS` is **75 L** and `LMP3` is
+     **100 L**, both believed rather than measured. This shipped for one
+     commit with both LMP2 types at 75 — the regulation figure, asserted in
+     good faith, wrong by a fifth of a tank for one of them. `LMP2` is a
+     fragment of `LMP2_ELMS`, so they only resolve apart because the longer
+     key wins; keep that property if the matcher is ever touched.
    - Only add a class to `TANK_CAPACITY_BY_CLASS` when **every** car in it
-     carries the same tank, and only on a figure from the game or the person
-     racing it. Never invent one: it scales every litre on screen.
+     carries the same tank, and only on a figure from telemetry or from
+     someone reading that exact car's garage screen. Never from a spec sheet
+     or a recollection — including the user's, as above. It scales every
+     litre on screen.
    - The match is on the class string, alnum-stripped both sides, so `LMP2`
-     catches `LMP2_ELMS`, `LMP2_WEC`, `LMP2 Pro-Am` and even `LMP 2`. Only
-     `LMP2_ELMS` and `GT3` are **confirmed** from a real grid (Monza); the
-     second LMP2 type's string has never been captured. A miss is not silent:
+     catches `LMP2_WEC`, `LMP2 Pro-Am` and even `LMP 2`. Confirmed strings
+     from real grids: `LMP2_ELMS`, `LMP2`, `GT3`. A miss is not silent:
      `limited_by_fuel`'s fallback still catches it (the REST API serves
      `veFraction: 0.0` with a real `fuelFraction`, confirmed in the Monza
      capture), so the plan stays in litres and the tank falls to `(config)`
-     with a warning. The race log now records `my_class`/`tank_from`, so the
-     next LMP2 race settles it.
+     with a warning.
+   - **Shared memory opens a session with stale frames.** A real Monza log
+     reads `mFuel` 100.0 and `mFuelCapacity` 100.0 for the first 1.2 s on a
+     63 L car, then settles. Harmless there — no plan is made at lap 0 — so
+     the estimator ignores a capacity change before the first lap and latches
+     a warning for one after it. The `Estimator` is **not** reset between
+     sessions (it outlives a car swap), which is why the tank is re-read each
+     frame rather than latched.
    - The resolved name rides along as `Snapshot.fuel_capacity_from` ->
      `Estimate.limit_capacity_from` so the strip reads `tank 75 L (LMP2 spec)`
      / `(LMP2)` / `(car)` / `(config)`. Landing on `(config)` means nobody

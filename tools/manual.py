@@ -268,18 +268,25 @@ def reading_it(pdf: Pdf) -> None:
         "line under it says how full that leaves the tank, and there is no "
         "fuel ratio anywhere because there is nothing to convert.")
     shot(pdf, "manual-litres.png",
-         "An Oreca: fill to 35 litres, which is 47% of its 75 litre tank.")
+         "Fill to 35 litres, which is 47% of a 75 litre tank.")
     pdf.para(
-        "There is nothing to configure. Both LMP2 chassis run a 75 litre tank "
-        "and LMP3 runs 100 - fixed by the regulations rather than by the car, "
-        "so the app knows them from the class name. Note that LMP3 is the "
-        "LARGER tank; it is the way round a guess gets wrong.")
+        "There is usually nothing to configure - the app knows these tanks "
+        "from the class name the game reports:")
+    pdf.para("LMP2  63 L (confirmed)    LMP2_ELMS  75 L    LMP3  100 L",
+             "F2", 9.5, indent=14)
+    pdf.para(
+        "\"The LMP2 tank\" is not one number: the two types differ by 12 "
+        "litres, a fifth of a tank, and only the 63 has been confirmed by the "
+        "game itself. The other two are believed rather than measured, so "
+        "check the small print before trusting a stint.")
     pdf.para(
         "The small print says which tank the plan was built on: \"(LMP2 spec)\" "
-        "is the regulated figure, \"(car)\" came from the game itself, "
-        "\"(LMP2)\" matched an entry of your own, and \"(config)\" means "
-        "nothing could size this car - the app warns you rather than quietly "
-        "planning on whatever the single tank_capacity happens to be.")
+        "is the figure for that class, \"(car)\" came from the game itself "
+        "and is the one to trust, \"(LMP2)\" matched an entry of your own, and "
+        "\"(config)\" means nothing could size this car - the app warns you "
+        "rather than quietly planning on whatever the single tank_capacity "
+        "happens to be. It also warns if the tank appears to change size "
+        "once you are racing, which it cannot really do.")
     pdf.para(
         "Only a class the app has never heard of needs a figure from you. One "
         "per class, keyed by any part of the class name the game reports, and "

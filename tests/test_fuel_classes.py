@@ -114,7 +114,7 @@ class TestTheWholePlan(unittest.TestCase):
     """What comes out of the engine is litres, and says so."""
 
     def readout(self, klass="LMP2", capacity=75.0, capacity_from="",
-                capacities=None):
+                capacities=None, capacity_later=None):
         from lmufuel.app import Engine
         from lmufuel.config import Config
         from lmufuel.sources.base import TelemetrySource
@@ -129,6 +129,9 @@ class TestTheWholePlan(unittest.TestCase):
             def read(self):
                 self.lap += 1
                 self.fuel = max(0.0, self.fuel - 3.1)
+                cap = capacity
+                if capacity_later is not None and self.lap > 4:
+                    cap = capacity_later
                 # How full the tank is always reaches us; the litres only do
                 # when a tank size is known, which the REST API never serves.
                 pct = self.fuel / 75.0 * 100.0
@@ -136,9 +139,9 @@ class TestTheWholePlan(unittest.TestCase):
                     session_elapsed=self.lap * 100.0,
                     session_time_remaining=1200.0, track_length=TRACK,
                     track_name="Spa",
-                    fuel=self.fuel if capacity else 0.0,
-                    fuel_is_reported=bool(capacity),
-                    fuel_capacity=capacity,
+                    fuel=self.fuel if cap else 0.0,
+                    fuel_is_reported=bool(cap),
+                    fuel_capacity=cap,
                     fuel_capacity_from=capacity_from,
                     cars=[car(1, 1, self.lap, pct=90.0, last=100.0, frac=0.3),
                           car(9, 5, self.lap, pct=pct, player=True,
@@ -232,6 +235,18 @@ class TestTheWholePlan(unittest.TestCase):
         self.assertTrue(any("not known" in w and "LMP3" in w
                             for w in r.warnings), r.warnings)
 
+    def test_a_tank_that_changes_size_mid_race_is_called_out(self):
+        # A real Monza log opens with two frames reading 100 L on a 63 L car
+        # before shared memory settles. That is at lap 0 and is left alone;
+        # the same change after the car has been round is not.
+        r = self.readout(capacity=75.0, capacity_later=63.0)
+        self.assertTrue(any("changed size mid-race" in w for w in r.warnings),
+                        r.warnings)
+
+    def test_the_stale_frames_a_session_opens_with_are_not(self):
+        r = self.readout(capacity=75.0)
+        self.assertFalse(any("changed size" in w for w in r.warnings))
+
     def test_a_class_we_can_size_is_not_warned_about(self):
         for whose in ("LMP2", "LMP2 spec", "car"):
             with self.subTest(source=whose):
@@ -258,12 +273,15 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
         table = {"LMP2": 75.0, "LMP2 Pro": 70.0}
         self.assertEqual(self.cap("Oreca LMP2 Pro-Am", table), (70.0, "LMP2 Pro"))
 
-    def test_the_regulated_classes_need_no_config_at_all(self):
-        # Both LMP2 chassis run 75 litres and LMP3 runs 100 - fixed by the
-        # regulations, so the app knows them. LMP3 is the LARGER tank, which
-        # is the way round a guess gets wrong.
-        self.assertEqual(self.cap("LMP2_ELMS", {}), (75.0, "LMP2 spec"))
-        self.assertEqual(self.cap("Ligier JS P320 LMP3", {}), (100.0, "LMP3 spec"))
+    def test_the_known_classes_need_no_config_at_all(self):
+        self.assertEqual(self.cap("LMP3", {}), (100.0, "LMP3 spec"))
+
+    def test_the_two_lmp2_types_get_their_own_tanks(self):
+        # Both class strings are confirmed from real grids, and they differ
+        # by 12 litres - a fifth of a tank. "LMP2" is a fragment of
+        # "LMP2_ELMS", so this only works because the longer key wins.
+        self.assertEqual(self.cap("LMP2", {}), (63.0, "LMP2 spec"))
+        self.assertEqual(self.cap("LMP2_ELMS", {}), (75.0, "LMP2_ELMS spec"))
 
     def test_the_users_own_figure_can_correct_ours(self):
         # If LMU ever ships a car we have wrong, the config must win.
@@ -279,7 +297,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
             with self.subTest(litres=bad):
                 # ...and it falls through to what we know, not to the junk.
                 self.assertEqual(self.cap("LMP2", {"LMP2": bad}, 80.0),
-                                 (75.0, "LMP2 spec"))
+                                 (63.0, "LMP2 spec"))
                 self.assertEqual(self.cap("GTE", {"GTE": bad}, 80.0),
                                  (80.0, "config"))
 
@@ -288,7 +306,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
         src = LmuRestSource("http://x", tank_capacity=110.0,
                             tank_capacities={"LMP2 Pro": 70.0})
         self.assertEqual(src.capacity_for("Oreca LMP2 Pro"), (70.0, "LMP2 Pro"))
-        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2 spec"))
+        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2_ELMS spec"))
         self.assertEqual(src.capacity_for("Duqueine M30 LMP3"), (100.0, "LMP3 spec"))
         self.assertEqual(src.capacity_for("Hypercar"), (110.0, "config"))
 
@@ -298,7 +316,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
         # of falling back to percent of the tank.
         from lmufuel.sources.rest import LmuRestSource
         src = LmuRestSource("http://x")
-        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2 spec"))
+        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2_ELMS spec"))
 
 
 if __name__ == "__main__":
