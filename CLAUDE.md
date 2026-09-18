@@ -118,11 +118,21 @@ These were each arrived at the hard way. Do not relax them without asking.
 18. **Three things bias the lap count the same way, and they compound.** All
     of them make it read one lap short, which is the direction that empties
     the tank. Rule 17 is the first. The others: a pit stop charged to the
-    timeline when `add` is zero and no stop will be made (decided once,
-    after the loop in `plan_stop` — asking the two questions of each other
-    oscillates), and a lane time charged as time SPENT rather than time LOST
-    (`tracks.net_lane_loss` takes off the driving it replaces, ~7s at Spa).
-    Anything new that shifts a crossing: check which way it errs.
+    timeline for a stop that will not be made, and a lane time charged as
+    time SPENT rather than time LOST (`tracks.net_lane_loss` takes off the
+    driving it replaces, ~7s at Spa). Anything new that shifts a crossing:
+    check which way it errs.
+19. **"Will there be a stop?" is asked of the TANK, not of the stop's own
+    fuel sum.** `plan_stop` always plans the next stop, so after the last
+    one it went on charging a pit lane that would never be entered again,
+    and those thirty seconds took a lap off the count for the whole final
+    stint. The test is `fuel_now < need_without_stopping`, on the timeline
+    where no stop happens. It is decided ONCE, after the loop: the two
+    questions answer each other ("no fuel needed, so no stop" / "no stop,
+    so fuel needed") and iterating them oscillates rather than settling.
+    The `phantom` clause catches the other end - nearly dry with a lap still
+    owed, where both are true at once - and takes the reading that does not
+    call the race done.
 13. **The odds must carry the stops, not just the lap-time scatter.** The
     first real race ended one lap longer than a "<1%" allowed for. Scatter
     is a few seconds; a stop is forty, and the leader's count was a guess.

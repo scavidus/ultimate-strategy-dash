@@ -473,27 +473,34 @@ def plan_stop(
     assert race_end is not None
     laps_to_flag = race_end.my_laps_remaining
 
-    # A stop that takes nothing on is a stop you do not make, so its lane
-    # time has no business in the timeline - and taking it out can reveal a
-    # crossing the delay was hiding. On the last lap of a race, which is
-    # exactly where `add` falls to zero, a phantom 36 seconds moved my
-    # crossing from before the leader's flag to after it and lost a lap.
+    # Will there be a stop at all? Asked of the TANK, not of the hypothetical
+    # stop's fuel sum. The app always plans the next stop, so once the last
+    # one has been made it goes on charging a pit lane that will never be
+    # entered again - and those thirty-odd seconds push a crossing past the
+    # flag and take a lap off the count for the whole run to the end. A car
+    # that can reach the line on what it is carrying is not going to stop,
+    # so its timeline must not contain one.
     #
     # Decided once, here, rather than inside the loop above: the two
     # questions answer each other ("no fuel needed, so no stop" / "no stop,
     # so fuel needed") and iterating them oscillates instead of settling.
-    # Where the no-stop timeline then turns out to need fuel after all, the
-    # lane time stays out: the lap count is the higher of the two either
-    # way, and this app's whole rule is never to report the lower one.
-    stopping = True
-    if add <= 0:
-        no_stop = predict_race_end(
-            now, time_remaining, leader, me, i_am_leader=i_am_leader)
-        if no_stop.my_laps_remaining > laps_to_flag:
-            race_end, stopping, pit_loss = no_stop, False, 0.0
-            laps_to_flag = no_stop.my_laps_remaining
-            add, needed, tank_limited = _add_for(
-                laps_to_flag, laps_before_stop, fuel_at_stop, settings)
+    no_stop = predict_race_end(
+        now, time_remaining, leader, me, i_am_leader=i_am_leader)
+    need_without_stopping = (
+        max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
+        * settings.fuel_per_lap + settings.reserve)
+    stopping = fuel_now < need_without_stopping
+    # ...or the stop in the timeline asks for nothing, which says the same in
+    # a different way: a stop that takes no fuel on is not a stop you make.
+    # That is the other end of the race - nearly dry, a lap still owed, where
+    # "you must stop" and "the stop needs no fuel" are both true at once and
+    # the timeline has to pick the reading that does not call it done.
+    phantom = add <= 0 and no_stop.my_laps_remaining > laps_to_flag
+    if not stopping or phantom:
+        race_end, stopping, pit_loss = no_stop, False, 0.0
+        laps_to_flag = no_stop.my_laps_remaining
+        add, needed, tank_limited = _add_for(
+            laps_to_flag, laps_before_stop, fuel_at_stop, settings)
 
     refuel_time, stop_time = service_time(add, settings)
 

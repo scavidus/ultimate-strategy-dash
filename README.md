@@ -514,6 +514,14 @@ shorter than the app said, this is what the reason is found in. Set
 
 ## When no stop is left
 
+The app plans your *next* stop, so once you have made your last one there is
+no stop left to plan — and it works that out from the tank rather than
+assuming. If what you are carrying reaches the flag, no pit lane goes into
+the timeline; if it does not, the stop is planned in full as before. Getting
+this wrong cost a lap off LAPS TO FLAG for a whole closing stint, because a
+pit lane that is never entered still pushed a crossing past the flag.
+
+
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
 with it: **TO FINISH — NEED** and the %VE the rest of the race costs, with the

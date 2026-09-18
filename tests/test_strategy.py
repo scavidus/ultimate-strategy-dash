@@ -519,6 +519,87 @@ class TestAStopYouDoNotMakeCostsNothing(unittest.TestCase):
                 self.assertAlmostEqual(first.add, again.add, places=9)
 
 
+class TestAfterYourLastStop(unittest.TestCase):
+    """The app always plans the NEXT stop. Once there is not going to be one,
+    the lane time it charges takes a lap off the count for the rest of the race.
+
+    Real frame, four laps into the final stint: 22.97% aboard, 479s left,
+    4.769%/lap. It reported four crossings to the flag; five were run. The
+    29.3s of pit lane it was charging for a stop that never came is the
+    whole of the difference.
+    """
+
+    S = FuelSettings(fuel_per_lap=4.769, tank_capacity=100.0, reserve=1.0,
+                     refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=29.3,
+                     pit_exit_fraction=0.05, pit_lane_fuel=0.3)
+
+    def plan(self, fuel_now=22.97, **kw):
+        base = dict(
+            now=1320.6, time_remaining=479.4,
+            leader=CarTiming(0.9425, 123.93), me=CarTiming(0.5924, 142.14),
+            fuel_now=fuel_now, settings=self.S,
+            sigma_leader=2.16, sigma_me=2.0, mc_runs=600, seed=5)
+        base.update(kw)
+        return plan_stop(**base)
+
+    def test_a_tank_that_reaches_the_flag_means_no_stop_in_the_timeline(self):
+        p = self.plan()
+        self.assertEqual(p.pit_loss, 0.0)
+        self.assertEqual(p.laps_to_flag, 5)       # it reported four
+
+    def test_a_tank_that_does_not_still_plans_the_stop(self):
+        # Half the energy: a stop is coming, and it costs the lane in full.
+        p = self.plan(fuel_now=11.0)
+        self.assertGreaterEqual(p.pit_loss, 29.3)
+        self.assertGreater(p.add, 0.0)
+
+    def test_the_answer_does_not_flicker_across_the_boundary(self):
+        # Energy either side of "just enough" must not bounce the count.
+        counts = [self.plan(fuel_now=f).laps_to_flag
+                  for f in (30.0, 26.0, 24.0, 23.0, 22.97)]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertLessEqual(max(counts) - min(counts), 1)
+
+    # Frames down that final stint, from the log, with the laps that were
+    # actually run from each. 1504 is a knife edge: the model puts my
+    # crossing 0.4s after the leader's flag where it fell 8s before, which
+    # is a third of a percent over five minutes and about as close as a
+    # median lap time can be held. So what is required of every frame is
+    # not the point estimate but the LOAD - `recommended_laps` has to cover
+    # what was run, which is the promise the driver actually relies on.
+    STINT = [
+        #   now,  remaining, my frac, ld frac, energy, laps run
+        (1320.6, 479.4, 0.5924, 0.9425, 22.97, 5),
+        (1401.0, 399.0, 0.0338, 0.5952, 20.23, 4),
+        (1504.2, 295.8, 0.7598, 0.4353, 16.81, 4),
+        (1602.6, 197.4, 0.4527, 0.2128, 13.39, 3),
+        (1702.4,  97.6, 0.1638, 0.0274,  9.86, 2),
+    ]
+
+    def stint_plans(self):
+        for now, left, mf, lf, fuel, truth in self.STINT:
+            yield now, truth, self.plan(
+                fuel_now=fuel, now=now, time_remaining=left,
+                me=CarTiming(mf, 142.14), leader=CarTiming(lf, 123.93))
+
+    def test_the_load_covers_the_laps_that_were_run(self):
+        for now, truth, p in self.stint_plans():
+            with self.subTest(now=now):
+                self.assertGreaterEqual(p.recommended_laps, truth)
+
+    def test_and_no_stop_is_charged_anywhere_down_it(self):
+        for now, _truth, p in self.stint_plans():
+            with self.subTest(now=now):
+                self.assertEqual(p.pit_loss, 0.0)
+
+    def test_the_count_is_right_or_the_odds_say_it_is_close(self):
+        for now, truth, p in self.stint_plans():
+            with self.subTest(now=now):
+                if p.laps_to_flag != truth:
+                    self.assertEqual(p.laps_to_flag, truth - 1)
+                    self.assertGreater(p.extra_lap_probability, 0.10)
+
+
 class TestTheOddsIncludeTheStops(unittest.TestCase):
     """From the first real race: "<1%" on a race that went one lap longer.
 
