@@ -38,8 +38,15 @@ and no fuel ratio appears anywhere because there is nothing to convert.
 Everything else is identical — the lap count, the odds, the leader's stops,
 the margins. The maths never knew which unit it was in.
 
-Set `tank_capacity` in the config if the game does not report the tank size;
-without it the app cannot tell you when a fill will not fit, and says so.
+**Set `tank_capacity`.** The REST API serves no tank size, so without it the
+app has no litres to work in — it falls back to planning in **percent of the
+tank**, which is labelled `% TANK` and never `L`, and says so in the strip.
+That still tells you everything except the number to type into the pit menu.
+One line in the config fixes it:
+
+```json
+"tank_capacity": 75.0
+```
 
 ## Virtual energy, not litres
 

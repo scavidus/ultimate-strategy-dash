@@ -12,11 +12,17 @@ from lmufuel.model import CarSnapshot, Snapshot
 TRACK = 7000.0
 
 
-def car(slot=1, place=1, laps=0, ve=None, fuel=0.0, player=False,
+def car(slot=1, place=1, laps=0, pct=None, player=False,
         klass="Hyper", frac=0.0, last=-1.0):
+    """`pct` is energy_pct: how full this car's tank is, 0-100.
+
+    For a Hypercar or GT3 the source fills it from veFraction; for an LMP2,
+    which reads 0 there, from its fuel fraction instead. Either way it is the
+    same quantity - what fraction of a stint is left.
+    """
     return CarSnapshot(slot_id=slot, place_overall=place, laps_completed=laps,
                        is_player=player, car_class=klass, lap_fraction_direct=frac,
-                       last_lap_time=last, energy_pct=ve, driver=f"d{slot}")
+                       last_lap_time=last, energy_pct=pct, driver=f"d{slot}")
 
 
 class TestWhichLimitsTheStint(unittest.TestCase):
@@ -49,13 +55,14 @@ class TestTheEstimator(unittest.TestCase):
         e = Estimator()
         for lap in range(laps):
             fuel = max(0.0, fuel_start - burn * lap)
+            pct = fuel / capacity * 100.0 if capacity else fuel
             e.update(Snapshot(
                 session_elapsed=lap * 100.0, session_time_remaining=1200.0,
                 track_length=TRACK, fuel=fuel, fuel_is_reported=True,
                 fuel_capacity=capacity,
                 virtual_energy=ve if ve is None else ve - lap,
-                cars=[car(1, 1, lap, ve=90.0, last=100.0 if lap else -1.0),
-                      car(9, 5, lap, fuel=fuel, player=True, klass=klass,
+                cars=[car(1, 1, lap, pct=90.0, last=100.0 if lap else -1.0),
+                      car(9, 5, lap, pct=pct, player=True, klass=klass,
                           last=100.0 if lap else -1.0)]))
         return e.estimate()
 
@@ -91,8 +98,8 @@ class TestTheEstimator(unittest.TestCase):
                 session_elapsed=lap * 100.0, session_time_remaining=1200.0,
                 track_length=TRACK, fuel=60.0 - lap, fuel_is_reported=True,
                 fuel_capacity=83.0, fuel_ratio=0.83, virtual_energy=ve,
-                cars=[car(1, 1, lap, ve=90.0, last=100.0 if lap else -1.0),
-                      car(9, 5, lap, player=True, klass="LMGT3",
+                cars=[car(1, 1, lap, pct=90.0, last=100.0 if lap else -1.0),
+                      car(9, 5, lap, pct=90.0 - lap, player=True, klass="LMGT3",
                           last=100.0 if lap else -1.0)]))
         self.assertTrue(e.estimate().uses_energy)
 
@@ -121,13 +128,18 @@ class TestTheWholePlan(unittest.TestCase):
             def read(self):
                 self.lap += 1
                 self.fuel = max(0.0, self.fuel - 3.1)
+                # How full the tank is always reaches us; the litres only do
+                # when a tank size is known, which the REST API never serves.
+                pct = self.fuel / 75.0 * 100.0
                 return Snapshot(
                     session_elapsed=self.lap * 100.0,
                     session_time_remaining=1200.0, track_length=TRACK,
-                    track_name="Spa", fuel=self.fuel, fuel_is_reported=True,
+                    track_name="Spa",
+                    fuel=self.fuel if capacity else 0.0,
+                    fuel_is_reported=bool(capacity),
                     fuel_capacity=capacity,
-                    cars=[car(1, 1, self.lap, ve=90.0, last=100.0, frac=0.3),
-                          car(9, 5, self.lap, fuel=self.fuel, player=True,
+                    cars=[car(1, 1, self.lap, pct=90.0, last=100.0, frac=0.3),
+                          car(9, 5, self.lap, pct=pct, player=True,
                               klass=klass, last=100.0, frac=0.5)],
                     source="rest")
 
@@ -139,6 +151,17 @@ class TestTheWholePlan(unittest.TestCase):
             eng.poll()
             r = eng.readout()
         return r
+
+    def test_the_refuel_baseline_matches_the_unit_in_use(self):
+        # Litres a second when the plan is in litres; percent a second when
+        # it is in percent of the tank. Mixing them would make every stop
+        # length wrong until a real one had been measured.
+        litres = self.readout(capacity=75.0).estimate
+        percent = self.readout(capacity=0.0).estimate
+        self.assertEqual(litres.limit_unit, "L")
+        self.assertEqual(percent.limit_unit, "% tank")
+        self.assertAlmostEqual(litres.refuel_rate, 2.0, places=3)
+        self.assertAlmostEqual(percent.refuel_rate, 2.5, places=3)
 
     def test_the_headline_is_a_level_in_litres(self):
         r = self.readout()
@@ -156,9 +179,17 @@ class TestTheWholePlan(unittest.TestCase):
         r = self.readout()
         self.assertFalse(any("ratio" in w for w in r.warnings), r.warnings)
 
-    def test_an_unknown_tank_size_is_said_out_loud(self):
+    def test_an_unknown_tank_size_falls_back_to_percent_of_tank(self):
+        # The real case: the REST API serves no tank size at all, so an LMP2
+        # reads 0.0 litres. How full the tank is answers the same question
+        # and cannot be mistaken for a number of litres - but it is not what
+        # the pit menu wants, so it is said out loud.
         r = self.readout(capacity=0.0)
-        self.assertTrue(any("tank size not reported" in w for w in r.warnings),
+        self.assertTrue(r.ok, r.status)
+        self.assertEqual(r.estimate.limit_unit, "% tank")
+        self.assertGreater(r.plan.fill_to, 0.0)
+        self.assertLessEqual(r.plan.fill_to, 100.0)
+        self.assertTrue(any("% OF THE TANK" in w for w in r.warnings),
                         r.warnings)
 
     def test_the_display_lines_come_out_in_litres(self):

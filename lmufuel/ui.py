@@ -608,7 +608,8 @@ class Overlay(tk.Tk):
         p, e, end = r.plan, r.estimate, r.plan.race_end
         word, why = risk_label(p)
 
-        tip = advice(p, e.fuel_ratio, r.split_threshold, fill_unit(e).strip("% "))
+        tip = advice(p, e.fuel_ratio, r.split_threshold,
+                     "L" if getattr(e, "limit_unit", "") == "L" else "%")
         self._show_split(tip.split)
         risk_colour = LEVEL_COLOUR[tip.level] if tip.level != "info" else DIM
 

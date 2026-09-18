@@ -57,6 +57,14 @@ These were each arrived at the hard way. Do not relax them without asking.
    - `estimator.limited_by_fuel` decides, from the CAR CLASS. Not from
      whether telemetry reports VE: shared memory serves no VE field for
      anybody, and a GT3 read that way has its VE derived from the ratio.
+     Confirmed strings from a real Monza grid: `LMP2_ELMS` and `GT3` — the
+     match is a substring, because neither is the name anyone expects.
+   - **There is a third unit, `"% tank"`.** The REST API serves no tank size
+     at all, so an LMP2 reads 0.0 litres until `tank_capacity` is configured
+     — `interpret_fuel` cannot turn a 0-1 fraction into litres without one.
+     Rather than show nothing, the plan runs in percent of the tank, which
+     every source and class can give. It is labelled `% TANK`, never `L`: a
+     percentage typed into a menu asking for litres is a race thrown away.
    - Never let `infer_from_capacity` fabricate a ratio for a fuel-only car.
      Dividing its litres by one gives a plausible-looking percentage that its
      pit menu has never heard of. `_litres_only` short-circuits that.
@@ -279,9 +287,18 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   "simplify" it away, and note the deliberate refusal to treat a missing
   elapsed time as zero, which would report the whole race as remaining.
 - Shared memory readable with the pack=4 layout, telemetry + fuel present.
+- **LMP2 at Monza (18 Sep 2026, second `discover.txt`)**: classes come back
+  as `LMP2_ELMS` and `GT3`; all 14 LMP2s report `veFraction` exactly `0.0`
+  with a healthy `fuelFraction`, which is what the fuel-fraction fallback in
+  `rest.py` is for. No tank-size key exists anywhere in the payload, and no
+  fuel ratio is served for that class either. Monza is **not** in the pit
+  lane table.
 
 ## Open items
 
+- **Monza has no lane length in `tracks.py`**, and the owner races there. It
+  needs measuring rather than guessing — the table's figures come from lane
+  lengths, and inventing one puts a wrong number straight into the stop.
 - The refuel-rate learner has only been validated against the simulator.
 - Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
 - `cmd_discover` truncates the raw dump at 60 000 characters, which on a

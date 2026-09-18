@@ -27,8 +27,14 @@ def fill_litres(ve: Optional[float], ratio: Optional[float]) -> str:
 
 
 def fill_unit(est) -> str:
-    """What the headline number is in - and what the pit menu will ask for."""
-    return "% VE" if getattr(est, "uses_energy", True) else "L"
+    """What the headline number is in - and what the pit menu will ask for.
+
+    "% TANK" is the awkward one: a car with no virtual energy whose tank size
+    nobody has reported. It is deliberately not "L", because a percentage
+    typed into a menu asking for litres is a race thrown away.
+    """
+    unit = getattr(est, "limit_unit", "%VE")
+    return {"%VE": "% VE", "L": "L"}.get(unit, "% TANK")
 
 
 def fill_second_line(level: Optional[float], est) -> str:
@@ -41,6 +47,9 @@ def fill_second_line(level: Optional[float], est) -> str:
     """
     if getattr(est, "uses_energy", True):
         return fill_litres(level, getattr(est, "fuel_ratio", None))
+    if getattr(est, "limit_unit", "") != "L":
+        # Already a percentage of the tank; there is no second unit to give.
+        return "set tank_capacity for litres"
     capacity = getattr(est, "limit_capacity", 0.0)
     if level is None or capacity <= 0:
         return ""
@@ -368,7 +377,7 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     ratio = est.fuel_ratio
     on_energy = getattr(est, "uses_energy", True)
     tank_l, tank_sep = tank_reading(est)
-    unit = "%" if on_energy else "L"
+    unit = "L" if getattr(est, "limit_unit", "") == "L" else "%"
     per_lap_value = est.limit_per_lap if hasattr(est, "limit_per_lap") \
         else est.energy_per_lap
     per_lap = f"{per_lap_value:.2f}" if per_lap_value else "--"
@@ -379,9 +388,9 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     if not on_energy:
         # No virtual energy in this car, so no ratio and nothing to convert:
         # what the tank holds IS the plan.
-        capacity = getattr(est, "limit_capacity", 0.0)
-        ratio_txt = (f"tank {capacity:.0f} L" if capacity > 0
-                     else "tank size unknown - set tank_capacity")
+        ratio_txt = (f"tank {est.limit_capacity:.0f} L"
+                     if getattr(est, "limit_unit", "") == "L"
+                     else "tank size unknown - set tank_capacity for litres")
     elif ratio:
         ratio_txt = f"ratio {ratio:.3f} {est.ratio_source}"
         if est.ratio_disagreement:
@@ -391,7 +400,7 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     else:
         ratio_txt = "ratio unknown - %VE only"
     level = (f"energy {est.energy:.1f} %" if on_energy
-             else f"fuel {est.fuel:.1f} L")
+             else f"fuel {est.limit_level:.1f} {unit}")
     return [
         level
         + (f"  {tank_sep} {tank_l}" if tank_l and on_energy else "")

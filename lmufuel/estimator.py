@@ -42,7 +42,7 @@ FUEL_ONLY_CLASSES = ("lmp2", "lmp3")
 
 
 def limited_by_fuel(car_class: str, reported_ve: Optional[float],
-                    fuel: float) -> bool:
+                    tank_pct: float) -> bool:
     """Is this car's stint limited by the tank rather than by energy?
 
     The class decides it, because that is the question actually being asked -
@@ -53,12 +53,14 @@ def limited_by_fuel(car_class: str, reported_ve: Optional[float],
 
     The second clause catches a class name this does not recognise: a car
     reporting no energy while its tank is a third full has no energy to
-    report, whatever it is called.
+    report, whatever it is called. It is `tank_pct` and not litres, because
+    litres are the thing that may be missing - the API serves no tank size,
+    so an LMP2 reads 0.0 litres until one is configured.
     """
     key = "".join(ch for ch in (car_class or "").lower() if ch.isalnum())
     if any(name in key for name in FUEL_ONLY_CLASSES):
         return True
-    return reported_ve is not None and reported_ve <= 0.5 and fuel > 5.0
+    return reported_ve is not None and reported_ve <= 0.5 and tank_pct > 5.0
 
 
 def lap_fraction_of(car, track_length: float,
@@ -459,8 +461,15 @@ class Estimate:
     # calculation is in litres and there is no ratio in it anywhere. Decided
     # from the data (does the game report VE for us?) rather than the class
     # name, so a build that stops reporting it still plans correctly.
-    limit_unit: str = "%VE"               # "%VE" or "L"
+    # "%VE", "L", or "% tank" - the last for a fuel car whose tank size
+    # nobody has told us, where how full it is answers the same question.
+    limit_unit: str = "%VE"
     limit_capacity: float = VE_FULL       # a full tank in that unit, 0 unknown
+    # How full the tank is, 0-100, whatever the car. The one reading every
+    # source and every class can give.
+    tank_pct: float = 0.0
+    tank_pct_per_lap: Optional[float] = None
+    tank_pct_samples: int = 0
 
     @property
     def uses_energy(self) -> bool:
@@ -469,15 +478,21 @@ class Estimate:
     @property
     def limit_level(self) -> float:
         """What is aboard now, in the unit the stint is limited by."""
-        return self.energy if self.uses_energy else self.fuel
+        if self.limit_unit == "%VE":
+            return self.energy
+        return self.fuel if self.limit_unit == "L" else self.tank_pct
 
     @property
     def limit_per_lap(self) -> Optional[float]:
-        return self.energy_per_lap if self.uses_energy else self.fuel_per_lap
+        if self.limit_unit == "%VE":
+            return self.energy_per_lap
+        return self.fuel_per_lap if self.limit_unit == "L" else self.tank_pct_per_lap
 
     @property
     def limit_samples(self) -> int:
-        return self.energy_samples if self.uses_energy else self.fuel_samples
+        if self.limit_unit == "%VE":
+            return self.energy_samples
+        return self.fuel_samples if self.limit_unit == "L" else self.tank_pct_samples
     fuel: float = 0.0
     fuel_reported: bool = False        # measured by the game, not derived
     fuel_capacity: float = 0.0
@@ -559,6 +574,10 @@ class Estimator:
         # known before they have ever pitted in front of us.
         self.car_energy: dict[int, ConsumptionTracker] = {}
         self.energy = ConsumptionTracker()
+        # How full our own tank is, as a percentage. Every source and every
+        # class can give this, which is what makes it the fallback when a
+        # car has no virtual energy and nobody has said how big its tank is.
+        self.tank = ConsumptionTracker()
         self.fuel = ConsumptionTracker()
         self.model = EnergyModel()
         self.refuel = RefuelRateLearner(default_rate=default_refuel_rate)
@@ -622,9 +641,15 @@ class Estimator:
         # not flip a whole race from percent into litres half way through.
         if self._litres_only is None:
             self._litres_only = limited_by_fuel(
-                me.car_class, snap.virtual_energy, snap.fuel)
+                me.car_class, snap.virtual_energy, me.energy_pct or 0.0)
             if self._litres_only:
-                self.refuel.default_rate = self._litre_rate
+                # Litres a second only if the plan will be in litres. With no
+                # tank size it runs in percent of the tank instead, where the
+                # baseline is the same "a full tank in about forty seconds"
+                # that the energy one already assumes.
+                self.refuel.default_rate = (
+                    self._litre_rate if snap.fuel_capacity > 0
+                    else DEFAULT_REFUEL_RATE)
 
         ve = None if self._litres_only else snap.virtual_energy
         if self._litres_only:
@@ -644,18 +669,21 @@ class Estimator:
         self._ve = ve
 
         self.fuel.update(me, snap.fuel)
+        if me.energy_pct is not None:
+            self.tank.update(me, me.energy_pct)
         if ve is not None:
             self.energy.update(me, ve)
         # The refuel learner measures whatever limits the stint, because that
-        # is what the stop has to put back: %VE per second for a car with
-        # virtual energy, litres per second for one without. The baseline it
-        # starts from has to match, so it is set the first time we know which.
-        if self._litres_only is None:
-            self._litres_only = ve is None
-            if self._litres_only:
-                self.refuel.default_rate = self._litre_rate
-        self.refuel.update(snap.session_elapsed,
-                           snap.fuel if self._litres_only else ve, me.in_pits)
+        # is what the stop has to put back: %VE a second for a car with
+        # virtual energy, litres a second for one planned in litres, percent
+        # of the tank a second for one whose tank size nobody has given us.
+        if not self._litres_only:
+            level = ve
+        elif snap.fuel_capacity > 0:
+            level = snap.fuel
+        else:
+            level = me.energy_pct
+        self.refuel.update(snap.session_elapsed, level, me.in_pits)
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
@@ -747,9 +775,18 @@ class Estimator:
             my_class=me.car_class,
         )
 
+        est.tank_pct = me.energy_pct or 0.0
+        est.tank_pct_per_lap = self.tank.per_lap
+        est.tank_pct_samples = self.tank.samples
         if self._litres_only:
-            est.limit_unit = "L"
-            est.limit_capacity = snap.fuel_capacity or 0.0
+            # Litres when the tank size is known, because that is what the
+            # pit menu asks for. When it is not - and the REST API serves no
+            # tank size at all - how full the tank is answers the same
+            # question, and is never mistakable for a number of litres.
+            if snap.fuel_capacity > 0 and snap.fuel > 0:
+                est.limit_unit, est.limit_capacity = "L", snap.fuel_capacity
+            else:
+                est.limit_unit, est.limit_capacity = "% tank", VE_FULL
 
         # No full lap measured yet? Offer what the lap in progress implies,
         # from whichever tracker holds the unit the stint is limited in.
@@ -810,7 +847,7 @@ class Estimator:
         if est.limit_per_lap is None:
             missing.append("fuel/lap" if self._litres_only else "energy/lap")
         if self._litres_only:
-            if est.fuel <= 0:
+            if est.limit_level <= 0:
                 missing.append("a fuel reading")
         elif self._ve is None:
             missing.append("virtual energy (set fuel_ratio in the config)")

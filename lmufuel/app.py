@@ -243,10 +243,11 @@ class Engine:
         # energy, so there is no ratio to read and nothing to convert: the
         # plan is already in the litres the pit menu wants.
         if not est.uses_energy:
-            if est.limit_capacity <= 0:
+            if est.limit_unit == "% tank":
                 base_warnings.insert(0, (
-                    "tank size not reported - set tank_capacity in the config "
-                    "so the app knows when a fill will not fit"
+                    "tank size not reported, so levels are shown as % OF THE "
+                    "TANK, not litres - set tank_capacity in the config to "
+                    "get the litres the pit menu asks for"
                 ))
         elif est.ratio_disagreement:
             used, other = est.ratio_disagreement
