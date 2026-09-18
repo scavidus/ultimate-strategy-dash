@@ -180,6 +180,91 @@ class TestOtherSituations(unittest.TestCase):
         self.assertNotIn("/", advice(p, ratio=None).detail)
 
 
+class TestNoStopLeft(unittest.TestCase):
+    """With the tank able to reach the line, the question changes.
+
+    "What do I fill to" stops being the question and "does what I have get
+    me there" becomes it, so the headline is the energy the rest of the race
+    costs - not a level to set in a pit menu that will not be opened.
+    """
+
+    def plenty(self, **kw):
+        # Close to the flag, and holding far more than the run-in needs.
+        base = dict(leader=CarTiming(0.5, 210.0), me=CarTiming(0.5, 210.0),
+                    time_remaining=600.0, fuel_now=90.0,
+                    sigma_leader=1.0, sigma_me=1.0)
+        base.update(kw)
+        return make_plan(**base)
+
+    def test_the_plan_knows_it_can_finish(self):
+        p = self.plenty()
+        self.assertTrue(p.finishes_on_this_tank)
+        self.assertLess(p.energy_to_finish, 90.0)
+
+    def test_the_headline_becomes_the_energy_to_reach_the_line(self):
+        p = self.plenty()
+        tip = advice(p)
+        self.assertTrue(tip.to_finish)
+        self.assertIn("NO STOP NEEDED", tip.headline)
+        self.assertAlmostEqual(tip.take, p.energy_to_finish)
+        # Not a fill-to level, which is what it would otherwise have been.
+        self.assertNotAlmostEqual(tip.take, p.fill_to)
+        self.assertIsNone(tip.risky)
+        self.assertFalse(tip.split)
+
+    def test_it_covers_the_extra_lap_like_everything_else(self):
+        # Rule: any chance above zero is carried. The last claim in the app
+        # must not be the one that quietly drops it, so the figure is costed
+        # on the RECOMMENDED count, not the expected one.
+        p = self.plenty()
+        covered = ((p.recommended_laps - 0.5) * 7.4) + 1.0
+        self.assertAlmostEqual(p.energy_to_finish, covered, places=6)
+        # The invariant, on any plan: never less than the bare expected
+        # count would cost, because recommended_laps is never less than it.
+        for frac in (0.1, 0.5, 0.9):
+            p = self.plenty(me=CarTiming(frac, 210.0))
+            bare = ((p.laps_to_flag - frac) * 7.4) + 1.0
+            self.assertGreaterEqual(p.energy_to_finish, bare - 1e-9)
+            self.assertAlmostEqual(
+                p.energy_to_finish,
+                ((p.recommended_laps - frac) * 7.4) + 1.0, places=6)
+
+    def test_a_tank_that_cannot_reach_the_line_still_plans_a_stop(self):
+        p = self.plenty(fuel_now=12.0)
+        self.assertFalse(p.finishes_on_this_tank)
+        self.assertFalse(advice(p).to_finish)
+
+    def test_too_far_out_it_says_so_rather_than_promising_the_finish(self):
+        # A frugal car 40 laps from the flag could arithmetically get there,
+        # but the lap count it rests on is not callable yet.
+        thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0,
+                               reserve=1.0, refuel_rate=2.5,
+                               pit_exit_fraction=0.0, pit_lane_fuel=0.0)
+        p = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
+        self.assertTrue(p.finishes_on_this_tank)     # the sums say yes
+        tip = advice(p)
+        self.assertIn("TOO EARLY", tip.headline)     # ...the app does not
+        self.assertFalse(tip.to_finish)
+
+
+class TestStayOut(unittest.TestCase):
+    def test_it_is_the_continuous_form_of_the_crossing_count(self):
+        # latest_possible_stop is a whole crossing; this is the same figure
+        # before it was floored, so the tile can fall all the way round.
+        import math
+        p = make_plan(me=CarTiming(0.4, 232.0), fuel_now=30.0)
+        self.assertEqual(math.floor(p.laps_can_stay_out + 1e-9),
+                         p.latest_possible_stop - 1)
+
+    def test_it_falls_as_the_lap_runs_on(self):
+        early = make_plan(me=CarTiming(0.1, 232.0), fuel_now=30.0)
+        late = make_plan(me=CarTiming(0.9, 232.0), fuel_now=30.0)
+        self.assertGreater(late.laps_can_stay_out, early.laps_can_stay_out)
+
+    def test_it_never_goes_below_zero(self):
+        self.assertEqual(make_plan(fuel_now=0.0).laps_can_stay_out, 0.0)
+
+
 class TestProbabilityField(unittest.TestCase):
     def test_it_is_the_mass_above_the_expected_lap_count(self):
         p = make_plan(leader=CarTiming(0.5, 210.0), me=CarTiming(0.5, 210.0),

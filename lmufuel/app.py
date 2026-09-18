@@ -1,4 +1,4 @@
-"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
+﻿"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
 from __future__ import annotations
 
 import time
@@ -28,8 +28,10 @@ class Readout:
     warnings: list[str] = field(default_factory=list)
     split_threshold: float = 0.10
     # The lane time the plan was built with and where it came from, e.g.
-    # "36s Spa-Francorchamps" or "45s config", for the small print.
+    # "36s Spa-Francorchamps" or "45s config", and whether the track was
+    # recognised at all - the overlay colours it on that.
     pit_lane_text: str = ""
+    pit_lane_known: bool = False
 
 
 @dataclass(frozen=True)
@@ -264,7 +266,7 @@ class Engine:
                 status="waiting for " + ", ".join(missing),
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings, pit_lane_text=lane.text,
+                warnings=base_warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
             )
 
         if est.clock_ok is False:
@@ -273,17 +275,15 @@ class Engine:
                 ok=False, status=f"not trusting the race clock: {est.clock_problem}",
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings, pit_lane_text=lane.text,
+                warnings=base_warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
             )
 
-        if est.time_remaining <= 0 and self._last_snapshot is not None:
-            return Readout(
-                ok=False, status="race clock has expired - flag is imminent",
-                source=self.source.describe() if self.source else "",
-                estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings, pit_lane_text=lane.text,
-            )
-
+        # A clock at zero is NOT a reason to stop planning. The race ends on
+        # the leader's next crossing after it, so the last lap or two are
+        # always run on an expired clock - and that is exactly when you need
+        # to know whether what is in the tank reaches the line. The maths
+        # handles it: with nothing left on the clock the leader's very next
+        # crossing is the flag.
         # Planned entirely in virtual energy: the tank is 100%, whatever the
         # car, and the refuel rate is what a real stop measured.
         settings = FuelSettings(
@@ -323,9 +323,13 @@ class Engine:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,
                            source=self.source.describe() if self.source else "",
-                           warnings=base_warnings, pit_lane_text=lane.text)
+                           warnings=base_warnings, pit_lane_text=lane.text,
+                           pit_lane_known=lane.known)
 
         warnings = base_warnings + list(plan.notes)
+        if est.clock_expired:
+            warnings.insert(0, "race clock has run out - the flag falls on the "
+                               "leader's next crossing")
         if est.clock_ok is None:
             warnings.append("race clock not yet verified against wall time")
         for who, mm in (("your", est.my_pace_mismatch),
@@ -352,7 +356,7 @@ class Engine:
             ok=True, status="live", estimate=est, plan=plan,
             snapshot=self._last_snapshot, split_threshold=cfg.split_threshold,
             source=self.source.describe() if self.source else "",
-            warnings=warnings, pit_lane_text=lane.text,
+            warnings=warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
         )
 
     def close(self) -> None:

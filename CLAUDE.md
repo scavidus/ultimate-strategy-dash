@@ -89,6 +89,23 @@ These were each arrived at the hard way. Do not relax them without asking.
     - `minsize` is asked of the built layout (`winfo_reqwidth/reqheight`),
       not derived from a constant — a constant for it was two pixels short
       at 0.707 and nobody would have noticed until the window was dragged.
+15. **A race clock at zero is a state, not a fault.** A timed race ends on the
+    leader's next crossing AFTER the clock expires, so the final lap or two
+    are always run on a clock reading zero. `ClockMonitor` read that flat
+    clock as "not counting down - the game is paused, or the clock field is
+    wrong" and blanked the overlay through the closing laps of two races.
+    `expired` + `verified` is the distinction: a clock that has run out was
+    ticking a moment ago, one whose field was never found never has been.
+    The app keeps planning through it — with nothing on the clock the
+    leader's very next crossing is the flag, which `predict_race_end`
+    already handles.
+16. **`laps_to_flag` counts CROSSINGS; the distance is a separate number.**
+    Eleven crossings is eleven for the whole of the lap you are on. Showing
+    the distance on the tile instead read a lap short all the way round (at
+    0.51 into a lap with two crossings left it said 1.5). The tile shows the
+    count, with `to_run_text` underneath for the part-lap. `stay_out_text`
+    is the same idea for CAN STAY OUT: `laps_can_stay_out` is the continuous
+    form of `latest_possible_stop - 1`.
 13. **The odds must carry the stops, not just the lap-time scatter.** The
     first real race ended one lap longer than a "<1%" allowed for. Scatter
     is a few seconds; a stop is forty, and the leader's count was a guess.

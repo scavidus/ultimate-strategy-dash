@@ -26,17 +26,35 @@ def fill_litres(ve: Optional[float], ratio: Optional[float]) -> str:
     return f"{math.ceil(round(ve * ratio, 6)):.0f} L"
 
 
-def laps_to_flag_text(plan, est) -> str:
-    """Laps of driving still to do, to a tenth, counting down as you go.
+def laps_to_flag_text(plan) -> str:
+    """Times you still cross the line, the lap in progress included.
 
-    `laps_to_flag` counts CROSSINGS, the lap in progress included, so it sits
-    at 11 for the whole lap and drops to 10 on the line. What you want on a
-    tile is the distance: at seven tenths of the way round, 11 crossings is
-    10.3 laps of driving. The estimate is re-read every frame, so this ticks
-    down continuously.
+    A whole number, because that is what a driver counts and what the fuel
+    is worked out from: eleven crossings is eleven crossings for the whole
+    of the lap you are on. Showing the DISTANCE here instead read a lap
+    short all the way round - at 0.51 through a lap with two crossings left
+    it said 1.5, when the answer to "how many laps to go" is two. The
+    distance is still worth having, so it goes underneath, in `to_run_text`.
     """
-    fraction = min(max(getattr(est, "my_fraction", 0.0) or 0.0, 0.0), 1.0)
-    return f"{max(plan.laps_to_flag - fraction, 0.0):.1f}"
+    return str(max(plan.laps_to_flag, 0))
+
+
+def to_run_text(plan) -> str:
+    """Laps of driving left, to a tenth: the part-lap in progress included.
+
+    Counts down continuously and reaches 0.0 as you take the flag, which the
+    crossing count cannot do - it steps.
+    """
+    return f"{max(getattr(plan, 'laps_of_driving_left', 0.0), 0.0):.1f}"
+
+
+def stay_out_text(plan) -> str:
+    """Laps of driving the energy still allows beyond the one in progress.
+
+    To a tenth and falling all the way round the lap, rather than a whole
+    number of crossings that sits still and then steps.
+    """
+    return f"{max(getattr(plan, 'laps_can_stay_out', 0.0), 0.0):.1f}"
 
 
 def clock(seconds: float) -> str:
@@ -98,6 +116,10 @@ class Advice:
     split: bool = False
     safe: Optional[float] = None
     risky: Optional[float] = None
+    # True when there is no stop left to make and `take` is therefore the
+    # energy needed to REACH THE LINE, not a level to fill to. A different
+    # number answering a different question, so the overlay relabels it.
+    to_finish: bool = False
     # The chance of an extra lap, for a cell of its own: 0.0 when settled,
     # None when there is no lap count to put odds on.
     chance: Optional[float] = None
@@ -128,8 +150,12 @@ def advice(plan, ratio: Optional[float] = None,
         return f"{fill_percent(ve)}%" + (f" / {litres}" if litres else "")
 
     if plan.finishes_before_stop:
+        # The flag comes before the stop being planned, so there is no load
+        # to choose and the odds on the lap count are moot.
         return Advice("info", "NO STOP NEEDED",
-                      "you take the flag before this stop comes round")
+                      f"{to_run_text(plan)} laps to run - you take the flag "
+                      f"before this stop comes round",
+                      plan.energy_to_finish, to_finish=True)
 
     if not plan.is_last_stop:
         return Advice("info", "NOT THE LAST STOP",
@@ -137,9 +163,25 @@ def advice(plan, ratio: Optional[float] = None,
                       plan.fill_to)
 
     if not plan.distribution_available:
+        # Checked before "no stop needed": out here the lap count is a
+        # planning estimate, so the energy it implies is one too, and
+        # "you can reach the line on this" would be a firmer claim than
+        # anything known at this distance.
         return Advice("info", "TOO EARLY TO CALL THE LAP COUNT",
                       f"{plan.laps_to_flag} laps to go - the level shown is a "
                       f"planning estimate", plan.fill_to)
+
+    if plan.finishes_on_this_tank:
+        # The question stops being "what do I fill to" and becomes "does
+        # what I have reach the line". The number shown is the energy the
+        # rest of the race costs, covering the extra lap if one is on the
+        # cards - not a level to set in a pit menu you will not open.
+        return Advice("ok", "NO STOP NEEDED",
+                      f"{to_run_text(plan)} laps to run needs "
+                      f"{amount(plan.energy_to_finish)} - the tank has it.",
+                      plan.energy_to_finish, to_finish=True,
+                      chance=plan.extra_lap_probability,
+                      chance_text=chance_label(plan.extra_lap_probability))
 
     p_extra = plan.extra_lap_probability
     cost = f"+{plan.extra_lap_litres:.1f}%, +{plan.extra_lap_seconds:.1f}s in the pits"
@@ -292,8 +334,9 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
         f"leader {laptime(est.leader_pace)} ({est.leader_class or '?'})"
         f"   {leader_stops_text(est)}",
         f"stop on {ordinal(plan.laps_before_stop)} crossing   "
-        f"energy lasts to {ordinal(plan.latest_possible_stop)}   "
-        + ("last stop" if plan.is_last_stop else "another stop needed"),
+        f"can stay out {stay_out_text(plan)} laps   "
+        + ("no stop needed" if plan.finishes_on_this_tank
+           else "last stop" if plan.is_last_stop else "another stop needed"),
         f"stop {plan.stop_time:.0f}s at {rate}"
         + (f"   lane {pit_lane}" if pit_lane else "")
         + f"   {ratio_txt}",
@@ -350,12 +393,12 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  Covers {p.recommended_laps} more {plural} ({basis}). {why}.")
     out.append("")
 
-    to_go = laps_to_flag_text(p, e)
+    to_go = to_run_text(p)
     if p.tank_limited:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to go)"
+        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to run)"
                    f"   (fills the tank at 100% - not enough to finish)")
     else:
-        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to go)"
+        out.append(f"  Expected laps to the flag : {p.laps_to_flag} ({to_go} to run)"
                    f"   (fill to {fill(p.fill_to_exact)})")
         out.append(f"  If it goes one lap longer : {p.laps_to_flag + 1}"
                    f"   (fill to {fill(p.fill_to_one_more)}, "
@@ -404,8 +447,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  Your pace {laptime(e.my_pace)} (+/-{e.my_sigma:.1f}s)"
                f"   leader {laptime(e.leader_pace)} (+/-{e.leader_sigma:.1f}s)")
     out.append(f"  Stop on your {ordinal(p.laps_before_stop)} crossing"
-               f"   energy lasts to your {ordinal(p.latest_possible_stop)}"
-               f"   ({'last stop' if p.is_last_stop else 'another stop needed'})")
+               f"   can stay out {stay_out_text(p)} more laps"
+               f"   ({'no stop needed' if p.finishes_on_this_tank else
+                     'last stop' if p.is_last_stop else 'another stop needed'})")
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))

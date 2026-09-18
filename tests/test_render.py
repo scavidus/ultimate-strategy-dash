@@ -33,22 +33,38 @@ class TestFillLevels(unittest.TestCase):
         self.assertEqual(fill_litres(81.8, None), "")
         self.assertEqual(fill_litres(None, 0.84), "")
 
-    def test_laps_to_flag_counts_down_round_the_lap(self):
+    def test_laps_to_flag_is_the_crossing_count_all_the_way_round(self):
+        # The one that was read as "a lap short": with two crossings left,
+        # the answer to "how many laps to go" is two for the whole of the
+        # lap you are on, not 1.5 once you are half way round it.
         from types import SimpleNamespace
         from lmufuel.render import laps_to_flag_text
-        plan = SimpleNamespace(laps_to_flag=11)
-        # 11 crossings left: at the line that is 11.0 laps of driving, seven
-        # tenths of the way round it is 10.3.
-        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=0.0)), "11.0")
-        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=0.7)), "10.3")
-        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=1.0)), "10.0")
+        for frac in (0.0, 0.51, 0.99):
+            plan = SimpleNamespace(laps_to_flag=2, laps_of_driving_left=2 - frac)
+            self.assertEqual(laps_to_flag_text(plan), "2")
 
-    def test_laps_to_flag_survives_a_missing_fraction(self):
+    def test_the_distance_is_the_one_that_counts_down(self):
         from types import SimpleNamespace
-        from lmufuel.render import laps_to_flag_text
-        plan = SimpleNamespace(laps_to_flag=3)
-        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace()), "3.0")
-        self.assertEqual(laps_to_flag_text(plan, SimpleNamespace(my_fraction=None)), "3.0")
+        from lmufuel.render import to_run_text
+        # 11 crossings: at the line 11.0 laps of driving, seven tenths
+        # round, 10.3 - and it reaches 0.0 as the flag falls.
+        for frac, expected in ((0.0, "11.0"), (0.7, "10.3"), (1.0, "10.0")):
+            self.assertEqual(
+                to_run_text(SimpleNamespace(laps_of_driving_left=11 - frac)),
+                expected)
+
+    def test_both_survive_a_plan_that_has_not_filled_them_in(self):
+        from types import SimpleNamespace
+        from lmufuel.render import laps_to_flag_text, stay_out_text, to_run_text
+        self.assertEqual(laps_to_flag_text(SimpleNamespace(laps_to_flag=3)), "3")
+        self.assertEqual(to_run_text(SimpleNamespace()), "0.0")
+        self.assertEqual(stay_out_text(SimpleNamespace()), "0.0")
+
+    def test_stay_out_is_a_decimal_that_falls_round_the_lap(self):
+        from types import SimpleNamespace
+        from lmufuel.render import stay_out_text
+        self.assertEqual(stay_out_text(SimpleNamespace(laps_can_stay_out=3.46)), "3.5")
+        self.assertEqual(stay_out_text(SimpleNamespace(laps_can_stay_out=-2.0)), "0.0")
 
 
 class TestLeaderStopsText(unittest.TestCase):

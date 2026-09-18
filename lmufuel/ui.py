@@ -16,7 +16,7 @@ from .app import Engine, Readout
 from .config import Config
 from .render import (advice, detail_lines, fill_litres, fill_percent,
                      laps_to_flag_text, margin_position, risk_label,
-                     wrap_width)
+                     stay_out_text, to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
@@ -283,6 +283,13 @@ class Overlay(tk.Tk):
         self.lbl_risk.pack(side="left", padx=self._pad(10))
         tk.Label(bar, text="x", bg=PANEL, fg=DIM, font=self.f_small,
                  cursor="hand2").pack(side="right", padx=self._pad(10))
+        # The pit lane time actually in force, always on screen: it is worth
+        # tens of seconds in the plan and there was no way to see whether the
+        # track had been recognised. Yellow when it has not, because then the
+        # figure is a generic fallback rather than this circuit's.
+        self.lbl_lane = tk.Label(bar, text="", bg=PANEL, fg=DIM,
+                                 font=self.f_small)
+        self.lbl_lane.pack(side="right", padx=self._pad(10))
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
 
@@ -557,6 +564,17 @@ class Overlay(tk.Tk):
             self._status_shown = False
         self.lbl_status.config(text=text[:200])
 
+    def _set_lane(self, r: Readout) -> None:
+        """The lane time in force, in the title bar, whatever the state."""
+        if not r.pit_lane_text:
+            self.lbl_lane.config(text="")
+            return
+        self.lbl_lane.config(
+            text=("lane " + r.pit_lane_text) if r.pit_lane_known
+            else ("lane " + r.pit_lane_text + " - track not recognised"),
+            fg=DIM if r.pit_lane_known else WARN,
+        )
+
     def _set_tile(self, tile, value: str, caption: str, colour: str = FG) -> None:
         val, cap = tile
         val.config(text=value, fg=colour)
@@ -564,6 +582,7 @@ class Overlay(tk.Tk):
         cap.config(text=caption, wraplength=max(tile_w - 12, int(160 * self.ui_scale)))
 
     def _render(self, r: Readout) -> None:
+        self._set_lane(r)
         if not r.ok or r.plan is None:
             self._show_split(False)
             self.lbl_add.config(text="--", fg=DIM)
@@ -572,6 +591,7 @@ class Overlay(tk.Tk):
             self.lbl_laps.config(text="")
             self._set_advice(None, r.status)
             self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
+            self.lbl_tag.config(text="SAFE  -  FILL TO", fg=DIM)
             self._set_tile(self.tile_later, "--", "LEADER LATER BY\n= one MORE lap", DIM)
             self._set_tile(self.tile_earlier, "--", "LEADER EARLIER BY\n= one FEWER lap", DIM)
             self._set_tile(self.tile_stay, "--", "CAN STAY OUT", DIM)
@@ -592,16 +612,24 @@ class Overlay(tk.Tk):
         # The level to fill TO - what the pit menu asks for - not the add.
         # Green because taking it is safe - unless the tank cannot hold what
         # safe would need, in which case it is the maximum, and red.
-        if tip.level == "risk":
+        # With no stop left the number is a different thing entirely: the
+        # energy the rest of the race costs. Say so, or it reads as a level
+        # to set in a pit menu you are never going to open.
+        headline = tip.take if tip.take is not None else p.fill_to
+        if tip.to_finish:
+            col, tag = SAFE, "TO FINISH  -  NEED"
+        elif tip.level == "risk":
             col, tag = BAD, "MAX  -  FILL TO"
         else:
             col, tag = SAFE, "SAFE  -  FILL TO"
         # Whole numbers, rounded up: what the pit menu takes, never short.
-        litres = fill_litres(p.fill_to, e.fuel_ratio)
+        litres = fill_litres(headline, e.fuel_ratio)
         self.lbl_tag.config(text=tag, fg=col)
-        self.lbl_add.config(text=fill_percent(p.fill_to), fg=col)
+        self.lbl_add.config(text=fill_percent(headline), fg=col)
         self.lbl_litres.config(text=litres or "", fg=col)
-        self.lbl_laps.config(text=f"{p.recommended_laps} laps", fg=col)
+        self.lbl_laps.config(
+            text=(f"{to_run_text(p)} laps to run" if tip.to_finish
+                  else f"{p.recommended_laps} laps"), fg=col)
         if tip.split:
             risky_l = fill_litres(p.fill_to_exact, e.fuel_ratio)
             self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
@@ -611,15 +639,15 @@ class Overlay(tk.Tk):
 
         self._set_advice(tip)
 
-        extra = ""
+        # Crossings left as the number - what a driver counts and what the
+        # fuel is worked out from - with the distance under it, to a tenth,
+        # falling all the way round the lap.
+        caption = f"LAPS TO FLAG\n{to_run_text(p)} to run"
         if p.extra_lap_probability > 0:
             pct = (f"{p.extra_lap_probability * 100:.0f}%"
                    if p.extra_lap_probability >= 0.005 else "<1%")
-            extra = f"  +1 possible ({pct})"
-        # Laps of driving left, to a tenth, ticking down round the lap.
-        self._set_tile(self.tile_laps, laps_to_flag_text(p, e),
-                       "LAPS TO FLAG" + ("\n" + extra.strip() if extra else ""),
-                       risk_colour)
+            caption += f"\n+1 possible ({pct})"
+        self._set_tile(self.tile_laps, laps_to_flag_text(p), caption, risk_colour)
         if end.i_am_leader:
             self._set_tile(self.tile_later, "--", "LEADER LATER BY\nyou lead")
             self._set_tile(self.tile_earlier, "--", "LEADER EARLIER BY\nyou lead")
@@ -636,13 +664,18 @@ class Overlay(tk.Tk):
             else:
                 self._set_tile(self.tile_earlier, f"{save:.0f}s",
                                "LEADER EARLIER BY\n= one FEWER lap", FG)
-        stay = max(0, p.latest_possible_stop - 1)
-        if stay == 0:
+        # To a tenth and falling round the lap, rather than a whole number of
+        # crossings that sits still and then steps.
+        stay = p.laps_can_stay_out
+        if p.finishes_on_this_tank:
+            self._set_tile(self.tile_stay, stay_out_text(p),
+                           "CAN STAY OUT\nenough to the flag", GOOD)
+        elif stay < 0.05:
             self._set_tile(self.tile_stay, "PIT NOW", "CAN STAY OUT\nenergy is out", BAD)
         else:
-            self._set_tile(self.tile_stay, f"{stay} lap" + ("s" if stay != 1 else ""),
-                           "CAN STAY OUT\nbefore you must pit",
-                           RISKY if stay == 1 else FG)
+            self._set_tile(self.tile_stay, stay_out_text(p),
+                           "CAN STAY OUT\nlaps before you must pit",
+                           RISKY if stay < 1.0 else FG)
 
         self._draw_bar(p, e)
 

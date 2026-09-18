@@ -232,6 +232,18 @@ class StopPlan:
     tank_limited: bool = False     # true if the tank cannot hold what you need
     finishes_before_stop: bool = False
     latest_possible_stop: int = 1  # last crossing you can pit on and still get there
+    # Laps of DRIVING still to do, the part-lap in progress included: at 0.7
+    # round with 11 crossings left, 10.3. `laps_to_flag` is the count of
+    # crossings; this is the distance, and it is what the energy has to cover.
+    laps_of_driving_left: float = 0.0
+    # %VE needed from right now to reach the line without stopping again,
+    # reserve included. Below `fuel_now` there is no stop left to make.
+    energy_to_finish: float = 0.0
+    finishes_on_this_tank: bool = False
+    # How much longer the tank allows you to stay out, in laps of driving
+    # beyond the one in progress. The continuous form of
+    # `latest_possible_stop - 1`, which is a whole number of crossings.
+    laps_can_stay_out: float = 0.0
     is_last_stop: bool = False     # this stop can take you to the flag
     extra_lap_probability: float = 0.0
     extra_lap_covered: bool = False     # the recommended load includes it
@@ -529,6 +541,23 @@ def plan_stop(
         return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
 
     latest = latest_stop_crossing(fuel_now, me.lap_fraction, settings)
+
+    # The distance still to run, and what it costs. `laps_to_flag` counts
+    # crossings, so the lap in progress counts as a whole one; what the
+    # energy has to cover is the part of it that is left.
+    laps_of_driving_left = max(0.0, laps_to_flag - me.lap_fraction)
+    # Costed on the RECOMMENDED count, not the expected one: any chance of an
+    # extra lap above zero is covered everywhere else in here, and "you can
+    # get to the line on this" is the last claim that should quietly drop it.
+    energy_to_finish = (max(0.0, rec_laps - me.lap_fraction)
+                        * settings.fuel_per_lap + settings.reserve)
+    finishes_on_this_tank = fuel_now >= energy_to_finish
+    laps_can_stay_out = max(
+        0.0,
+        (fuel_now - settings.pit_lane_fuel) / settings.fuel_per_lap
+        - (1.0 - me.lap_fraction),
+    )
+
     finishes_before_stop = laps_to_flag <= laps_before_stop
     if finishes_before_stop:
         notes.append("You take the flag before this stop - no need to come in.")
@@ -571,6 +600,10 @@ def plan_stop(
         pit_loss=pit_loss,
         tank_limited=tank_limited or rec_limited,
         finishes_before_stop=finishes_before_stop,
+        laps_of_driving_left=laps_of_driving_left,
+        energy_to_finish=energy_to_finish,
+        finishes_on_this_tank=finishes_on_this_tank,
+        laps_can_stay_out=laps_can_stay_out,
         extra_lap_probability=p_extra,
         extra_lap_covered=rec_laps > laps_to_flag and not rec_limited,
         recommended_limited=rec_limited,

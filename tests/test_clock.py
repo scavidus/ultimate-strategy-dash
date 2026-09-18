@@ -176,5 +176,124 @@ class TestEngineRefusesABadClock(unittest.TestCase):
         self.assertIsNone(r.plan)
 
 
+class TestTheClockRunningOut(unittest.TestCase):
+    """A clock at zero is the end of a timed race, not a broken clock.
+
+    Two races running, the overlay went blank through the final laps with
+    "race clock is not counting down - the game is paused, or the clock field
+    is wrong". The race is not over when the clock reaches zero: the leader
+    still has a lap to finish, and that is when the numbers matter most.
+    """
+
+    def monitor(self, countdown_from=None):
+        from lmufuel.estimator import ClockMonitor
+        now = [0.0]
+        mon = ClockMonitor(_clock=lambda: now[0])
+        return mon, now
+
+    def run_down(self, mon, now, start, step=1.0, floor=0.0):
+        """Feed a clock counting down at one second per second."""
+        remaining = start
+        while remaining > floor:
+            mon.update(remaining, 3600.0 - remaining, 5, 1.0)
+            now[0] += step
+            remaining = max(floor, remaining - step)
+        return remaining
+
+    def test_a_clock_that_has_run_out_is_trusted_not_flagged(self):
+        mon, now = self.monitor()
+        self.run_down(mon, now, 20.0)
+        self.assertTrue(mon.verified)
+        # Now sit at zero for well past the sampling window.
+        for _ in range(40):
+            mon.update(0.0, 1900.0, 14, 1.0)
+            now[0] += 1.0
+        self.assertTrue(mon.expired)
+        ok, why = mon.verdict()
+        self.assertTrue(ok, why)
+        self.assertEqual(why, "")
+
+    def test_a_clock_that_reads_zero_from_the_start_is_still_refused(self):
+        # Never seen counting down: that is a missing field, not a race
+        # that has run its time, and planning on it would be nonsense.
+        mon, now = self.monitor()
+        for _ in range(40):
+            mon.update(0.0, 0.0, 0, 1.0)
+            now[0] += 1.0
+        self.assertFalse(mon.verified)
+        ok, why = mon.verdict()
+        self.assertFalse(ok)
+        self.assertIn("never seen counting down", why)
+
+    def test_a_paused_clock_mid_race_is_still_caught(self):
+        # The check this must not throw away: a flat clock with time left.
+        mon, now = self.monitor()
+        self.run_down(mon, now, 20.0, floor=600.0)
+        for _ in range(40):
+            mon.update(600.0, 3000.0, 8, 1.0)
+            now[0] += 1.0
+        self.assertFalse(mon.expired)
+        ok, why = mon.verdict()
+        self.assertFalse(ok)
+        self.assertIn("not counting down", why)
+
+    def test_the_overlay_keeps_planning_once_the_clock_runs_out(self):
+        from lmufuel.app import Engine
+        from lmufuel.config import Config
+        from lmufuel.model import CarSnapshot, Snapshot
+        from lmufuel.sources.base import TelemetrySource
+
+        class Expiring(TelemetrySource):
+            """A 30-minute race that has just run out of clock."""
+            name = "rest"
+
+            def __init__(self):
+                self.t = 1780.0
+                self.lap = 11
+
+            def read(self):
+                self.t += 1.0
+                if self.t > 1800.0:
+                    self.lap = 12
+                return Snapshot(
+                    session_elapsed=self.t,
+                    session_time_remaining=max(0.0, 1800.0 - self.t),
+                    track_name="Spa", track_length=7004.0,
+                    virtual_energy=8.0, fuel=6.6, fuel_ratio=0.83,
+                    fuel_is_reported=True,
+                    cars=[CarSnapshot(slot_id=1, place_overall=1,
+                                      laps_completed=self.lap + 2,
+                                      lap_fraction_direct=0.36,
+                                      last_lap_time=124.0, car_class="Hyper"),
+                          CarSnapshot(slot_id=9, place_overall=8, is_player=True,
+                                      laps_completed=self.lap,
+                                      lap_fraction_direct=0.5,
+                                      last_lap_time=141.0, car_class="LMGT3")],
+                    source="rest")
+
+        from lmufuel.estimator import ClockMonitor
+        eng = Engine(Config(source="rest", log_races=False,
+                            manual_energy_per_lap=4.7, manual_my_pace=141.0,
+                            manual_leader_pace=124.0),
+                     source=Expiring())
+        eng.connect()
+        # The monitor judges the race clock against WALL time, and sixty
+        # polls in a test take no time at all. Give it a wall clock that
+        # moves with the session, as it does in the car.
+        wall = [0.0]
+        eng.estimator.clock = ClockMonitor(_clock=lambda: wall[0])
+        for _ in range(60):
+            eng.poll()
+            r = eng.readout()
+            wall[0] += 1.0
+        self.assertTrue(r.estimate.clock_expired)
+        # The point of the whole test: numbers, not a blank window.
+        self.assertTrue(r.ok, r.status)
+        self.assertIsNotNone(r.plan)
+        self.assertNotIn("not trusting", r.status)
+        self.assertTrue(any("clock has run out" in w for w in r.warnings),
+                        r.warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

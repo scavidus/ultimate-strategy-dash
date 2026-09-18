@@ -111,8 +111,22 @@ REST API is on localhost, so it cannot watch the game from another machine.
    can see the leader has just pitted and cannot need another, press l
    until the small print says "stops 0 set" and the coin flip goes away.
 
-   What you see, top to bottom: the %VE to take (huge), the call in colour,
-   three tiles (laps to flag / margin / laps you can stay out), and the bar.
+   What you see: the %VE to take (huge) on the left, four tiles beside it
+   (laps to flag / can stay out / the two leader margins), the call in
+   colour across the bottom, and the margin bar.
+
+   LAPS TO FLAG is the number of times you still cross the line - the lap
+   you are on counts as one - with the laps still to DRIVE underneath it,
+   to a tenth. CAN STAY OUT is also to a tenth and falls all the way round.
+
+   Top right of the title bar is the pit lane time being used, e.g.
+   "lane 36s Spa-Francorchamps". If it turns yellow and says "track not
+   recognised", the app fell back to the generic figure from your config -
+   see the pit lane section of README.md.
+
+   Near the end, once the tank can reach the line, the big number changes
+   to "TO FINISH - NEED": the %VE the rest of the race costs, not a level
+   to set in the pit menu. The RISKY column disappears with it.
 
    The number to read is the big one: the % VE to FILL TO - the level you
    leave the pit stall with, which is exactly what LMU's pit menu asks for.

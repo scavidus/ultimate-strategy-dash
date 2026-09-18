@@ -346,9 +346,11 @@ Le Mans. The track is recognised from the name the game reports, however it
 is spelled; the small print (`d`) shows which figure is in force and where it
 came from, e.g. `lane 36s Spa-Francorchamps`.
 
-A track it does not recognise falls back to `pit_lane_loss` and says so in
-the status strip. Add the lane length under `pit_lane_lengths` to fix that,
-keyed by any fragment of the reported name.
+**The figure in force is always on screen**, top right of the title bar:
+`lane 36s Spa-Francorchamps`. A track it does not recognise falls back to
+`pit_lane_loss` and says so there in yellow — `lane 45s config - track not
+recognised` — as well as in the status strip. Add the lane length under
+`pit_lane_lengths` to fix that, keyed by any fragment of the reported name.
 
 These are the times *spent* in the lane. The loss against staying out is a
 few seconds less, because the lane replaces a stretch of track that also
@@ -467,6 +469,20 @@ paces, the stop count assumed for the leader, the lane time, the odds) and a
 line the moment you enter or leave the pits. If a race ends a lap longer or
 shorter than the app said, this is what the reason is found in. Set
 `log_races` to `false` to switch it off.
+
+## When no stop is left
+
+Once what is in the tank reaches the line, the question stops being "what do
+I fill to" and becomes "does what I have get me there". The headline changes
+with it: **TO FINISH — NEED** and the %VE the rest of the race costs, with the
+laps still to run under it, and no RISKY column — there is no load to gamble
+on. The figure covers the recommended lap count, so it carries the extra lap
+if one is still on the cards.
+
+The last laps are run on an expired clock — a timed race ends on the leader's
+next crossing *after* the clock reaches zero — and the overlay keeps planning
+right through it. It says `race clock has run out - the flag falls on the
+leader's next crossing` in the strip while it does.
 
 ## Limits worth knowing
 

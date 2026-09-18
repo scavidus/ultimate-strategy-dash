@@ -39,8 +39,17 @@ class ClockMonitor:
 
     window: float = 12.0          # seconds of history to judge over
     min_span: float = 3.0         # need at least this much to say anything
+    # A clock at or below this has run out. Not a fault: a timed race ends
+    # when the leader next crosses the line AFTER the clock reaches zero, so
+    # the last minutes of every race are run on a clock reading zero.
+    expired_below: float = 1.0
     samples: deque = field(default_factory=deque)
     structural: Optional[str] = None
+    # True once the clock has been seen counting down at one second per
+    # second. It is what tells a clock that has run out from a clock field
+    # that reads zero because it was never found: the first was ticking a
+    # moment ago, the second never has.
+    verified: bool = False
     _clock: Callable[[], float] = field(default=time.monotonic, repr=False)
 
     def update(self, remaining: float, elapsed: float, leader_laps: int,
@@ -56,6 +65,14 @@ class ClockMonitor:
             )
         else:
             self.structural = None
+        rate = self.rate
+        if rate is not None and -1.35 <= rate <= -0.65:
+            self.verified = True
+
+    @property
+    def expired(self) -> bool:
+        """The clock has run out - which is a state, not a problem."""
+        return bool(self.samples) and self.samples[-1][1] <= self.expired_below
 
     @property
     def rate(self) -> Optional[float]:
@@ -71,6 +88,16 @@ class ClockMonitor:
         """(ok, why). ok is None while there is not yet enough to judge."""
         if self.structural:
             return False, self.structural
+        if self.expired:
+            # A clock resting at zero looks exactly like a stopped one, and
+            # for two races running it was reported as "not counting down -
+            # the game is paused, or the clock field is wrong" through the
+            # final laps, which is when the numbers matter most. The race is
+            # not over: the leader still has a lap to finish.
+            if self.verified:
+                return True, ""
+            return False, ("race clock reads zero and was never seen counting "
+                           "down - the clock field is wrong")
         rate = self.rate
         if rate is None:
             return None, "race clock not yet verified"
@@ -315,6 +342,7 @@ class Estimate:
     refuel_stops_seen: int = 0
     clock_ok: Optional[bool] = None      # None = not yet verified
     clock_problem: str = ""
+    clock_expired: bool = False          # run out; the flag is on its way
     my_pace_mismatch: Optional[tuple] = None
     leader_pace_mismatch: Optional[tuple] = None
     my_pace: Optional[float] = None
@@ -428,6 +456,7 @@ class Estimator:
             ok=True,
             clock_ok=clock_ok,
             clock_problem=clock_problem,
+            clock_expired=self.clock.expired,
             my_pace_mismatch=my_tr.pace_mismatch,
             leader_pace_mismatch=ld_tr.pace_mismatch,
             session_elapsed=snap.session_elapsed,
