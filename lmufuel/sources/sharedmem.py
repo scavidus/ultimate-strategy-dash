@@ -456,6 +456,8 @@ class LmuSharedMemorySource(TelemetrySource):
                 in_pits=bool(v.mInPits),
                 pit_state=int(v.mPitState),
                 finished=int(v.mFinishStatus) != 0,
+                stops_completed=int(v.mNumPitstops),
+                estimated_lap_time=float(v.mEstimatedLapTime),
             ))
 
         fuel = 0.0

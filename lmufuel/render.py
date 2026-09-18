@@ -297,13 +297,15 @@ def leader_stops_text(est) -> str:
         return "stops n/a (you lead)"
     n = getattr(est, "leader_stops_estimated", 0)
     basis = getattr(est, "leader_stops_basis", "guess")
+    done = getattr(est, "leader_stops_done", -1)
+    made = f" after {done}" if done >= 0 else ""
     if basis == "guess":
-        return f"stops {n}? guess (L to set)"
+        return f"stops {n}?{made} guess (L to set)"
     if basis == "energy":
         margin = getattr(est, "leader_stop_margin_laps", 0.0)
         doubt = "?" if getattr(est, "leader_stops_uncertain", False) else ""
-        return f"stops {n}{doubt} energy ({margin:+.1f} laps)"
-    return f"stops {n} {basis}"
+        return f"stops {n}{doubt}{made} energy ({margin:+.1f} laps)"
+    return f"stops {n}{made} {basis}"
 
 
 def leader_energy_text(est) -> str:
@@ -347,8 +349,10 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
         f"energy {est.energy:.1f} %"
         + (f"  {tank_sep} {tank_l}" if tank_l else "")
         + f"   use {per_lap} %/lap   at stop {plan.fuel_at_stop:.1f} %",
-        f"clock {clock(est.time_remaining)}   you {laptime(est.my_pace)}   "
-        f"leader {laptime(est.leader_pace)} ({est.leader_class or '?'})"
+        f"clock {clock(est.time_remaining)}   "
+        f"you {'~' if est.my_pace_estimated else ''}{laptime(est.my_pace)}   "
+        f"leader {'~' if est.leader_pace_estimated else ''}"
+        f"{laptime(est.leader_pace)} ({est.leader_class or '?'})"
         f"   {leader_stops_text(est)}",
         f"stop on {ordinal(plan.laps_before_stop)} crossing   "
         f"can stay out {stay_out_text(plan)} laps   "

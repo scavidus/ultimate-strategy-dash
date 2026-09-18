@@ -237,6 +237,11 @@ class LmuRestSource(TelemetrySource):
         "energy":     ["veFraction", "virtualEnergy", "virtualEnergyFraction",
                        "energyLevel", "nrg", "ve"],
         "finished":   ["finishStatus", "hasFinished", "finished"],
+        # Stops the game says this car has completed, and its own guess at a
+        # lap time. Both confirmed served; both only used where they beat
+        # what we can measure ourselves.
+        "stops":      ["pitstops", "pitStops", "numPitstops", "pitStopCount"],
+        "est_lap":    ["estimatedLapTime", "estLapTime", "estimatedLap"],
     }
     SESSION_FIELDS = {
         "elapsed":    ["currentEventTime", "currentET", "eventTime",
@@ -387,6 +392,8 @@ class LmuRestSource(TelemetrySource):
             lap_fraction_direct=fraction,
             energy_pct=(self._ve_scale(raw_energy)
                         if raw_energy is not None else None),
+            stops_completed=int(_num(find_key(row, f["stops"], -1), -1)),
+            estimated_lap_time=_num(find_key(row, f["est_lap"]), -1.0),
         )
 
     def refresh_fuel_ratio(self, now: float,

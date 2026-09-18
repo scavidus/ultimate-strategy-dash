@@ -263,6 +263,14 @@ it mid-race.
 Nothing is shown before that, deliberately - a fuel number invented from an
 incomplete lap is worse than no number.
 
+Lap times are the one exception: until someone has turned a clean lap the app
+falls back to the game's own estimate for the circuit, marked with a `~` in
+the small print and named in the status strip. It is replaced by the real
+thing on the first clean lap. Where the game reports one figure for the whole
+session rather than one per car, it is used for your car only — on the grid
+this was checked against, that shared figure was your pace, and handing it to
+a Hypercar leader would move their flag by a minute over a stint.
+
 | Key | Does |
 | --- | --- |
 | `+` / `-` | Pit on a later / earlier crossing of the line |
@@ -464,10 +472,14 @@ laps**. Their tank against the cost of the run to the flag gives the answer
 directly, with a margin in laps attached:
 
 ```
-stops 0 energy (+2.4 laps)     they get there on this tank, comfortably
-stops 1 energy (-2.8 laps)     they cannot; one more stop
-stops 0? energy (+0.3 laps)    too close to call
+stops 0 after 8 energy (+2.4 laps)   they get there on this tank, comfortably
+stops 1 after 2 energy (-2.8 laps)   they cannot; one more stop
+stops 0? after 1 energy (+0.3 laps)  too close to call
 ```
+
+"after N" is how many stops the game says they have already made — a count,
+not something the app had to witness, so it is right even if you started the
+overlay mid-race.
 
 Only the third case is a coin flip, and only while it stays close: inside
 ±0.6 of a lap a safety car or a bit of lifting flips it, so the odds carry

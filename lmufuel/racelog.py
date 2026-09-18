@@ -109,6 +109,14 @@ class RaceLog:
                 "ld_stops": est.leader_stops_estimated,
                 "ld_stops_basis": est.leader_stops_basis,
                 "ld_since_stop": est.leader_laps_since_stop,
+                # What the game says has actually happened, so a prediction
+                # can be checked against the event after the race.
+                "ld_stops_done": est.leader_stops_done,
+                "my_stops_done": est.my_stops_done,
+                "ld_margin": _r(est.leader_stop_margin_laps, 2),
+                "ld_energy": _r(est.leader_energy, 2),
+                "ld_burn": _r(est.leader_energy_per_lap, 3),
+                "pace_est": bool(est.my_pace_estimated or est.leader_pace_estimated),
                 "energy": round(est.energy, 2),
                 "energy_per_lap": _r(est.energy_per_lap, 3),
                 "fuel": round(est.fuel, 2),

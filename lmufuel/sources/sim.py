@@ -35,6 +35,7 @@ class SimCar:
     last_lap_time: float = -1.0
     best_lap_time: float = -1.0
     energy: float = VE_FULL    # % remaining
+    stops_completed: int = 0
     in_pits: bool = False
     pit_timer: float = 0.0
     refuelling: bool = False
@@ -73,6 +74,7 @@ class SimCar:
             # Come in when there is not enough energy for another lap and a bit.
             if self.energy < self.ve_per_lap * 1.6:
                 self.in_pits = True
+                self.stops_completed += 1
                 self.refuelling = True
                 self.refuel_target = VE_FULL
                 self.pit_timer = self.pit_lane_time
@@ -95,6 +97,10 @@ class SimCar:
             in_pits=self.in_pits,
             pit_state=3 if self.in_pits else 0,
             energy_pct=self.energy,
+            stops_completed=self.stops_completed,
+            # Per car here, so the estimator's per-car check passes: the
+            # real game may serve one figure for the whole session instead.
+            estimated_lap_time=self.base_lap,
         )
 
 
@@ -144,6 +150,10 @@ class SimSource(TelemetrySource):
                 stint = max(1.0, VE_FULL / c.ve_per_lap)
                 used = (c.laps_completed % stint) / stint
                 c.energy = max(c.ve_per_lap * 2.0, VE_FULL * (1.0 - used))
+                # ...and the stops that history implies. Without these a car
+                # joins on lap 100 claiming never to have pitted, which reads
+                # back as a hundred-lap stint.
+                c.stops_completed = int(c.laps_completed // stint)
             if c.is_player and player_energy is not None:
                 c.energy = player_energy
 

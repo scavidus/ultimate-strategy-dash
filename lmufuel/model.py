@@ -30,6 +30,16 @@ class CarSnapshot:
     in_pits: bool = False
     pit_state: int = 0
     finished: bool = False
+    # Stops this car has completed, as the game counts them (-1 = not
+    # reported). Cumulative, so it covers stops made before the app was
+    # started or while it was looking elsewhere, which watching the pit lane
+    # go by cannot.
+    stops_completed: int = -1
+    # The game's own estimate of a lap here, in seconds (-1 = not reported).
+    # Something to plan with before anyone has actually turned one. Whether
+    # it is per car or one figure for the session is not guaranteed, so the
+    # estimator checks rather than assuming - see `Estimator._per_car_estimates`.
+    estimated_lap_time: float = -1.0
     # How full this car's energy tank is, 0-100, or None when the source
     # does not say. Virtual energy where it is reported, fuel as a fraction
     # of the car's own capacity where it is not: both answer the question

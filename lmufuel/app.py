@@ -339,6 +339,13 @@ class Engine:
                     f"{who} reported lap time ({mm[0]:.1f}s) disagrees with "
                     f"the timed one ({mm[1]:.1f}s) - using the timed one"
                 ))
+        estimated = [who for who, flag in (("your", est.my_pace_estimated),
+                                           ("the leader's", est.leader_pace_estimated))
+                     if flag]
+        if estimated:
+            warnings.append(
+                f"{' and '.join(estimated)} lap time is the game's own estimate, "
+                f"not a lap anyone has turned - it firms up on the first clean one")
         if est.energy_provisional:
             warnings.append("energy use is a part-lap estimate - it firms up "
                             "when you next cross the line")

@@ -146,6 +146,19 @@ tank against distance into (stops, margin in laps), and only a margin inside
   a guess for the closing laps with the answer sitting in the leader's tank;
   the leader's remaining distance is worked from their lap fraction, so an
   expired clock simply means they are on their last lap.
+- **`pitstops` numbers each stop, and that number is the point.** A visit is
+  only worth a stint length if we know *which* stop it was: `L / N` for a
+  car taking its Nth stop at lap L folds in the ones made before we were
+  watching. A visit with no number attached (`pit_visit_counts` of -1) says
+  nothing — reading one as a first stop turned a car joining on lap 100 into
+  a hundred-lap stint. And the number is the one from AFTER the increment:
+  catching a car in the lane carries the count from before this stop.
+- **`estimatedLapTime` is a last resort only, and may not be per car.** On
+  the confirmed grid every car reported the same 141.4s, which was the
+  *player's* pace and not the Hypercar leader's 124s, so `_per_car_estimates`
+  checks whether the values vary before letting anyone but us use one.
+  Marked `my_pace_estimated` / `leader_pace_estimated`, shown with a `~`,
+  warned about, and dropped the moment a clean lap is timed.
 - **`veFraction` is the field**, confirmed on a live Spa grid: 36 of 36 cars
   served it, and it is genuinely separate from `fuelFraction` (the two differ
   by a factor of 1.06 to 1.27 across one grid, per car). `tests/test_rest_fields.py`
@@ -216,11 +229,6 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 
 - The refuel-rate learner has only been validated against the simulator.
 - Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
-- Unused fields the standings serve that may be worth having: `pitstops` (a
-  per-car count of completed stops — would give a stint length straight off,
-  where `PaceTracker.pit_visits` has to watch for one), and `estimatedLapTime`
-  (the same value for every car, so a track estimate rather than pace — a
-  possible fallback before any lap has been timed).
 - `cmd_discover` truncates the raw dump at 60 000 characters, which on a
   36-car grid cuts the standings off part way. Fine for reading field names,
   not for a full capture.

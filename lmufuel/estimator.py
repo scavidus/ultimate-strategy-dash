@@ -164,16 +164,34 @@ class PaceTracker:
     _lap_was_dirty: bool = False
     _crossing_at: Optional[float] = None
     pit_visits: list[int] = field(default_factory=list)   # lap numbers of stops
+    # The reported stop count AT each of those visits, or -1 where the game
+    # was not saying. A visit is only worth a stint length if we know which
+    # stop it was: seeing a car pit tells us nothing about the ones we were
+    # not there for.
+    pit_visit_counts: list[int] = field(default_factory=list)
+    # What the game says this car has completed, when it says anything
+    # (-1 = never reported). Cumulative, so it counts stops made before we
+    # were watching - which is the whole reason it is worth having.
+    stops_reported: int = -1
+    _stops_seen: Optional[int] = None
 
     def __post_init__(self) -> None:
         self.laps = deque(maxlen=self.window)
         self.measured = deque(maxlen=self.window)
 
     def update(self, car: CarSnapshot, session_elapsed: Optional[float] = None) -> None:
+        # The game's own count going up is a stop, full stop - more certain
+        # than catching the car in the pit lane between two polls.
+        if car.stops_completed >= 0:
+            self.stops_reported = car.stops_completed
+            if self._stops_seen is not None and car.stops_completed > self._stops_seen:
+                self._lap_was_dirty = True
+                self._note_visit(car.laps_completed, car.stops_completed)
+            self._stops_seen = car.stops_completed
+
         if car.in_pits or car.pit_state > 1:
             self._lap_was_dirty = True
-            if not self.pit_visits or self.pit_visits[-1] != car.laps_completed:
-                self.pit_visits.append(car.laps_completed)
+            self._note_visit(car.laps_completed, self.stops_reported)
 
         if self._last_lap_count is None:
             self._last_lap_count = car.laps_completed
@@ -194,6 +212,21 @@ class PaceTracker:
                 if 20.0 < gap < 1200.0:
                     self.measured.append(gap)
             self._crossing_at = session_elapsed
+
+    def _note_visit(self, lap: int, stop_number: int) -> None:
+        """Record a stop at `lap`, once, with which stop of theirs it was.
+
+        The highest number offered for the same lap wins. Catching a car in
+        the pit lane carries the count from BEFORE this stop, because the
+        game has not finished counting it yet; the increment a moment later
+        carries the right one. Take the later, or every stop is numbered as
+        the one before it and every stint comes out a stint too long.
+        """
+        if self.pit_visits and self.pit_visits[-1] == lap:
+            self.pit_visit_counts[-1] = max(self.pit_visit_counts[-1], stop_number)
+            return
+        self.pit_visits.append(lap)
+        self.pit_visit_counts.append(stop_number)
 
     @property
     def clean_laps(self) -> list[float]:
@@ -251,11 +284,23 @@ class PaceTracker:
 
     @property
     def stint_laps(self) -> Optional[int]:
-        """Typical laps between this car's pit stops, if it has shown us two."""
-        if len(self.pit_visits) < 2:
-            return None
+        """Typical laps between this car's pit stops.
+
+        Two observed visits give the gap between them directly. One visit is
+        enough when the game numbered it: a car taking its Nth stop at lap L
+        has averaged L/N per stint, which folds in the stops made before we
+        were watching. It has to be the stop's OWN number - a visit seen
+        with no count attached says nothing about how many came before it,
+        and reading one as the first turns a car joining on lap 100 into a
+        hundred-lap stint. Below that there is nothing honest to say.
+        """
         gaps = [b - a for a, b in zip(self.pit_visits, self.pit_visits[1:]) if b > a]
-        return int(statistics.median(gaps)) if gaps else None
+        if gaps:
+            return int(statistics.median(gaps))
+        if len(self.pit_visits) == 1 and self.pit_visit_counts[0] >= 1:
+            average = self.pit_visits[0] / self.pit_visit_counts[0]
+            return int(average) if average >= 1 else None
+        return None
 
 
 @dataclass
@@ -382,6 +427,11 @@ class Estimate:
     my_pace_mismatch: Optional[tuple] = None
     leader_pace_mismatch: Optional[tuple] = None
     my_pace: Optional[float] = None
+    # True when a pace is the game's own estimate rather than a lap anyone
+    # has actually turned. Shown with a "~", like a provisional energy
+    # figure, and replaced the moment a clean lap is timed.
+    my_pace_estimated: bool = False
+    leader_pace_estimated: bool = False
     my_sigma: float = 1.5
     my_fraction: float = 0.0
     my_laps_completed: int = 0
@@ -392,6 +442,8 @@ class Estimate:
     leader_class: str = ""
     leader_laps_completed: int = 0
     leader_stint_laps: Optional[int] = None
+    leader_stops_done: int = -1        # what the game says they have made
+    my_stops_done: int = -1
     leader_stops_estimated: int = 0
     # Where the stop count came from: "set" (config or hotkey), "energy"
     # (their own tank, measured), "stints" (their observed stint length), or
@@ -446,6 +498,20 @@ class Estimator:
         if slot not in self.pace:
             self.pace[slot] = PaceTracker()
         return self.pace[slot]
+
+    @staticmethod
+    def _per_car_estimates(cars) -> bool:
+        """Is the game's lap estimate per car, or one figure for everybody?
+
+        Checked rather than assumed. On the grid this was written against
+        every car reported the same 141.4s - which happened to be the
+        PLAYER'S pace, not the Hypercar leader's 124s. Handing the leader a
+        GT3 lap time would move their flag by a minute over a stint, so a
+        single shared value is only ever used for our own car.
+        """
+        seen = {round(c.estimated_lap_time, 2) for c in cars
+                if c.estimated_lap_time and c.estimated_lap_time > 0}
+        return len(seen) > 1
 
     def _burn(self, slot: int) -> ConsumptionTracker:
         if slot not in self.car_energy:
@@ -514,8 +580,24 @@ class Estimator:
         ld_tr = self._tracker(leader.slot_id)
         i_am_leader = leader.slot_id == me.slot_id
 
-        my_pace = my_tr.pace or (me.best_lap_time if me.best_lap_time > 0 else None)
-        ld_pace = ld_tr.pace or (leader.best_lap_time if leader.best_lap_time > 0 else None)
+        # The game's own lap estimate is the last resort, so that the app has
+        # something to show from the first frame instead of sitting on
+        # "waiting for your lap time" for the opening laps - which in the
+        # last race was a minute and a half after everything else was ready.
+        per_car_estimate = self._per_car_estimates(snap.cars)
+
+        def pace_for(car, tracker, is_me: bool) -> tuple[Optional[float], bool]:
+            measured = tracker.pace or (car.best_lap_time
+                                        if car.best_lap_time > 0 else None)
+            if measured:
+                return measured, False
+            estimate = car.estimated_lap_time
+            if estimate and estimate > 0 and (per_car_estimate or is_me):
+                return estimate, True
+            return None, False
+
+        my_pace, my_pace_est = pace_for(me, my_tr, True)
+        ld_pace, ld_pace_est = pace_for(leader, ld_tr, False)
 
         clock_ok, clock_problem = self.clock.verdict()
         est = Estimate(
@@ -546,6 +628,10 @@ class Estimator:
             refuel_measured=self.refuel.measured,
             refuel_stops_seen=len(self.refuel.rates),
             my_pace=my_pace,
+            my_pace_estimated=my_pace_est,
+            leader_pace_estimated=ld_pace_est,
+            my_stops_done=my_tr.stops_reported,
+            leader_stops_done=ld_tr.stops_reported,
             my_sigma=my_tr.sigma,
             my_fraction=me.lap_fraction(snap.track_length),
             my_laps_completed=me.laps_completed,
