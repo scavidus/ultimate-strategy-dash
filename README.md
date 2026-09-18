@@ -38,34 +38,40 @@ and no fuel ratio appears anywhere because there is nothing to convert.
 Everything else is identical — the lap count, the odds, the leader's stops,
 the margins. The maths never knew which unit it was in.
 
-**Set `tank_capacity`.** The REST API serves no tank size, so without it the
-app has no litres to work in — it falls back to planning in **percent of the
-tank**, which is labelled `% TANK` and never `L`, and says so in the strip.
-That still tells you everything except the number to type into the pit menu.
-One line in the config fixes it:
+**There is nothing to configure.** Both LMP2 chassis run a **75 litre** tank
+and LMP3 runs **100** — fixed by the regulations, not by the car, so the app
+knows them from the class name and needs no help. (LMP3 is the *larger* tank.
+It is the way round a guess gets wrong, which is why it is in the code and
+not in a note somewhere.)
+
+The small print under the headline says which tank the plan was built on:
+
+| | |
+|---|---|
+| `tank 75 L (LMP2 spec)` | the regulated figure above |
+| `tank 75 L (LMP2)` | your own `tank_capacities` entry matched |
+| `tank 75 L (car)` | the shared-memory plugin reported it — the only figure nobody had to type |
+| `tank 75 L (config)` | nothing could say what *this* car holds, so the class-agnostic `tank_capacity` stood in. The app warns you |
+
+**A class the app does not know** has no tank size anywhere: it then falls
+back to planning in **percent of the tank**, labelled `% TANK` and never `L`,
+which still tells you everything except the number to type into the pit menu.
+Give it the litres and it plans in litres. Either one figure:
 
 ```json
 "tank_capacity": 75.0
 ```
 
-**Race more than one of them?** One tank size is one car: an LMP3 planned on
-the LMP2's tank is wrong by about a fifth, quietly, which is the kind of error
-this app exists to avoid. So give the sizes per class instead, keyed by any
-fragment of the class name the game reports (`LMP2` matches `LMP2_ELMS`,
-longest match wins):
+...or, better, one per class — keyed by any fragment of the class name the
+game reports (`LMP2` matches `LMP2_ELMS`), longest match wins:
 
 ```json
-"tank_capacities": {"LMP2": 75.0, "LMP3": 63.0}
+"tank_capacities": {"LMP2 Pro": 70.0}
 ```
 
-Those numbers are examples, not gospel — **read your car's own tank size off
-the garage/setup screen** rather than trusting a figure from anywhere else.
-The small print under the headline says which one the plan was built on:
-`tank 75 L (LMP2)` means the LMP2 entry matched, `(config)` means it fell back
-to the single `tank_capacity`, and `(car)` means the shared-memory plugin
-reported it — that last one is the only figure nobody had to type. If
-`tank_capacities` is set and your class is not in it, the app says so in the
-warning strip instead of quietly planning on the fallback.
+`tank_capacities` beats everything except a tank the game itself reports, so
+it is also how you correct the app if it ever has a class wrong. Read the real
+figure off the car's garage/setup screen.
 
 ## Virtual energy, not litres
 
@@ -361,8 +367,8 @@ run.bat --write-config
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
-| `tank_capacity` | Litres. Only needed by the REST source when it reports fuel as a fraction |
-| `tank_capacities` | Litres per car class, e.g. `{"LMP2": 75.0, "LMP3": 63.0}`. Keys match any fragment of the reported class name, longest first. Beats `tank_capacity`; a tank the game itself reports beats both |
+| `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
+| `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — LMP2 (75) and LMP3 (100) are known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
 | `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
 | `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |

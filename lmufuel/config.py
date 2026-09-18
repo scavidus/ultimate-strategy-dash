@@ -16,16 +16,18 @@ VALID_SOURCES = {"auto", "rest", "sharedmem", "sim"}
 RUNTIME_ONLY_SOURCES = {"sim"}
 
 
-def capacity_for_class(car_class: str, table: dict,
-                       fallback: float = 0.0) -> tuple[float, str]:
-    """(litres, where it came from) for one car's class.
+# The classes whose tank is fixed by the regulations rather than by the car,
+# so the app can know them without being told. Both LMP2 chassis run a 75
+# litre tank; LMP3 runs 100 - larger, which is the way round nobody guesses.
+#
+# Only put a class here when every car in it carries the same tank. Anything
+# that varies by manufacturer belongs in the user's `tank_capacities`, where
+# a wrong figure is at least their own.
+TANK_CAPACITY_BY_CLASS = {"LMP2": 75.0, "LMP3": 100.0}
 
-    Keys are matched as fragments of the class name the game reports, so
-    "LMP2" finds "LMP2_ELMS". Longest match wins, so a "LMP2 Pro" entry beats
-    a plain "LMP2" one. With nothing matching, the single `tank_capacity`
-    stands in and says so - the caller can then warn rather than plan a race
-    on another car's tank.
-    """
+
+def _match(car_class: str, table: dict) -> tuple[int, float, str]:
+    """Longest key that appears in the class name: (length, litres, name)."""
     key = "".join(ch for ch in (car_class or "").lower() if ch.isalnum())
     best: tuple[int, float, str] = (0, 0.0, "")
     for name, litres in (table or {}).items():
@@ -36,8 +38,30 @@ def capacity_for_class(car_class: str, table: dict,
             continue
         if frag and frag in key and value > 0:
             best = max(best, (len(frag), value, str(name)))
+    return best
+
+
+def capacity_for_class(car_class: str, table: dict,
+                       fallback: float = 0.0) -> tuple[float, str]:
+    """(litres, where it came from) for one car's class.
+
+    Keys are matched as fragments of the class name the game reports, so
+    "LMP2" finds "LMP2_ELMS". Longest match wins, so a "LMP2 Pro" entry beats
+    a plain "LMP2" one.
+
+    The user's own table is asked first - it is the only place a car we have
+    never heard of can be described, and it must be able to correct us. Then
+    the classes whose tank the regulations fix, so an LMP2 needs no config at
+    all. The single `tank_capacity` is last, because it cannot know which car
+    it is being asked about; it says "config" so the caller can warn rather
+    than plan a race on another car's tank.
+    """
+    best = _match(car_class, table)
     if best[0]:
         return best[1], best[2]
+    spec = _match(car_class, TANK_CAPACITY_BY_CLASS)
+    if spec[0]:
+        return spec[1], f"{spec[2]} spec"
     return fallback, "config"
 
 
@@ -60,12 +84,15 @@ class Config:
     rest_base: str = "http://localhost:6397"
     tank_capacity: float = 0.0        # litres; 0 = take it from telemetry
     # One tank size is one car. Race an LMP2 and an LMP3 on the same config
-    # and the single figure above is wrong by half for one of them, quietly,
-    # which is the kind of error this app exists to avoid - so capacities can
-    # be given per class instead, keyed by any fragment of the class name the
-    # game reports ("LMP2" matches "LMP2_ELMS"). Preferred over the single
-    # figure - but not over a tank the game itself reports, which is the one
-    # nobody had to type. The REST API never reports one.
+    # and the single figure above is wrong by a quarter for one of them,
+    # quietly, which is the kind of error this app exists to avoid - so
+    # capacities can be given per class instead, keyed by any fragment of the
+    # class name the game reports ("LMP2" matches "LMP2_ELMS").
+    #
+    # Usually empty: LMP2 and LMP3 are known already (TANK_CAPACITY_BY_CLASS).
+    # This is for a class we do not know, or for correcting one we have wrong.
+    # It beats both of those and the single figure - but not a tank the game
+    # itself reports, which is the one nobody had to type.
     tank_capacities: dict = field(default_factory=dict)
     update_hz: float = 4.0
 

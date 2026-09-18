@@ -270,23 +270,26 @@ def reading_it(pdf: Pdf) -> None:
     shot(pdf, "manual-litres.png",
          "An Oreca: fill to 35 litres, which is 47% of its 75 litre tank.")
     pdf.para(
-        "Set tank_capacity in the config if the game does not report the tank "
-        "size - without it the app cannot tell you when a fill will not fit, "
-        "and it says so in the status strip.")
+        "There is nothing to configure. Both LMP2 chassis run a 75 litre tank "
+        "and LMP3 runs 100 - fixed by the regulations rather than by the car, "
+        "so the app knows them from the class name. Note that LMP3 is the "
+        "LARGER tank; it is the way round a guess gets wrong.")
     pdf.para(
-        "One tank size is one car, though. If you race both an LMP2 and an "
-        "LMP3, list them separately - the key is any part of the class name "
-        "the game reports, and the longest match wins:")
-    pdf.para('"tank_capacities": {"LMP2": 75.0, "LMP3": 63.0}', "F2", 9,
-             indent=14)
+        "The small print says which tank the plan was built on: \"(LMP2 spec)\" "
+        "is the regulated figure, \"(car)\" came from the game itself, "
+        "\"(LMP2)\" matched an entry of your own, and \"(config)\" means "
+        "nothing could size this car - the app warns you rather than quietly "
+        "planning on whatever the single tank_capacity happens to be.")
     pdf.para(
-        "Read the real figures off your car's garage screen; those are "
-        "examples. The small print says which tank the plan was built on - "
-        "\"tank 75 L (LMP2)\" matched that entry, \"(config)\" fell back to "
-        "the single tank_capacity, and \"(car)\" came from the game itself, "
-        "which is the only one nobody had to type. List some classes and race "
-        "one that is not among them and the app warns you rather than "
-        "quietly planning on another car's tank.")
+        "Only a class the app has never heard of needs a figure from you. One "
+        "per class, keyed by any part of the class name the game reports, and "
+        "it beats anything the app thinks it knows:")
+    pdf.para('"tank_capacities": {"LMP2 Pro": 70.0}', "F2", 9, indent=14)
+    pdf.para(
+        "Read the real figure off the car's garage screen. Without one the "
+        "app plans in PERCENT OF THE TANK instead, labelled % TANK and never "
+        "L, which tells you everything except the number to type into the pit "
+        "menu.")
 
     pdf.subheading("The small print")
     pdf.para("Press d for everything the numbers were worked out from.")

@@ -245,15 +245,15 @@ class Engine:
         # energy, so there is no ratio to read and nothing to convert: the
         # plan is already in the litres the pit menu wants.
         if not est.uses_energy:
-            if (est.limit_unit == "L" and cfg.tank_capacities
-                    and est.limit_capacity_from == "config"):
-                # Capacities are listed per class, and none of them is this
-                # car's: the generic figure is almost certainly another
-                # car's tank. Half a tank wrong is a race thrown away.
+            if est.limit_unit == "L" and est.limit_capacity_from == "config":
+                # LMP2 and LMP3 are known by class, and the game reports the
+                # tank when the plugin is in. Landing on the single figure
+                # means nobody could say what THIS car holds - and a quarter
+                # of a tank wrong is a race thrown away.
                 base_warnings.insert(0, (
-                    f"no tank size listed for class '{est.my_class}' - using "
-                    f"the generic tank_capacity of {est.limit_capacity:.0f} L, "
-                    f"which may be another car's"
+                    f"tank size for class '{est.my_class}' not known - using "
+                    f"the generic tank_capacity of {est.limit_capacity:.0f} L; "
+                    f"add the class to tank_capacities to be sure"
                 ))
             if est.limit_unit == "% tank":
                 base_warnings.insert(0, (

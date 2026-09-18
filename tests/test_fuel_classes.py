@@ -225,23 +225,19 @@ class TestTheWholePlan(unittest.TestCase):
         r = self.readout(capacity=75.0, capacity_from="LMP2")
         self.assertIn("tank 75 L (LMP2)", " ".join(detail_lines(r.plan, r.estimate)))
 
-    def test_an_unlisted_class_is_warned_about_not_planned_around(self):
-        # An LMP3 racing on a config that only names the LMP2 would otherwise
-        # be planned on 75 litres it does not have, silently.
-        r = self.readout(klass="LMP3", capacity=75.0, capacity_from="config",
-                         capacities={"LMP2": 75.0})
-        self.assertTrue(any("no tank size listed" in w and "LMP3" in w
+    def test_a_class_nobody_could_size_is_warned_about_not_planned_around(self):
+        # Landing on the class-agnostic figure means neither the game, the
+        # config nor the built-in table could say what this car holds.
+        r = self.readout(klass="LMP3", capacity=75.0, capacity_from="config")
+        self.assertTrue(any("not known" in w and "LMP3" in w
                             for w in r.warnings), r.warnings)
 
-    def test_a_listed_class_is_not_warned_about(self):
-        r = self.readout(klass="LMP2", capacity=75.0, capacity_from="LMP2",
-                         capacities={"LMP2": 75.0, "LMP3": 63.0})
-        self.assertFalse(any("no tank size listed" in w for w in r.warnings))
-
-    def test_nor_is_a_config_with_no_per_class_sizes_at_all(self):
-        # One car, one tank, one figure: nothing to be wrong about.
-        r = self.readout(klass="LMP2", capacity=75.0, capacity_from="config")
-        self.assertFalse(any("no tank size listed" in w for w in r.warnings))
+    def test_a_class_we_can_size_is_not_warned_about(self):
+        for whose in ("LMP2", "LMP2 spec", "car"):
+            with self.subTest(source=whose):
+                r = self.readout(klass="LMP2", capacity=75.0,
+                                 capacity_from=whose)
+                self.assertFalse(any("not known" in w for w in r.warnings))
 
 
 class TestWhichTankGoesWithWhichCar(unittest.TestCase):
@@ -253,32 +249,56 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
 
     def test_a_fragment_of_the_reported_class_matches(self):
         self.assertEqual(self.cap("LMP2_ELMS", {"LMP2": 75.0}), (75.0, "LMP2"))
-        self.assertEqual(self.cap("Ligier JS P320 LMP3", {"lmp3": 63.0}),
-                         (63.0, "lmp3"))
+        # ...whatever case the key is written in.
+        self.assertEqual(self.cap("Ligier JS P320 LMP3", {"lmp3": 96.0}),
+                         (96.0, "lmp3"))
 
     def test_the_longest_match_wins(self):
         # So a second LMP2 spec can be given without unsetting the first.
         table = {"LMP2": 75.0, "LMP2 Pro": 70.0}
         self.assertEqual(self.cap("Oreca LMP2 Pro-Am", table), (70.0, "LMP2 Pro"))
 
-    def test_the_single_figure_stands_in_and_says_so(self):
-        self.assertEqual(self.cap("LMP3", {"LMP2": 75.0}, 80.0), (80.0, "config"))
-        self.assertEqual(self.cap("LMP2", {}, 80.0), (80.0, "config"))
+    def test_the_regulated_classes_need_no_config_at_all(self):
+        # Both LMP2 chassis run 75 litres and LMP3 runs 100 - fixed by the
+        # regulations, so the app knows them. LMP3 is the LARGER tank, which
+        # is the way round a guess gets wrong.
+        self.assertEqual(self.cap("LMP2_ELMS", {}), (75.0, "LMP2 spec"))
+        self.assertEqual(self.cap("Ligier JS P320 LMP3", {}), (100.0, "LMP3 spec"))
+
+    def test_the_users_own_figure_can_correct_ours(self):
+        # If LMU ever ships a car we have wrong, the config must win.
+        self.assertEqual(self.cap("LMP3", {"LMP3": 95.0}), (95.0, "LMP3"))
+
+    def test_the_single_figure_is_the_last_resort_and_says_so(self):
+        self.assertEqual(self.cap("GTE", {"LMP2": 75.0}, 80.0), (80.0, "config"))
+        self.assertEqual(self.cap("Hypercar", {}, 80.0), (80.0, "config"))
         self.assertEqual(self.cap("", {"LMP2": 75.0}, 0.0), (0.0, "config"))
 
     def test_junk_in_the_table_is_skipped_not_planned_on(self):
         for bad in ("seventy five", None, 0.0, -75.0):
             with self.subTest(litres=bad):
+                # ...and it falls through to what we know, not to the junk.
                 self.assertEqual(self.cap("LMP2", {"LMP2": bad}, 80.0),
+                                 (75.0, "LMP2 spec"))
+                self.assertEqual(self.cap("GTE", {"GTE": bad}, 80.0),
                                  (80.0, "config"))
 
     def test_the_rest_source_resolves_it_per_class(self):
         from lmufuel.sources.rest import LmuRestSource
-        src = LmuRestSource("http://x", tank_capacity=100.0,
-                            tank_capacities={"LMP2": 75.0, "LMP3": 63.0})
-        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2"))
-        self.assertEqual(src.capacity_for("Duqueine M30 LMP3"), (63.0, "LMP3"))
-        self.assertEqual(src.capacity_for("Hypercar"), (100.0, "config"))
+        src = LmuRestSource("http://x", tank_capacity=110.0,
+                            tank_capacities={"LMP2 Pro": 70.0})
+        self.assertEqual(src.capacity_for("Oreca LMP2 Pro"), (70.0, "LMP2 Pro"))
+        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2 spec"))
+        self.assertEqual(src.capacity_for("Duqueine M30 LMP3"), (100.0, "LMP3 spec"))
+        self.assertEqual(src.capacity_for("Hypercar"), (110.0, "config"))
+
+    def test_an_lmp2_on_the_rest_api_gets_litres_with_an_empty_config(self):
+        # The API serves a 0-1 fraction and no tank size. Knowing the class
+        # is what turns that into the litres the pit menu asks for, instead
+        # of falling back to percent of the tank.
+        from lmufuel.sources.rest import LmuRestSource
+        src = LmuRestSource("http://x")
+        self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2 spec"))
 
 
 if __name__ == "__main__":

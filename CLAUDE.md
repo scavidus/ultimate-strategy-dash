@@ -60,20 +60,27 @@ These were each arrived at the hard way. Do not relax them without asking.
      Confirmed strings from a real Monza grid: `LMP2_ELMS` and `GT3` — the
      match is a substring, because neither is the name anyone expects.
    - **There is a third unit, `"% tank"`.** The REST API serves no tank size
-     at all, so an LMP2 reads 0.0 litres until `tank_capacity` is configured
-     — `interpret_fuel` cannot turn a 0-1 fraction into litres without one.
+     at all, so a car whose class nobody can size reads 0.0 litres —
+     `interpret_fuel` cannot turn a 0-1 fraction into litres without one.
      Rather than show nothing, the plan runs in percent of the tank, which
      every source and class can give. It is labelled `% TANK`, never `L`: a
      percentage typed into a menu asking for litres is a race thrown away.
    - **One tank size is one car.** `tank_capacity` is a single figure, so a
      driver who races both an LMP2 and an LMP3 has it wrong for one of them.
-     `config.capacity_for_class` matches `tank_capacities` keys as fragments
-     of the reported class, longest first; both sources use it, and the
-     resolved name rides along as `Snapshot.fuel_capacity_from` ->
-     `Estimate.limit_capacity_from` so the strip can read `tank 75 L (LMP2)`.
-     A capacity the game reports (`mFuelCapacity`) still wins — it is the one
-     number nobody had to type. Never invent a tank size for a car: it scales
-     every litre on screen, and the garage screen has the real one.
+     `config.capacity_for_class` resolves it from the class, in this order:
+     the user's `tank_capacities`, then `TANK_CAPACITY_BY_CLASS` (**LMP2 75 L,
+     LMP3 100 L** — fixed by the regulations, confirmed by the owner; LMP3 is the
+     *larger* tank, which is the way round a guess gets wrong), then the
+     single figure. Keys match as fragments of the reported class, longest
+     first. A capacity the game reports (`mFuelCapacity`) beats all of it —
+     the one number nobody had to type.
+   - Only add a class to `TANK_CAPACITY_BY_CLASS` when **every** car in it
+     carries the same tank, and only on a figure from the game or the person
+     racing it. Never invent one: it scales every litre on screen.
+   - The resolved name rides along as `Snapshot.fuel_capacity_from` ->
+     `Estimate.limit_capacity_from` so the strip reads `tank 75 L (LMP2 spec)`
+     / `(LMP2)` / `(car)` / `(config)`. Landing on `(config)` means nobody
+     could size this car, and `app.readout` warns rather than planning on it.
    - Never let `infer_from_capacity` fabricate a ratio for a fuel-only car.
      Dividing its litres by one gives a plausible-looking percentage that its
      pit menu has never heard of. `_litres_only` short-circuits that.
