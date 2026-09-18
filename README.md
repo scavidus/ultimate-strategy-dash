@@ -305,22 +305,31 @@ run.bat --write-config
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres. Only needed by the REST source when it reports fuel as a fraction |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
-| `window_w` / `window_h` | Window size in pixels. Unset: a quarter of the display it opens on |
+| `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
+| `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |
 | `scale` | Type size on top of whatever the window size implies. Default 1.0 |
 
 ### The window and the display
 
-Left to itself the overlay takes **a quarter of the monitor it opens on** —
-1280x720 on a 2560x1440 screen — and grows the type to match. It picks that
+Left to itself the overlay takes **an eighth of the monitor it opens on** —
+905x509 on a 2560x1440 screen — and scales the type to match. It picks that
 monitor from the position it was last quit at, so drag it where you want it
 once and it will size itself correctly from then on. Before it has ever been
 placed it uses the primary display, which on a triple-screen rig is the whole
 Surround array; pin `window_w` and `window_h` if that is not what you want.
 
+`window_fraction` is how much of that display to take, **as a fraction of its
+area** — which is how a window reads on a desk, and the reason halving it is
+0.125 rather than 0.25. Doubling the area is `0.25` (1280x720); halving it
+again is `0.0625`.
+
 The layout is drawn for that shape: the load you are reading on the left, the
 four supporting numbers in a block beside it, the call across the bottom above
-the margin bar. It is one layout at one set of proportions, grown or shrunk to
-whatever window it is given, down to a floor of 900x690.
+the margin bar. It is one layout at one set of proportions — type, gaps and
+all — scaled to whatever window it is given, between 0.65x and as large as you
+like. The floor is set by the chance-of-an-extra-lap cell: a font rounded down
+to whole points stops shrinking as fast as the box drawn around it, so that is
+the first thing to run out of room.
 
 The process declares itself DPI-aware at startup. Without that, Windows lays
 the window out in virtual pixels and stretches the result on any display not

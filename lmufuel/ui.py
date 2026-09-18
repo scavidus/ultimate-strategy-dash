@@ -6,6 +6,7 @@ small print exists but is hidden until you ask for it with `d`.
 """
 from __future__ import annotations
 
+import math
 import sys
 import tkinter as tk
 from tkinter import font as tkfont
@@ -20,10 +21,9 @@ from .render import (advice, detail_lines, fill_litres, fill_percent,
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
 
-# The size the layout was drawn at, and the size at which it only just fits:
-# below FIT_W x FIT_H the packer starves whichever widget was packed last.
-# Every font and fixed dimension in here is a multiple of BASE, so any other
-# window size is expressed as a scale factor rather than a second layout.
+# The size the layout was drawn at. Every font, gap and fixed dimension in
+# here is a multiple of it, so any other window size is a scale factor rather
+# than a second layout.
 #
 # 1280x720 is a quarter of a 2560x1440 monitor, which is where this runs. The
 # layout was drawn portrait once, for an overlay sitting on top of the game,
@@ -31,30 +31,54 @@ DEFAULT_WRAP = 460
 # enough to read is the wrong shape for a 16:9 box, and stretching one to fit
 # only buys white space.
 BASE_W, BASE_H = 1280, 720
-FIT_W, FIT_H = 900, 690
+
+# How much of the screen the window takes, as a fraction of its AREA. Area,
+# not edge length, because that is how a window reads on a desk: "half the
+# size" means half the area, which is 1/sqrt(2) - not a half - on each edge.
+# An eighth of a 2560x1440 monitor is 905x509.
+DEFAULT_SCREEN_FRACTION = 0.125
+
+# How far the layout shrinks. Measured, not chosen: below about 0.62 the
+# chance cell is no longer tall enough for the number in it, because a font
+# rounded down to whole points stops shrinking as fast as the box around it.
+# 0.65 keeps clear of that. (The paddings scale, so nothing else runs out.)
+MIN_SCALE = 0.65
 
 
-def quarter_of(screen_w: int, screen_h: int) -> tuple[int, int]:
-    """A quarter of the screen: half its width by half its height.
+def floor_size() -> tuple[int, int]:
+    """The smallest window the layout is drawn in: BASE at MIN_SCALE."""
+    return round(BASE_W * MIN_SCALE), round(BASE_H * MIN_SCALE)
+
+
+def window_for_screen(screen_w: int, screen_h: int,
+                      fraction: float = DEFAULT_SCREEN_FRACTION
+                      ) -> tuple[int, int]:
+    """A window covering `fraction` of the screen's area, in the screen's shape.
 
     The overlay has a monitor to itself, so it is sized from the display
-    rather than pinned to a resolution. Never smaller than the size the
-    layout was drawn at, however small the display claims to be.
+    rather than pinned to a resolution. Never smaller than `floor_size`,
+    however small the display claims to be.
     """
-    return max(BASE_W, screen_w // 2), max(BASE_H, screen_h // 2)
+    edge = math.sqrt(max(fraction, 0.0))
+    floor_w, floor_h = floor_size()
+    return (max(floor_w, round(screen_w * edge)),
+            max(floor_h, round(screen_h * edge)))
 
 
 def fit_scale(w: int, h: int) -> float:
-    """How much to grow the layout to fill a w x h window.
+    """What to scale the layout by to fill a w x h window.
 
     The smaller of the two ratios against the size the layout was drawn at,
     so that BASE_W x BASE_H is exactly 1.0 and nothing about the original
-    window changes. Growing by the larger ratio would push the bottom of the
+    window changes. Scaling by the larger ratio would push the bottom of the
     layout past the bottom of the window; the spare room on the other axis is
-    taken up by the frames that already stretch. Never shrinks - the layout
-    has a floor, and `minsize` is what keeps the window above it.
+    taken up by the frames that already stretch.
+
+    It shrinks as well as grows - one design at one set of proportions, at
+    whatever size it is given - but stops at MIN_SCALE, and `minsize` is then
+    what keeps the window from going below what the layout needs.
     """
-    return max(1.0, min(w / BASE_W, h / BASE_H))
+    return max(MIN_SCALE, min(w / BASE_W, h / BASE_H))
 
 
 def make_process_dpi_aware() -> bool:
@@ -221,6 +245,18 @@ class Overlay(tk.Tk):
 
     # -- layout ------------------------------------------------------------
 
+    def _pad(self, *values: int):
+        """A padding, scaled like everything else in here.
+
+        Fixed pixels would break the one rule this layout has: one design at
+        one set of proportions. They also cost more the smaller the window
+        gets - unscaled padding is what stopped the layout shrinking below
+        about seven tenths, because the gaps stayed the size they were while
+        the type around them did not. A non-zero gap never rounds to nothing.
+        """
+        out = tuple(max(1, round(v * self.ui_scale)) if v else 0 for v in values)
+        return out[0] if len(out) == 1 else out
+
     def _build(self) -> None:
         # Status strip: only for things worth warning about. It is packed
         # first so it keeps the bottom edge, and hidden altogether when there
@@ -230,21 +266,23 @@ class Overlay(tk.Tk):
         self.foot.pack(fill="x", side="bottom")
         self.lbl_status = tk.Label(self.foot, text="", bg=PANEL, fg=DIM,
                                    font=self.f_small, anchor="w", justify="left")
-        self.lbl_status.pack(fill="x", padx=12, pady=5)
+        self.lbl_status.pack(fill="x", padx=self._pad(12), pady=self._pad(5))
         self._status_shown = True
 
         bar = tk.Frame(self, bg=PANEL)
         bar.pack(fill="x")
         self.title_bar = bar
         tk.Label(bar, text="LMU FUEL", bg=PANEL, fg=DIM,
-                 font=self.f_small).pack(side="left", padx=12, pady=5)
+                 font=self.f_small).pack(side="left", padx=self._pad(12),
+                                         pady=self._pad(5))
         if cfg_source_is_sim(self.cfg):
             tk.Label(bar, text=" PRACTICE - SIMULATED RACE ", bg=BAD, fg="#1a0d0f",
-                     font=self.f_small).pack(side="left", padx=4, pady=4)
+                     font=self.f_small).pack(side="left", padx=self._pad(4),
+                                             pady=self._pad(4))
         self.lbl_risk = tk.Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip)
-        self.lbl_risk.pack(side="left", padx=10)
+        self.lbl_risk.pack(side="left", padx=self._pad(10))
         tk.Label(bar, text="x", bg=PANEL, fg=DIM, font=self.f_small,
-                 cursor="hand2").pack(side="right", padx=10)
+                 cursor="hand2").pack(side="right", padx=self._pad(10))
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
 
@@ -267,7 +305,8 @@ class Overlay(tk.Tk):
         # always green, RISKY always yellow, and each carries its own litres
         # and the lap count it covers - big, because that is the decision.
         head = tk.Frame(self.main, bg=BG)
-        head.grid(row=0, column=0, sticky="nsew", padx=(16, 8), pady=(6, 8))
+        head.grid(row=0, column=0, sticky="nsew",
+                  padx=self._pad(16, 8), pady=self._pad(6, 8))
         self.head = head
         self.col_safe = tk.Frame(head, bg=BG)
         self.col_safe.pack(side="left", fill="x", expand=True)
@@ -279,7 +318,9 @@ class Overlay(tk.Tk):
         self.lbl_add = tk.Label(row, text="--", bg=BG, fg=SAFE, font=self.f_huge)
         self.lbl_add.pack(side="left")
         self.lbl_unit = tk.Label(row, text="% VE", bg=BG, fg=DIM, font=self.f_unit)
-        self.lbl_unit.pack(side="left", padx=(8, 0), pady=(26, 0))
+        # The top pad sits the unit on the headline's baseline rather than
+        # its top, so it scales with the headline like everything else.
+        self.lbl_unit.pack(side="left", padx=self._pad(8, 0), pady=self._pad(26, 0))
         self.lbl_litres = tk.Label(self.col_safe, text="", bg=BG, fg=SAFE,
                                    font=self.f_litres, anchor="w")
         self.lbl_litres.pack(anchor="w")
@@ -297,7 +338,7 @@ class Overlay(tk.Tk):
                                       font=self.f_huge)
         self.lbl_add_risky.pack(side="left")
         tk.Label(row2, text="% VE", bg=BG, fg=DIM, font=self.f_unit).pack(
-            side="left", padx=(8, 0), pady=(26, 0))
+            side="left", padx=self._pad(8, 0), pady=self._pad(26, 0))
         self.lbl_litres_risky = tk.Label(self.col_risky, text="", bg=BG, fg=RISKY,
                                          font=self.f_litres, anchor="w")
         self.lbl_litres_risky.pack(anchor="w")
@@ -324,7 +365,7 @@ class Overlay(tk.Tk):
         self.chance_cell = tk.Frame(self.advice_box, bg=PANEL,
                                     width=self.cell_w, height=self.cell_h)
         self.chance_cell.pack_propagate(False)
-        self.chance_cell.pack(side="right", padx=(4, 0))
+        self.chance_cell.pack(side="right", padx=self._pad(4, 0))
         # Just the number, as large as the cell allows.
         self.lbl_chance = tk.Label(self.chance_cell, text="--", bg=PANEL, fg=FG,
                                    font=self.f_chance)
@@ -336,11 +377,11 @@ class Overlay(tk.Tk):
         self.lbl_advice = tk.Label(text_col, text="", bg=PANEL, fg=FG,
                                    font=self.f_advice, anchor="w", justify="left",
                                    wraplength=DEFAULT_WRAP)
-        self.lbl_advice.pack(fill="x", padx=12, pady=(8, 0))
+        self.lbl_advice.pack(fill="x", padx=self._pad(12), pady=self._pad(8, 0))
         self.lbl_advice_why = tk.Label(text_col, text="", bg=PANEL, fg=DIM,
                                        font=self.f_advice_sub, anchor="w",
                                        justify="left", wraplength=DEFAULT_WRAP)
-        self.lbl_advice_why.pack(fill="x", padx=12, pady=(2, 8))
+        self.lbl_advice_why.pack(fill="x", padx=self._pad(12), pady=self._pad(2, 8))
 
         # Four things worth a glance, in a 2x2 block beside the headline
         # rather than a row beneath it: on a 16:9 screen that is the width
@@ -349,7 +390,8 @@ class Overlay(tk.Tk):
         # much later the leader could finish before you owe a lap, and how
         # much earlier before you would have been spared one.
         tiles = tk.Frame(self.main, bg=BG)
-        tiles.grid(row=0, column=1, sticky="nsew", padx=(8, 12), pady=(6, 8))
+        tiles.grid(row=0, column=1, sticky="nsew",
+                   padx=self._pad(8, 12), pady=self._pad(6, 8))
         for col in range(2):
             tiles.columnconfigure(col, weight=1, uniform="tile")
         for row in range(2):
@@ -364,18 +406,20 @@ class Overlay(tk.Tk):
         self.details = tk.Frame(self, bg=BG)
         self.lbl_detail = tk.Label(self.details, text="", bg=BG, fg=DIM,
                                    font=self.f_small, anchor="w", justify="left")
-        self.lbl_detail.pack(fill="x", padx=16, pady=(0, 6))
+        self.lbl_detail.pack(fill="x", padx=self._pad(16), pady=self._pad(0, 6))
 
         # Where you sit between a knife edge and a wasted lap. Packed from the
         # bottom too, so a tall header can never push it off the window - the
         # packer would otherwise starve whichever widget was packed last.
         self.canvas = tk.Canvas(self, height=int(62 * self.ui_scale), bg=BG,
                                 highlightthickness=0)
-        self.canvas.pack(fill="x", side="bottom", padx=16, pady=(4, 10))
+        self.canvas.pack(fill="x", side="bottom",
+                         padx=self._pad(16), pady=self._pad(4, 10))
         self._last_bar = None
         self.canvas.bind("<Configure>", lambda e: self._redraw_bar())
         # Now the bar has the bottom edge, the call sits directly above it.
-        self.advice_box.pack(fill="x", side="bottom", padx=12, pady=(0, 10))
+        self.advice_box.pack(fill="x", side="bottom",
+                             padx=self._pad(12), pady=self._pad(0, 10))
         self._apply_details_visibility()
         # (the thresholds that used to sit here as small print are now tiles)
 
@@ -385,14 +429,15 @@ class Overlay(tk.Tk):
 
     def _tile(self, parent, row, col, caption):
         box = tk.Frame(parent, bg=TILE)
-        box.grid(row=row, column=col, sticky="nsew", padx=4, pady=4)
+        box.grid(row=row, column=col, sticky="nsew",
+                 padx=self._pad(4), pady=self._pad(4))
         val = tk.Label(box, text="--", bg=TILE, fg=FG, font=self.f_tile_val)
-        val.pack(expand=True, pady=(8, 0))
+        val.pack(expand=True, pady=self._pad(8, 0))
         # Captions wrap onto a second line rather than being cut off at the
         # tile edge; the width is refreshed on each render from the tile size.
         cap = tk.Label(box, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
                        justify="center", wraplength=int(200 * self.ui_scale))
-        cap.pack(expand=True, pady=(0, 8), padx=6)
+        cap.pack(expand=True, pady=self._pad(0, 8), padx=self._pad(6))
         return val, cap
 
     def _show_split(self, on: bool) -> None:
@@ -686,12 +731,16 @@ def run_window(cfg: Config, stop_in: int = 1,
     if cfg.window_w is None or cfg.window_h is None:
         at = ((cfg.window_x, cfg.window_y)
               if cfg.window_x is not None and cfg.window_y is not None else None)
-        cfg.window_w, cfg.window_h = quarter_of(*screen_size(at))
+        cfg.window_w, cfg.window_h = window_for_screen(
+            *screen_size(at), fraction=cfg.window_fraction)
 
     app = Overlay(cfg, stop_in=stop_in, config_path=config_path)
     # Tall enough for the SAFE / RISKY row without pushing the bar's caption
-    # under the status strip.
-    app.minsize(int(FIT_W * app.ui_scale), int(FIT_H * app.ui_scale))
+    # under the status strip - asked of the layout rather than derived from a
+    # constant, because the answer depends on the scale in force and a
+    # constant for it was quietly two pixels short.
+    app.update_idletasks()
+    app.minsize(app.winfo_reqwidth(), app.winfo_reqheight())
     app.geometry(f"{app.win_w}x{app.win_h}"
                  + (f"+{cfg.window_x}+{cfg.window_y}"
                     if cfg.window_x is not None and cfg.window_y is not None else ""))

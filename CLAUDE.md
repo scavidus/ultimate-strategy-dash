@@ -71,15 +71,24 @@ These were each arrived at the hard way. Do not relax them without asking.
    exists, red = the tank cannot hold it, neutral = prose. See `LEVEL_COLOUR`.
 10. **The app refuses to show a number it cannot stand behind** rather than
     guessing. "waiting for ..." is a feature.
-11. **One layout, grown to fit — never a second layout.** Every font and fixed
-    dimension in `ui.py` is a multiple of `BASE_W x BASE_H` (1280x720, a
-    quarter of the 1440p screen it runs on), and a window of any other size
-    is a scale factor (`fit_scale`) applied to that. `fit_scale(BASE_W,
-    BASE_H)` must stay exactly 1.0, or every existing window and the
-    screenshot in `docs/` silently change. It takes the *smaller* of the two
-    axis ratios: growing by the larger pushes the margin bar off the bottom.
-    If a size ever needs its own arrangement, change this one — do not add a
-    branch.
+11. **One layout, scaled to fit — never a second layout.** Every font *and
+    every gap* in `ui.py` is a multiple of `BASE_W x BASE_H` (1280x720), and
+    a window of any other size is a scale factor (`fit_scale`) applied to
+    that. `fit_scale(BASE_W, BASE_H)` must stay exactly 1.0, or every
+    existing window and the screenshot in `docs/` silently change. It takes
+    the *smaller* of the two axis ratios: scaling by the larger pushes the
+    margin bar off the bottom. If a size ever needs its own arrangement,
+    change this one — do not add a branch.
+    - Paddings go through `Overlay._pad`, never raw pixels. Unscaled gaps
+      cost proportionally more the smaller the window gets, and are what
+      stopped the layout going below about 0.7 before they were fixed.
+    - `MIN_SCALE` (0.65) is measured, not chosen: below ~0.62 the chance
+      cell can no longer hold its number, because a font rounded down to
+      whole points stops shrinking as fast as its box. Re-measure it if the
+      band changes; `tests/test_ui.py` pins it.
+    - `minsize` is asked of the built layout (`winfo_reqwidth/reqheight`),
+      not derived from a constant — a constant for it was two pixels short
+      at 0.707 and nobody would have noticed until the window was dragged.
 13. **The odds must carry the stops, not just the lap-time scatter.** The
     first real race ended one lap longer than a "<1%" allowed for. Scatter
     is a few seconds; a stop is forty, and the leader's count was a guess.

@@ -39,32 +39,58 @@ class TestWindowSizing(unittest.TestCase):
     No display needed: these are the arithmetic, not the widgets.
     """
 
-    def test_a_quarter_is_half_by_half(self):
-        from lmufuel.ui import quarter_of
-        self.assertEqual(quarter_of(2560, 1440), (1280, 720))
-        self.assertEqual(quarter_of(3840, 2160), (1920, 1080))
+    def test_a_fraction_is_of_the_area_not_the_edge(self):
+        # The one that is easy to get wrong: half the AREA is 1/sqrt(2) on
+        # each edge, about 0.707, not a half.
+        from lmufuel.ui import window_for_screen
+        self.assertEqual(window_for_screen(2560, 1440, 0.25), (1280, 720))
+        self.assertEqual(window_for_screen(2560, 1440, 0.125), (905, 509))
+        self.assertEqual(window_for_screen(2560, 1440, 1.0), (2560, 1440))
 
-    def test_a_quarter_never_goes_below_the_drawn_size(self):
-        from lmufuel.ui import BASE_H, BASE_W, quarter_of
-        self.assertEqual(quarter_of(800, 600), (BASE_W, BASE_H))
+    def test_the_default_is_half_the_area_of_a_quarter_screen(self):
+        from lmufuel.ui import DEFAULT_SCREEN_FRACTION, window_for_screen
+        quarter = window_for_screen(2560, 1440, 0.25)
+        default = window_for_screen(2560, 1440)
+        self.assertEqual(DEFAULT_SCREEN_FRACTION, 0.125)
+        self.assertAlmostEqual((default[0] * default[1])
+                               / (quarter[0] * quarter[1]), 0.5, places=2)
+
+    def test_it_keeps_the_shape_of_the_screen(self):
+        from lmufuel.ui import window_for_screen
+        w, h = window_for_screen(2560, 1440)
+        self.assertAlmostEqual(w / h, 2560 / 1440, places=2)
+
+    def test_a_window_never_goes_below_what_the_layout_needs(self):
+        from lmufuel.ui import floor_size, window_for_screen
+        self.assertEqual(window_for_screen(800, 600, 0.001), floor_size())
+
+    def test_the_floor_scales_by_exactly_the_minimum(self):
+        from lmufuel.ui import MIN_SCALE, fit_scale, floor_size
+        self.assertAlmostEqual(fit_scale(*floor_size()), MIN_SCALE, places=3)
 
     def test_the_drawn_size_scales_by_exactly_one(self):
         # The guard that keeps every existing window and screenshot honest:
-        # an unconfigured overlay must look exactly as it always has.
+        # an overlay at the drawn size must look exactly as it always has.
         from lmufuel.ui import BASE_H, BASE_W, fit_scale
         self.assertEqual(fit_scale(BASE_W, BASE_H), 1.0)
 
-    def test_it_grows_by_the_tighter_of_the_two_axes(self):
+    def test_it_scales_by_the_tighter_of_the_two_axes(self):
         # Twice the width but only one and a half times the height: height is
-        # what may be grown by, because anything more would push the margin
+        # what may be scaled by, because anything more would push the margin
         # bar off the bottom edge.
         from lmufuel.ui import BASE_H, BASE_W, fit_scale
         self.assertAlmostEqual(fit_scale(BASE_W * 2, int(BASE_H * 1.5)), 1.5,
                                places=3)
 
-    def test_it_never_shrinks(self):
-        from lmufuel.ui import fit_scale
-        self.assertEqual(fit_scale(200, 200), 1.0)
+    def test_it_shrinks_as_well_as_grows(self):
+        # Half the area is 1/sqrt(2) on each edge, and the type follows it.
+        from lmufuel.ui import fit_scale, window_for_screen
+        self.assertAlmostEqual(fit_scale(*window_for_screen(2560, 1440)),
+                               0.7071, places=3)
+
+    def test_it_stops_shrinking_at_the_floor(self):
+        from lmufuel.ui import MIN_SCALE, fit_scale
+        self.assertEqual(fit_scale(200, 200), MIN_SCALE)
 
 
 @unittest.skipUnless(has_display(), "needs a display")
@@ -427,20 +453,48 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             app.destroy()
 
     def test_everything_fits_at_the_floor(self):
-        from lmufuel.ui import FIT_H, FIT_W
-        with self.window(FIT_W, FIT_H) as app:
-            # What the layout asks for, against what minsize guarantees it.
-            # A shortfall here is the margin bar's caption sliding under the
-            # status strip, which is how this floor was arrived at.
-            self.assertLessEqual(app.winfo_reqheight(), FIT_H)
-            self.assertLessEqual(app.winfo_reqwidth(), FIT_W)
+        from lmufuel.ui import floor_size
+        w, h = floor_size()
+        with self.window(w, h) as app:
+            # What the layout asks for, against the smallest window it is
+            # ever drawn in. A shortfall here is the margin bar's caption
+            # sliding under the status strip.
+            self.assertLessEqual(app.winfo_reqheight(), h)
+            self.assertLessEqual(app.winfo_reqwidth(), w)
+
+    def test_the_chance_cell_still_holds_its_number_at_the_floor(self):
+        # What actually sets MIN_SCALE: a font rounded down to whole points
+        # stops shrinking as fast as the box drawn around it, so the cell is
+        # the first thing to run out of room on the way down.
+        from lmufuel.ui import floor_size
+        with self.window(*floor_size()) as app:
+            for font in (app.f_chance, app.f_chance_narrow):
+                app.lbl_chance.config(text="100%", font=font)
+                app.update_idletasks()
+                self.assertLessEqual(app.lbl_chance.winfo_reqheight(),
+                                     app.cell_h - 4)
 
     def test_nothing_is_starved_at_the_floor(self):
-        from lmufuel.ui import FIT_H, FIT_W
-        with self.window(FIT_W, FIT_H) as app:
-            self.assertGreater(app.canvas.winfo_height(), 40)
+        from lmufuel.ui import floor_size
+        w, h = floor_size()
+        with self.window(w, h) as app:
+            self.assertGreater(app.canvas.winfo_height(), 20)
             self.assertTrue(app.foot.winfo_manager())
-            self.assertGreater(app.head.winfo_height(), 200)
+            self.assertGreater(app.head.winfo_height(), 150)
+
+    def test_the_gaps_shrink_with_everything_else(self):
+        # Unscaled padding is what stopped the layout going below seven
+        # tenths: the gaps stayed put while the type around them shrank.
+        from lmufuel.ui import BASE_H, BASE_W
+        with self.window(BASE_W, BASE_H) as app:
+            self.assertEqual(app._pad(16), 16)
+            self.assertEqual(app._pad(16, 8), (16, 8))
+        with self.window(BASE_W // 2, BASE_H // 2) as app:
+            self.assertLess(app._pad(16), 16)
+            # A gap that exists must not round away to nothing, and one that
+            # does not exist must stay absent.
+            self.assertEqual(app._pad(0, 10)[0], 0)
+            self.assertGreaterEqual(app._pad(1), 1)
 
     def test_the_type_grows_with_a_bigger_window(self):
         from lmufuel.ui import BASE_H, BASE_W

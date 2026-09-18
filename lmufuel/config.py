@@ -99,12 +99,16 @@ class Config:
     scale: float = 1.0
     window_x: Optional[int] = None
     window_y: Optional[int] = None
-    # Window size. Left unset the overlay takes a quarter of the display it
-    # opens on. Pin both to size it by hand - worth doing on a multi-monitor
-    # rig, where the display it lives on may not be the one Windows calls
-    # primary and reports the size of.
+    # Window size. Left unset the overlay takes `window_fraction` of the
+    # display it opens on. Pin both to size it by hand - worth doing on a
+    # multi-monitor rig, where the display it lives on may not be the one
+    # Windows calls primary and reports the size of.
     window_w: Optional[int] = None
     window_h: Optional[int] = None
+    # How much of that display to take, as a fraction of its AREA - which is
+    # how a window reads on a desk. 0.125 is 905x509 on a 1440p screen; 0.25
+    # is twice the area, 1280x720. The type scales with it.
+    window_fraction: float = 0.125
 
     # One JSON line every couple of seconds with what each plan was built
     # from, plus a line on entering and leaving the pits. What a surprise at
