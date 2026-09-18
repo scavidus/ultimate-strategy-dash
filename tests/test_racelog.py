@@ -10,7 +10,8 @@ from lmufuel.racelog import RaceLog
 from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
 
 
-def live(in_pits=False):
+def live(in_pits=False, my_class="Hypercar", unit="%VE", tank=100.0,
+         tank_from=""):
     plan = plan_stop(
         now=100.0, time_remaining=1800.0,
         leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
@@ -22,6 +23,8 @@ def live(in_pits=False):
                    energy=30.0, energy_per_lap=7.4, fuel=25.2, fuel_ratio=0.84,
                    my_pace=232.0, leader_pace=208.0, leader_class="Hypercar",
                    my_fraction=0.6, leader_fraction=0.4, in_pits=in_pits,
+                   my_class=my_class, limit_unit=unit, limit_capacity=tank,
+                   limit_capacity_from=tank_from,
                    leader_stops_basis="guess")
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest: localhost:6397", pit_lane_text="36s Spa-Francorchamps",
@@ -61,6 +64,17 @@ class TestRaceLog(unittest.TestCase):
             self.assertIn(key, row, key)
         self.assertEqual(row["ld_stops_basis"], "guess")
         self.assertEqual(row["lane"], "36s Spa-Francorchamps")
+
+    def test_it_records_which_car_and_whose_tank_it_planned_on(self):
+        # Without these, a log cannot answer "did it recognise my car?" -
+        # which is the question six of them could not answer.
+        self.log.record(live(my_class="LMP2_ELMS", unit="L", tank=75.0,
+                             tank_from="LMP2 spec"))
+        (row,) = self.lines()
+        self.assertEqual(row["my_class"], "LMP2_ELMS")
+        self.assertEqual(row["unit"], "L")
+        self.assertEqual(row["tank"], 75.0)
+        self.assertEqual(row["tank_from"], "LMP2 spec")
 
     def test_it_is_throttled(self):
         self.assertTrue(self.log.record(live()))

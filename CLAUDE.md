@@ -77,6 +77,15 @@ These were each arrived at the hard way. Do not relax them without asking.
    - Only add a class to `TANK_CAPACITY_BY_CLASS` when **every** car in it
      carries the same tank, and only on a figure from the game or the person
      racing it. Never invent one: it scales every litre on screen.
+   - The match is on the class string, alnum-stripped both sides, so `LMP2`
+     catches `LMP2_ELMS`, `LMP2_WEC`, `LMP2 Pro-Am` and even `LMP 2`. Only
+     `LMP2_ELMS` and `GT3` are **confirmed** from a real grid (Monza); the
+     second LMP2 type's string has never been captured. A miss is not silent:
+     `limited_by_fuel`'s fallback still catches it (the REST API serves
+     `veFraction: 0.0` with a real `fuelFraction`, confirmed in the Monza
+     capture), so the plan stays in litres and the tank falls to `(config)`
+     with a warning. The race log now records `my_class`/`tank_from`, so the
+     next LMP2 race settles it.
    - The resolved name rides along as `Snapshot.fuel_capacity_from` ->
      `Estimate.limit_capacity_from` so the strip reads `tank 75 L (LMP2 spec)`
      / `(LMP2)` / `(car)` / `(config)`. Landing on `(config)` means nobody

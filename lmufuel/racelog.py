@@ -121,6 +121,13 @@ class RaceLog:
                 "energy_per_lap": _r(est.energy_per_lap, 3),
                 "fuel": round(est.fuel, 2),
                 "ratio": _r(est.fuel_ratio, 4),
+                # Which car the app thought it was planning for, and whose
+                # tank it used. Six race logs could not answer "did it
+                # recognise my LMP2?" because none of this was written down.
+                "my_class": est.my_class,
+                "unit": est.limit_unit,
+                "tank": _r(est.limit_capacity, 1),
+                "tank_from": est.limit_capacity_from,
                 "in_pits": bool(est.in_pits),
                 "i_lead": bool(est.i_am_leader),
             })
