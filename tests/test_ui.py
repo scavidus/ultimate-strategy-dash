@@ -155,8 +155,8 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update_idletasks()
         self.app.update()
 
-    def test_t_toggles_tyres_and_the_fill_card_says_so(self):
-        self.assertFalse(self.app.engine.tyres)
+    def test_t_cycles_tyres_and_the_tile_says_so(self):
+        self.assertEqual(self.app.engine.tyres, 0)
         # Off is stated too, not left blank, with the key that changes it.
         self.app._render(self.app.engine.readout())
         self.app.update()
@@ -167,11 +167,18 @@ class TestOverlayRenders(unittest.TestCase):
         # binding is checked and its handler called directly.
         self.assertTrue(self.app.bind("<Key-t>"))
         self.app._toggle_tyres()
-        self.assertTrue(self.app.engine.tyres)
+        self.assertEqual(self.app.engine.tyres, 4)
         self.app._render(self.app.engine.readout())
         self.app.update()
         self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
         self.assertEqual(cap.cget("text"), "+12s CONFIG  \u00b7  PRESS T TO SWITCH")
+        # Then two tyres, at the two-tyre time...
+        self.app._toggle_tyres()
+        self.app._render(self.app.engine.readout())
+        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
+        self.assertEqual(cap.cget("text"),
+                         "2 TYRES  \u00b7  +5s CONFIG  \u00b7  PRESS T TO SWITCH")
+        # ...then none again.
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
         self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
@@ -188,7 +195,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(cap.cget("text"),
                          "2 TYRES  \u00b7  +5s CONFIG  \u00b7  FROM PIT MENU")
         self.app._toggle_tyres()
-        self.assertFalse(self.app.engine.tyres)
+        self.assertEqual(self.app.engine.tyres, 0)
         self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=0)
         self.app._render(self.app.engine.readout())
         self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")

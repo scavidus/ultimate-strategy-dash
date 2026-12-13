@@ -161,13 +161,14 @@ class Engine:
             default_litre_rate=max(0.1, cfg.refuel_litres_per_second),
         )
         self.laps_before_stop = 1
-        # Tyres at the stops ahead: the driver's call, so it is asked rather
+        # Tyres at the stops ahead by the T key - 0, 4 or 2 - used only while
+        # the pit menu cannot be read. The driver's call, so it is asked rather
         # than guessed. Off is the safe side for fuel - a stop planned short
         # can only overstate the laps, never leave you a lap light.
-        self.tyres = False
-        # The tyres the pit menu was set to while the car was in the pits, so
-        # a stop changing only two is not remembered as a full change.
-        self._menu_tyres_at_stop: Optional[int] = None
+        self.tyres = 0
+        # The tyres planned while the car was in the pits, so a stop
+        # changing only two is not remembered as a full change.
+        self._tyres_at_stop: Optional[int] = None
         self.warnings: list[str] = []
         # In memory until a source is connected with logging on: an engine
         # built bare, as the tests do, must never read or write your folder.
@@ -245,8 +246,8 @@ class Engine:
             self._last_snapshot = snap
             self._last_read = time.monotonic()
             me = snap.player
-            if me is not None and me.in_pits and snap.pit_menu_tyres is not None:
-                self._menu_tyres_at_stop = snap.pit_menu_tyres
+            if me is not None and me.in_pits:
+                self._tyres_at_stop = self.tyre_plan()[0]
             self._note_usability(snap)
         return snap
 
@@ -291,7 +292,21 @@ class Engine:
         menu = snap.pit_menu_tyres if snap is not None else None
         if menu is not None:
             return max(0, min(4, int(menu))), "menu"
-        return (4 if self.tyres else 0), "key"
+        return max(0, min(4, self.tyre_plan_key())), "key"
+
+    # What T steps through: none, all four, two, none. Four first, as the
+    # usual change; two is one press further.
+    TYRE_KEY_CYCLE = {0: 4, 4: 2, 2: 0}
+
+    def cycle_key_tyres(self) -> int:
+        """The T key: none -> four -> two -> none. Returns the new count."""
+        self.tyres = self.TYRE_KEY_CYCLE.get(self.tyre_plan_key(), 0)
+        return self.tyres
+
+    def tyre_plan_key(self) -> int:
+        """The T key's count; an on/off from older callers reads as 4 or 0."""
+        key = self.tyres
+        return (4 if key else 0) if isinstance(key, bool) else int(key)
 
     def tyre_time_for(self, count: int) -> tuple[float, str]:
         """Seconds changing `count` tyres adds to a stop, and the source."""
@@ -314,7 +329,7 @@ class Engine:
         if stop is not None and stop is not self._stop_seen:
             self._stop_seen = stop
             # A one- or two-tyre stop is not a full change; not remembered.
-            partial = self._menu_tyres_at_stop in (1, 2)
+            partial = self._tyres_at_stop in (1, 2)
             if stop.service_bound and not partial:
                 self.learned.add_tyre_change(self._my_class(), stop.service)
 

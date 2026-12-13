@@ -380,7 +380,7 @@ def keys(pdf: Pdf) -> None:
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
         ("t", "Only when the pit menu cannot be read: tyres at the stops "
-              "ahead, on or off. Off by default and not "
+              "ahead, cycling none, 4 tyres, 2 tyres, none. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
               "own measured tyre changes, this race or earlier ones, or 12 s until "
               "there are any. The third tile says which: TYRE CHANGE PLANNED or "

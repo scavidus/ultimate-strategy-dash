@@ -41,7 +41,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   588 tests. UI tests need a display and skip without one.
+tests/                   589 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -160,8 +160,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    unreadable; row names "TIRES:"/"FL TIRE:" with "No Change" are from
    simdex-org/pit-wall and NOT yet verified on a live game). NEVER call or
    GET `loadPitMenu` - it writes the menu. Only when the menu is None does
-   the `t` toggle decide (`Engine.tyres`, four or none, off by default,
-   never persisted); `Engine.tyre_plan` picks. The third tile states it -
+   the `t` key decide (`Engine.tyres`: 0 -> 4 -> 2 -> 0 via
+   `cycle_key_tyres`, off by default, never persisted); `Engine.tyre_plan` picks. The third tile states it -
    TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - with FROM PIT MENU or
    PRESS T TO SWITCH. One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or

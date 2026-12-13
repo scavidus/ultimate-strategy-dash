@@ -766,7 +766,7 @@ class Overlay(tk.Tk):
         """
         if getattr(self, "_tyres_from_menu", False):
             return          # the pit menu decides while it can be read
-        self.engine.tyres = not self.engine.tyres
+        self.engine.cycle_key_tyres()
 
     def _quit(self) -> None:
         self.cfg.window_x, self.cfg.window_y = self.winfo_x(), self.winfo_y()

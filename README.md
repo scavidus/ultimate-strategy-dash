@@ -413,7 +413,7 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead, on / off — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
+| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -559,7 +559,8 @@ the third tile follows: **TYRE CHANGE PLANNED** (`2 TYRES · +5s CONFIG · FROM
 PIT MENU` when only two) or **NO TYRE CHANGE PLANNED**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
 or a game build that names its rows differently — the tile says `PRESS T TO
-SWITCH` and **`t`** decides instead: four tyres or none.
+SWITCH` and **`t`** decides instead, cycling none → four tyres → two tyres →
+none.
 
 - The stop is then charged the fuelling plus the tyre change:
   `tyre_change_time_two` (5 s) for one or two tyres, and for three or four

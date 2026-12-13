@@ -249,8 +249,16 @@ class TestSessions(unittest.TestCase):
 class TestTheTyreKey(unittest.TestCase):
     def test_tyres_are_off_until_asked_for(self):
         eng = Engine(Config(source="sim", log_races=False))
-        self.assertFalse(eng.tyres)
+        self.assertEqual(eng.tyres, 0)
         self.assertEqual(eng.tyre_time(), (12.0, "12s config"))
+
+    def test_t_cycles_none_four_two_none(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        seen = [eng.cycle_key_tyres() for _ in range(4)]
+        self.assertEqual(seen, [4, 2, 0, 4])
+        eng.tyres = 2
+        self.assertEqual(eng.tyre_plan(), (2, "key"))
+        self.assertEqual(eng.tyre_time_for(2), (5.0, "5s config"))
 
     def test_a_measured_tyre_stop_replaces_the_config_figure(self):
         eng = Engine(Config(source="sim", log_races=False))
@@ -280,14 +288,16 @@ class TestThePitMenuDecidesTyres(unittest.TestCase):
     def test_the_menu_beats_the_key(self):
         eng = self.engine(4)
         self.assertEqual(eng.tyre_plan(), (4, "menu"))
-        eng.tyres = True
+        eng.tyres = 4
         self.assertEqual(self.engine(0).tyre_plan(), (0, "menu"))
 
     def test_the_key_only_stands_in_when_the_menu_cannot_be_read(self):
         eng = self.engine(None)
         self.assertEqual(eng.tyre_plan(), (0, "key"))
-        eng.tyres = True
+        eng.tyres = 4
         self.assertEqual(eng.tyre_plan(), (4, "key"))
+        eng.tyres = 2
+        self.assertEqual(eng.tyre_plan(), (2, "key"))
 
     def test_two_tyres_take_the_two_tyre_time(self):
         eng = self.engine(2)
@@ -299,12 +309,12 @@ class TestThePitMenuDecidesTyres(unittest.TestCase):
         from lmufuel.energy import StopRecord
         eng = self.engine(2)
         eng._my_class = lambda: "GT3"
-        eng._menu_tyres_at_stop = 2
+        eng._tyres_at_stop = 2
         eng.estimator.service.last_stop = StopRecord(30.0, 20.0, 50.0, True,
                                                      service=6.0)
         eng._harvest()
         self.assertIsNone(eng.learned.tyre_change("GT3"))
-        eng._menu_tyres_at_stop = 4
+        eng._tyres_at_stop = 4
         eng.estimator.service.last_stop = StopRecord(38.0, 20.0, 50.0, True,
                                                      service=13.0)
         eng._harvest()
