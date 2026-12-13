@@ -10,6 +10,7 @@ import os
 import unittest
 
 from lmufuel.render import wrap_width
+from lmufuel.ui import FG
 
 
 def has_display():
@@ -140,7 +141,7 @@ class TestOverlayRenders(unittest.TestCase):
         r = self.app.engine.readout()
         self.app._render(r)
         self.app.update()
-        self.assertEqual(self.app.lbl_tyres.cget("text"), "tyres 49s config")
+        self.assertEqual(self.app.lbl_tyres.cget("text"), "TYRES 49s config")
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
         self.assertEqual(self.app.lbl_tyres.cget("text"), "")
@@ -362,7 +363,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_risk.cget("fg"), RISKY)          # chip too
         self.assertEqual(self.app.tile_laps[0].cget("fg"), RISKY)      # and the tile
         self.assertEqual(self.app.advice_text_col.cget("bg"), PANEL)
-        self.assertEqual(self.app.lbl_advice.cget("fg"), "#e8edf2")    # neutral prose
+        self.assertEqual(self.app.lbl_advice.cget("fg"), FG)          # neutral prose
         # Settled: the cell goes green to match the one green number.
         p0 = plan_stop(now=0.0, time_remaining=2100.0, leader=CarTiming(0.5, 210.0),
                        me=CarTiming(0.20, 210.0), fuel_now=25.0, settings=S,
@@ -556,14 +557,17 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         for bigger, smaller in zip(big, small):
             self.assertGreater(bigger, smaller)
 
-    def test_the_two_columns_keep_their_three_to_two_split(self):
+    def test_the_two_cards_keep_their_three_to_two_split(self):
         from lmufuel.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
-            head = app.head.winfo_width()
+            fill = app.fill_card.winfo_width()
+            strat = app.strat.winfo_width()
             tiles = app.tile_laps[0].master.master.winfo_width()
         # Weights alone would only divide the surplus; `uniform` is what
-        # holds the ratio, and four tiles ask for more than their share.
-        self.assertAlmostEqual(head / (head + tiles), 0.6, delta=0.04)
+        # holds the ratio, whatever the strategy text asks for.
+        self.assertAlmostEqual(fill / (fill + strat), 0.6, delta=0.02)
+        # And the tile row runs under both.
+        self.assertGreater(tiles, fill + strat)
 
     def test_the_call_sits_above_the_margin_bar(self):
         from lmufuel.ui import BASE_H, BASE_W

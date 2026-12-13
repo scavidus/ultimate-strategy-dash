@@ -97,6 +97,92 @@ def stay_out_text(plan) -> str:
     return f"{max(getattr(plan, 'laps_can_stay_out', 0.0), 0.0):.1f}"
 
 
+def burn_unit(est) -> str:
+    """Per-lap use in the unit the stint is planned in."""
+    unit = getattr(est, "limit_unit", "%VE")
+    return {"%VE": "%/lap", "L": "L/lap"}.get(unit, "%/lap")
+
+
+def lap_number(est, crossing: int) -> int:
+    """The lap you finish on at the k-th crossing from now."""
+    return int(getattr(est, "my_laps_completed", 0) or 0) + max(int(crossing), 1)
+
+
+@dataclass
+class StrategyView:
+    """The strategy panel as words and numbers - three questions, answered.
+
+    How many stops are left. Can saving fuel take one away, and what burn
+    does that take. What to fill to at the last one.
+    """
+
+    stops: str                 # "2"
+    stops_note: str            # "next by the end of lap 31"
+    save_state: str            # "save", "hold", "none", "impossible", "done"
+    save_title: str
+    save_line: str
+    save_note: str
+    last_state: str            # "next", "projected", "done"
+    last_value: str            # "79", or "--"
+    last_note: str
+
+
+def strategy_view(plan, est) -> Optional[StrategyView]:
+    g = getattr(plan, "strategy", None)
+    if g is None:
+        return None
+    per = burn_unit(est)
+    now = f"{g.now_per_lap:.2f}"
+
+    if g.stops_left == 0:
+        stops_note = f"the tank reaches the flag, {g.spare_laps:.1f} laps spare"
+    else:
+        lap = lap_number(est, plan.latest_possible_stop)
+        stops_note = f"next by the end of lap {lap} at the latest"
+
+    sv = g.save
+    if g.hold_per_lap is not None and g.hold_per_lap < g.now_per_lap * 1.06:
+        # The plan you are on only just works: the number to drive to.
+        state, title = "hold", "HOLD YOUR BURN"
+        line = f"at most {g.hold_per_lap:.2f} {per}  (now {now})"
+        note = ("or you will need another stop" if g.stops_left == 0
+                else f"or you will need a stop more than {g.stops_left}")
+    elif sv is not None and sv.feasible:
+        state = "save"
+        title = ("SAVE FUEL: NO STOP" if sv.stops == 0
+                 else f"SAVE FUEL: {sv.stops} STOP{'S' if sv.stops != 1 else ''}")
+        line = (f"burn {sv.target_per_lap:.2f} {per} or less  "
+                f"(now {now}, -{sv.save_fraction * 100:.0f}%)")
+        note = (f"{sv.laps_per_stint:.1f} laps a stint  -  "
+                f"saves about {sv.gain_seconds:.0f}s")
+    elif sv is not None:
+        state, title = "impossible", "NO FUEL SAVE"
+        line = (f"a stop fewer needs {sv.laps_per_stint:.1f} laps a stint "
+                f"of saving")
+        note = f"more than the {g.max_save_laps:.0f} you allow"
+    else:
+        # No stop to save: what is left is how hard you can push.
+        state, title = "done", "FUEL TO SPARE"
+        line = f"{g.spare_laps:.1f} laps of fuel spare at the flag"
+        note = f"you can burn up to {g.limit_per_lap:.2f} {per}"
+
+    ls = g.last_stop
+    if ls is None:
+        last_state, last_value = "done", "--"
+        last_note = "no stop left to make"
+    elif ls.is_next:
+        last_state, last_value = "next", fill_percent(ls.fill_to)
+        last_note = "THIS stop"
+        if fill_percent(ls.fill_to_exact) != last_value:
+            last_note += f"  -  {fill_percent(ls.fill_to_exact)} if you gamble"
+    else:
+        last_state, last_value = "projected", fill_percent(ls.fill_to)
+        last_note = (f"about the end of lap {lap_number(est, ls.crossing)}  -  "
+                     f"projected, firms up")
+    return StrategyView(str(g.stops_left), stops_note, state, title, line,
+                        note, last_state, last_value, last_note)
+
+
 def clock(seconds: float) -> str:
     """Race clock: h:mm:ss, or m:ss when under an hour."""
     if seconds is None:
@@ -480,6 +566,17 @@ def format_readout(r: Readout, width: int = 66) -> str:
     basis = f"{int(p.confidence * 100)}% confidence" if p.distribution_available \
         else "planning estimate"
     out.append(f"  Covers {p.recommended_laps} more {plural} ({basis}). {why}.")
+    view = strategy_view(p, e)
+    if view is not None:
+        out.append(f"  STRATEGY  {view.stops} stop(s) left - {view.stops_note}")
+        out.append(f"            {view.save_title}: {view.save_line}"
+                   + (f" ({view.save_note})" if view.save_note else ""))
+        if view.last_value != "--":
+            out.append(f"            LAST STOP fill to {view.last_value} - "
+                       f"{view.last_note}")
+    if getattr(r, "pit_stop", False):
+        out.append(f"  IN THE PITS - plan held from pit entry; in the tank "
+                   f"now {r.pit_level:.1f}")
     out.append("")
 
     to_go = to_run_text(p)

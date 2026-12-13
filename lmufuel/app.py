@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
-from .config import Config
+from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import Estimate, Estimator
+from .learned import LearnedStore, default_learned_path
 from .model import Snapshot
 from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
@@ -37,6 +38,11 @@ class Readout:
     # are charged at with where that came from: "52s measured", "49s config".
     tyres: bool = False
     tyre_text: str = ""
+    # True from pit entry to pit exit, when the plan shown is the one made on
+    # the way in - held, so the number you are filling to cannot move under
+    # you - and `pit_level` is what is in the tank right now.
+    pit_stop: bool = False
+    pit_level: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -54,7 +60,8 @@ class PitLane:
 
 
 def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
-                     track_length: float = 0.0) -> PitLane:
+                     track_length: float = 0.0,
+                     measured: Optional[tuple[float, int]] = None) -> PitLane:
     """Time LOST to the lane at this track, or the configured fallback.
 
     Lost, not spent: `net_lane_loss` takes off the seconds you would have
@@ -66,6 +73,10 @@ def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
     less `pit_lane_loss` - laid on top of the same lane time we use.
     """
     leader_service = max(0.0, cfg.leader_pit_loss - cfg.pit_lane_loss)
+    # Your own stops beat any table: they are this lane, driven by you.
+    if measured is not None:
+        seconds, n = measured
+        return PitLane(seconds, seconds + leader_service, f"measured x{n}", True)
     name = match_track(track_name, cfg.pit_lane_lengths)
     if name is None:
         return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
@@ -152,6 +163,14 @@ class Engine:
         # can only overstate the laps, never leave you a lap light.
         self.tyres = False
         self.warnings: list[str] = []
+        # In memory until a source is connected with logging on: an engine
+        # built bare, as the tests do, must never read or write your folder.
+        self.learned = LearnedStore()
+        self._lane_seen = 0
+        self._stop_seen = None
+        self._pit_frozen: Optional[Readout] = None
+        self._prev_live: Optional[Readout] = None
+        self._prev_in_pits = False
         self._last_read = 0.0
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
@@ -164,6 +183,13 @@ class Engine:
             # Anything odd found in the config file is worth saying out loud.
             self.warnings = list(getattr(self.cfg, "load_notes", [])) + notes
         self._tried = [self.source.name]
+        # Never from the simulator: its lane and its stops are made up, and
+        # a made-up lane time remembered for a real track is a stop planned
+        # wrong in every race there.
+        if self.cfg.log_races and self.source.name != "sim":
+            self.learned = LearnedStore(
+                self.cfg.learned_file
+                or default_learned_path(default_config_path()))
         return self.source.describe()
 
     def _try_other_source(self) -> None:
@@ -227,22 +253,78 @@ class Engine:
             if self._unusable_frames > self.UNUSABLE_FRAMES_BEFORE_SWITCH:
                 self._try_other_source()
 
+    def _my_class(self) -> str:
+        me = self._last_snapshot.player if self._last_snapshot else None
+        return (me.car_class if me else "") or ""
+
     def tyre_time(self) -> tuple[float, str]:
-        """Seconds a stop with tyres stands still, and where that came from."""
+        """Seconds a stop with tyres stands still, and where that came from.
+
+        This race's tyre stops first, then the ones remembered for this
+        class from earlier races, then the config.
+        """
         service = self.estimator.service
         if service.measured is not None:
             return service.measured, (f"{service.measured:.0f}s measured "
                                       f"x{len(service.samples)}")
+        kept = self.learned.tyre_service(self._my_class())
+        if kept is not None:
+            return kept[0], f"{kept[0]:.0f}s remembered x{kept[1]}"
         return self.cfg.tyre_service_time, f"{self.cfg.tyre_service_time:.0f}s config"
 
+    def _harvest(self) -> None:
+        """Keep what this race measured about the stops, for the next one."""
+        snap = self._last_snapshot
+        track = snap.track_name if snap else ""
+        lane = self.estimator.lane.samples
+        for seconds in lane[self._lane_seen:]:
+            self.learned.add_lane_loss(track, seconds)
+        self._lane_seen = len(lane)
+        stop = self.estimator.service.last_stop
+        if stop is not None and stop is not self._stop_seen:
+            self._stop_seen = stop
+            if stop.service_bound:
+                self.learned.add_tyre_service(self._my_class(), stop.stationary)
+
     def readout(self) -> Readout:
-        r = self._readout()
+        self._harvest()
+        r = self._hold_in_the_pits(self._readout())
         r.tyres = self.tyres
         r.tyre_text = self.tyre_time()[1]
         # Nothing to log until a source is attached: an engine built bare,
         # as the tests do, must not leave files in the user's log folder.
         if self.log is not None and self.source is not None:
             self.log.record(r)
+        return r
+
+    def _hold_in_the_pits(self, r: Readout) -> Readout:
+        """From pit entry to pit exit, show the plan made on the way in.
+
+        At Watkins Glen the band changed its answer four times with the car
+        standing in the box: the line is crossed in the lane, which moved
+        "the next crossing" to the stop after this one, and once enough was
+        in, the stop still being made stopped costing anything. Nothing
+        learnt while stationary changes what to fill to, so nothing shown
+        is allowed to.
+        """
+        est = r.estimate
+        in_pits = bool(est is not None and est.in_pits)
+        if not in_pits:
+            self._pit_frozen = None
+        else:
+            if (self._pit_frozen is None and not self._prev_in_pits
+                    and self._prev_live is not None):
+                self._pit_frozen = self._prev_live
+            held = self._pit_frozen
+            if (held is not None and held.estimate is not None
+                    and est.session_elapsed + 30.0 < held.estimate.session_elapsed):
+                self._pit_frozen = held = None      # a new session, not a stop
+            if held is not None:
+                r = replace(held, estimate=est, snapshot=r.snapshot,
+                            pit_stop=True, pit_level=est.limit_level)
+        if r.ok and not in_pits:
+            self._prev_live = r
+        self._prev_in_pits = in_pits
         return r
 
     def _readout(self) -> Readout:
@@ -307,12 +389,13 @@ class Engine:
         snap = self._last_snapshot
         track_name = snap.track_name if snap else ""
         lane = resolve_pit_lane(cfg, track_name, my_pace or 0.0,
-                                snap.track_length if snap else 0.0)
+                                snap.track_length if snap else 0.0,
+                                measured=self.learned.lane_loss(track_name))
         if not lane.known and track_name:
             base_warnings.append(
                 f"pit lane time for '{track_name}' not known - using "
-                f"{lane.seconds:.0f}s from config; add its lane length under "
-                f"pit_lane_lengths")
+                f"{lane.seconds:.0f}s from config until your first stop here "
+                f"measures it")
 
         missing = [name for name, value in (
             ("fuel per lap" if not est.uses_energy else "energy per lap",
@@ -384,6 +467,7 @@ class Engine:
                 sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
                 confidence=cfg.confidence, mc_runs=cfg.mc_runs,
                 mc_max_laps=cfg.mc_max_laps,
+                max_save_laps=cfg.fuel_save_max_laps,
             )
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",

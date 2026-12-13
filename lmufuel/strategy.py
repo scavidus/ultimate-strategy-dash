@@ -265,6 +265,62 @@ class StopPlan:
     recommended_add: float = 0.0
     confidence: float = 0.0
     notes: list[str] = field(default_factory=list)
+    strategy: Optional[Strategy] = None
+
+
+@dataclass
+class FuelSave:
+    """Saving fuel on track to make one stop fewer.
+
+    Everything here is per lap of the WHOLE run to the flag, spread evenly:
+    a burn target you can hold, not a heroic last stint.
+    """
+
+    stops: int                 # the stops left if you save
+    laps: int                  # laps to the flag on that plan, covered
+    target_per_lap: float      # burn no more than this, every lap
+    now_per_lap: float         # what you are burning now
+    save_fraction: float       # 1 - target / now
+    laps_per_stint: float      # how far a stint has to stretch
+    feasible: bool             # within the most you are willing to save
+    gain_seconds: float        # the stop it saves, lane and service
+
+
+@dataclass
+class LastStop:
+    """The stop that takes you to the flag, and what to fill to there."""
+
+    crossing: int              # the k-th crossing from now
+    fill_to: float             # SAFE: covers any chance of an extra lap
+    fill_to_exact: float       # RISKY: the expected lap count
+    is_next: bool              # it is the stop being planned now
+    projected: bool            # worked out from further away: will move
+
+
+@dataclass
+class Strategy:
+    """The race from here: how many stops, can one be saved, the last fill."""
+
+    stops_left: int
+    spare_laps: float          # laps of fuel to spare on this stop count
+    # The most you can burn a lap and still make it on this stop count...
+    limit_per_lap: float
+    # ...and the same figure again when the spare is under a lap: the number
+    # to drive to when a save is already under way.
+    hold_per_lap: Optional[float]
+    now_per_lap: float
+    save: Optional[FuelSave]
+    last_stop: Optional[LastStop]
+    max_save_laps: float
+
+
+# The most laps of saving a stint is ever asked for. Beyond it a stint is
+# coasting, not racing - and a target nobody can hold is not a strategy.
+MAX_SAVE_LAPS_PER_STINT = 2.0
+# Odds on the last stop are worth having however far out it is, but not at
+# any cost: beyond this many laps the simulation is thinned to keep a frame
+# under a tenth of a second.
+MC_LAST_STOP_MAX_LAPS = 80
 
 
 def _laps_of_fuel_needed(laps_to_flag: int, laps_before_stop: int, s: FuelSettings) -> float:
@@ -333,25 +389,40 @@ def _add_for(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
 _MAX_LATER_STOPS = 60
 
 
-def stop_delays(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
-                add: float, s: FuelSettings) -> dict[int, float]:
-    """Every stop between now and the flag: crossing -> seconds lost there.
+@dataclass(frozen=True)
+class ChainStop:
+    """One stop between now and the flag, as it is expected to be made."""
+
+    crossing: int        # the k-th crossing from now
+    arrival: float       # in the tank on reaching the pumps
+    add: float           # put in
+    seconds: float       # lost to it: lane plus standing still
+
+    @property
+    def fill_to(self) -> float:
+        return self.arrival + self.add
+
+
+def stop_chain(laps_to_flag: int, first_at: int, fuel_at_first: float,
+               first_add: float, s: FuelSettings) -> list[ChainStop]:
+    """Every stop between now and the flag, the one being planned first.
 
     The stop being planned first, then each one the tank forces after it,
     placed on the latest crossing the fuel allows - which is how they are
-    actually made: at Road Atlanta the car came in on 2.1% and 1.4%.
+    actually made: at Road Atlanta the car came in on 2.1% and 1.4%. The
+    last one takes only what the rest of the race needs.
 
     Charging only the next stop is what made the lap count run long: with
     two stops left in a 2h24 race it was three laps over the real flag for
     the first forty laps, and lost a lap of that error at every stop made.
-    The stop after this one costs its lane and its service like any other.
     """
-    _, stationary = service_time(add, s)
-    delays = {laps_before_stop: s.pit_lane_loss + stationary}
+    arrival = max(fuel_at_first, 0.0)
+    _, stationary = service_time(first_add, s)
+    chain = [ChainStop(first_at, arrival, first_add, s.pit_lane_loss + stationary)]
     if s.tank_capacity <= 0:
-        return delays           # no tank size: nothing to say when it runs out
-    level = min(s.tank_capacity, max(fuel_at_stop, 0.0) + add)
-    at = laps_before_stop
+        return chain            # no tank size: nothing to say when it runs out
+    level = min(s.tank_capacity, arrival + first_add)
+    at = first_at
     # Never more stops than the race needs. Stopping early - "next crossing"
     # is the default long before the window opens - can force one extra
     # behind it, but nobody makes that stop: at Long Beach the car was told
@@ -360,9 +431,9 @@ def stop_delays(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
     # too many costs a lap of fuel you needed.
     # Counted from what is aboard now, a stop at a time each adding at most a
     # tankful: the fewest stops that reach the flag, whenever they are made.
-    total = (_laps_of_fuel_needed(laps_to_flag, laps_before_stop, s)
+    total = (_laps_of_fuel_needed(laps_to_flag, first_at, s)
              * s.fuel_per_lap + s.reserve)
-    shortfall = total - max(fuel_at_stop, 0.0)
+    shortfall = total - arrival
     later_allowed = max(0, math.ceil(shortfall / s.tank_capacity - 1e-9) - 1)
     for _ in range(min(later_allowed, _MAX_LATER_STOPS)):
         need = _laps_of_fuel_needed(laps_to_flag, at, s) * s.fuel_per_lap
@@ -377,9 +448,16 @@ def stop_delays(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
         rest = _laps_of_fuel_needed(laps_to_flag, nxt, s) * s.fuel_per_lap + s.reserve
         add_here = min(s.tank_capacity - arrival, max(0.0, rest - arrival))
         _, stationary = service_time(add_here, s)
-        delays[nxt] = delays.get(nxt, 0.0) + s.pit_lane_loss + stationary
+        chain.append(ChainStop(nxt, arrival, add_here, s.pit_lane_loss + stationary))
         level, at = arrival + add_here, nxt
-    return delays
+    return chain
+
+
+def stop_delays(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
+                add: float, s: FuelSettings) -> dict[int, float]:
+    """Every stop between now and the flag: crossing -> seconds lost there."""
+    return {c.crossing: c.seconds for c in
+            stop_chain(laps_to_flag, laps_before_stop, fuel_at_stop, add, s)}
 
 
 def _same_delays(a: dict[int, float], b: dict[int, float]) -> bool:
@@ -497,6 +575,7 @@ def plan_stop(
     mc_runs: int = 1500,
     mc_max_laps: int = 25,
     seed: Optional[int] = None,
+    max_save_laps: float = MAX_SAVE_LAPS_PER_STINT,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -597,14 +676,25 @@ def plan_stop(
     # from the end the lap count is dominated by traffic, stops and yellows
     # that no lap-time distribution captures - and the cost grows with every
     # lap simulated, which at 24 hours would stall the display.
-    distribution_available = not i_am_leader and laps_to_flag <= mc_max_laps
+    #
+    # Except at the LAST stop, wherever it falls: the fill is decided there
+    # and then, and "too early to call" is no answer. At Watkins Glen the
+    # last stop came 26 laps out, one past the old cut-off, and the band
+    # called the decision a planning estimate while it was being made.
+    final_stint = not tank_limited
+    distribution_available = not i_am_leader and (
+        laps_to_flag <= mc_max_laps
+        or (final_stint and laps_to_flag <= MC_LAST_STOP_MAX_LAPS))
     if i_am_leader:
         dist = {laps_to_flag: 1.0}
     elif distribution_available:
+        # Fewer runs the further out, so a frame costs about the same.
+        runs = (mc_runs if laps_to_flag <= mc_max_laps else
+                max(300, int(mc_runs * mc_max_laps / laps_to_flag)))
         dist = lap_count_distribution(
             now, time_remaining, leader, me, sigma_leader, sigma_me,
             my_stop_delays=delays,
-            runs=mc_runs, seed=seed,
+            runs=runs, seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
         )
     else:
@@ -703,7 +793,16 @@ def plan_stop(
             f"coin flip; press L to set them if you know"
         )
 
+    strategy = _strategy(
+        timeline=timeline, delays=delays if stopping else {},
+        fuel_now=fuel_now, me=me, s=settings, laps_to_flag=laps_to_flag,
+        rec_laps=rec_laps, laps_before_stop=laps_before_stop, latest=latest,
+        fill_safe=fill_level(rec_add), fill_exact=fill_level(add),
+        this_is_last=stopping and not tank_limited,
+        max_save_laps=max_save_laps)
+
     return StopPlan(
+        strategy=strategy,
         race_end=race_end,
         laps_to_flag=laps_to_flag,
         laps_before_stop=laps_before_stop,
@@ -745,3 +844,82 @@ def plan_stop(
         confidence=confidence,
         notes=notes,
     )
+
+
+def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
+              me: CarTiming, s: FuelSettings, laps_to_flag: int, rec_laps: int,
+              laps_before_stop: int, latest: int, fill_safe: float,
+              fill_exact: float, this_is_last: bool,
+              max_save_laps: float) -> Strategy:
+    """How many stops are left, whether saving fuel drops one, the last fill.
+
+    One sum answers both questions. With k stops still to make, the fuel
+    you can burn before the flag is what is aboard plus k tankfuls, less the
+    reserve and the lane crawl at each stop. Spread over the distance left
+    it gives the most you can burn a lap and still get there: above your
+    burn, k stops are enough; below it, they are not - and how far below is
+    how hard you would have to save.
+    """
+    b = s.fuel_per_lap
+    margin = max(0, rec_laps - laps_to_flag)       # the plan's safety lap
+    stops_left = len(delays)
+    ordered = sorted(delays)
+
+    def budget(k: int) -> float:
+        return fuel_now + k * s.tank_capacity - s.reserve - k * s.pit_lane_fuel
+
+    def distance(laps: int) -> float:
+        return max(1e-6, laps - me.lap_fraction)
+
+    spare = max(0.0, budget(stops_left) / b - distance(rec_laps))
+    limit = budget(stops_left) / distance(rec_laps)
+    hold = limit if spare < 1.0 else None
+
+    save = None
+    if stops_left >= 1 and s.tank_capacity > 0:
+        k = stops_left - 1
+        kept = {c: delays[c] for c in ordered[:k]}
+        laps_k = timeline(kept).my_laps_remaining + margin
+        target = budget(k) / distance(laps_k)
+        if target >= b:
+            stretch = 0.0
+        elif k == 0:
+            # Only this tank: it has to stretch by the laps it is short.
+            stretch = distance(laps_k) - budget(0) / b
+        else:
+            # A full stint at the target, against one at today's burn.
+            stretch = (s.tank_capacity / target - s.tank_capacity / b
+                       if target > 0 else float("inf"))
+        save = FuelSave(
+            stops=k, laps=laps_k, target_per_lap=max(0.0, target),
+            now_per_lap=b, save_fraction=max(0.0, 1.0 - target / b),
+            laps_per_stint=max(0.0, stretch),
+            feasible=target > 0 and stretch <= max_save_laps + 1e-9,
+            gain_seconds=sum(delays.values()) - sum(kept.values()),
+        )
+
+    last = None
+    if stops_left == 1 and this_is_last:
+        last = LastStop(laps_before_stop, fill_safe, fill_exact,
+                        is_next=True, projected=False)
+    elif stops_left >= 1:
+        # Projected from the next stop made as late as the fuel allows,
+        # which is how the stops are actually made. Also when there is only
+        # one stop left but the one being planned comes too early to be it:
+        # "stop on the next crossing" fourteen laps before the window would
+        # otherwise show the full tank a premature stop needs, not the
+        # two-thirds the real last stop will.
+        arrival = _fuel_at_stop(fuel_now, me.lap_fraction, latest, s)
+
+        def last_fill(laps: int) -> ChainStop:
+            first_add, _, _ = _add_for(laps, latest, arrival, s)
+            return stop_chain(laps, latest, arrival, first_add, s)[-1]
+
+        safe, exact = last_fill(rec_laps), last_fill(laps_to_flag)
+        last = LastStop(safe.crossing, safe.fill_to, exact.fill_to,
+                        is_next=False, projected=True)
+
+    return Strategy(stops_left=stops_left, spare_laps=spare,
+                    limit_per_lap=limit, hold_per_lap=hold,
+                    now_per_lap=b, save=save, last_stop=last,
+                    max_save_laps=max_save_laps)

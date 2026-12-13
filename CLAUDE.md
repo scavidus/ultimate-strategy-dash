@@ -32,6 +32,7 @@ lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-
 lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
+lmufuel/learned.py       lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
@@ -40,7 +41,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   506 tests. UI tests need a display and skip without one.
+tests/                   549 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -149,7 +150,9 @@ These were each arrived at the hard way. Do not relax them without asking.
    needs - counting a stop that never comes under-fuels by a lap. Replayed
    against the September logs, SAFE reached the true flag in every frame.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
-   exists, red = the tank cannot hold it, neutral = prose. See `LEVEL_COLOUR`.
+   exists, red = the tank cannot hold it, blue = strategy (a stop that
+   saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
+   `SAVE_COLOUR`. Blue is never used for anything else.
 10. **The app refuses to show a number it cannot stand behind** rather than
     guessing. "waiting for ..." is a feature.
 11. **One layout, scaled to fit — never a second layout.** Every font *and
@@ -245,6 +248,30 @@ These were each arrived at the hard way. Do not relax them without asking.
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
     in packing order, so the bar must be packed before the advice band or the
     two swap places.
+
+21. **The strategy card answers three questions and nothing else**: stops
+    left, can a fuel save drop one (`Strategy.save`, offered only within
+    `fuel_save_max_laps` = 2 laps of stretch a stint), and the LAST stop's
+    fill (`Strategy.last_stop`). The last stop is `is_next` only when the
+    planned stop really is the last (`not tank_limited`); one stop left but
+    planned too early is *projected* from `stop_chain`, or the panel shows
+    the full tank the premature stop needs. All text in
+    `render.strategy_view`, testable without a window.
+22. **The last stop always gets odds.** `distribution_available` is true
+    on the final stint at up to `MC_LAST_STOP_MAX_LAPS` (80), not just
+    `mc_max_laps` (25). At Watkins Glen the last stop came 26 laps out and
+    the band read TOO EARLY right up to pit entry.
+23. **From pit entry to pit exit the plan is held** (`Engine._hold_in_the_pits`,
+    `Readout.pit_stop`). The line can be crossed in the lane (Watkins Glen),
+    which moves "the next crossing" to the stop after this one; and a stop
+    already fuelled stops being charged. Either moves the number with the
+    hose in. Never compute a fresh plan for display while `in_pits`.
+24. **Measured beats tabled beats config** for the lane (`LaneLossLearner` ->
+    `LearnedStore.lane_loss` -> `resolve_pit_lane(measured=)`) and for the
+    tyre time (this race -> remembered for the class -> `tyre_service_time`).
+    The store is persistent only after `connect()` with `log_races` on and
+    a non-sim source; a bare `Engine` keeps it in memory, so tests never
+    touch `%APPDATA%`. Never let the simulator write to it.
 
 ## The leader's stops
 
@@ -351,9 +378,14 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 
 ## Open items
 
-- **Monza has no lane length in `tracks.py`**, and the owner races there. It
-  needs measuring rather than guessing — the table's figures come from lane
-  lengths, and inventing one puts a wrong number straight into the stop.
+- **Monza and Watkins Glen have no lane length in `tracks.py`**, and the owner
+  races at both. The lane learner now measures them from the first stop
+  (Watkins Glen: ~29-30 s by hand from the 13 Dec log); never put a guessed
+  length in the table.
+- `LaneLossLearner` replayed over the 5-s race log reads 34-39 s at Watkins
+  Glen, because sampling that coarse under-counts the stationary time. Live,
+  at 4 Hz, it should land on ~30 s: confirm against `learned.json` after the
+  next race there.
 - The refuel-rate learner has only been validated against the simulator.
 - Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
 - `cmd_discover` truncates the raw dump at 60 000 characters, which on a

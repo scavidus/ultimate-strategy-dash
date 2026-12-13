@@ -2,7 +2,9 @@
 
 Tells you, live, **how much virtual energy to put in at your next stop**, for
 a timed Le Mans Ultimate race where the flag is thrown by a car in a faster
-class. Litres are shown alongside.
+class. Litres are shown alongside. Beside it, the race strategy: **how many
+stops are left, whether saving fuel takes one away, and what to fill to at
+the last one.**
 
 ![The overlay](docs/overlay.png)
 
@@ -136,20 +138,52 @@ is right even when the ratio is unknown and no litres can be shown at all.
 
 The window is laid out for a glance on a straight, top to bottom:
 
-1. **The number** — the %VE to fill *to*, exactly as the pit menu asks for
-   it: the level you leave the stall with, not the amount added. Litres
-   beneath it are what will be in the tank.
-2. **The call** — one coloured line saying what to do (below).
-3. **Three tiles** — laps to the flag (coloured by how sure that is), your
-   margin before an extra lap, and how many more laps you can stay out.
-4. **The bar** — where you sit between a knife edge and a wasted lap.
+1. **The number** (left card) — the %VE to fill *to* at your next stop,
+   exactly as the pit menu asks for it: the level you leave the stall with,
+   not the amount added. Litres beneath it are what will be in the tank. Its
+   headline says which stop that is: **LAST STOP**, **NEXT STOP - NOT THE
+   LAST** (a full tank), **NO STOP LEFT**, or **IN THE PITS - FILL TO THIS**.
+2. **The strategy** (right card) — pit stops left, fuel save, and the last
+   stop's fill (below).
+3. **Four tiles** — laps to the flag (coloured by how sure that is), how many
+   more laps you can stay out, and how much later or earlier the leader's
+   flag would have to fall to cost or save you a lap.
+4. **The call** — one line saying what to do, with the odds of an extra lap
+   beside it.
+5. **The bar** — where you sit between a knife edge and a wasted lap.
 
 Everything else — pace, fuel ratio, refuel rate, which crossing you are
 stopping on — is small print, hidden until you press `d`.
 
+## The strategy card
+
+Three questions, answered all race long:
+
+- **Pit stops left** — how many stops the fuel needs between now and the
+  flag, and the latest lap the next one can come.
+- **Fuel save** — whether saving fuel takes a stop away. When it can, the
+  section lights up **blue**: `SAVE FUEL: 1 STOP`, the burn to drive to
+  (`burn 2.96 %/lap or less (now 3.10, -4%)`), how many laps each stint has
+  to stretch, and roughly what the stop you skip is worth. It is only offered
+  when every stint has to stretch by **at most two laps** — lift-and-coast,
+  not crawling (`fuel_save_max_laps`). Past that it says so, quietly: `a stop
+  fewer needs 10.9 laps a stint of saving`. When the plan you are on only
+  just works it turns yellow instead — **HOLD YOUR BURN**, at most so much a
+  lap, or you will need a stop more.
+- **Last stop - fill to** — the level for the stop that takes you to the
+  flag. While that stop is still stints away it is **projected**: the stops
+  before it made as late as the fuel allows, which is how they are made, and
+  the number firms up as the race goes on. When the next stop *is* the last,
+  it turns green, reads **THIS stop**, and is the same number as the big one
+  on the left.
+
+The projection is made with the same lap-count rules as the headline, so it
+covers an extra lap whenever there is any chance of one. It assumes your
+present burn; save fuel, and it falls.
+
 ## The call it makes for you
 
-Above the numbers is a single colour-coded line telling you what to do:
+Below the numbers is a single line telling you what to do:
 
 Every colour means one thing, wherever it appears:
 
@@ -158,6 +192,7 @@ Every colour means one thing, wherever it appears:
 | green | safe | the SAFE level; the chance cell when it reads 0%; the chip when settled |
 | yellow | a risk exists | the RISKY level; the chance cell whenever the odds are above zero; the chip and the laps tile |
 | red | danger | the chance cell and the single level (tagged MAX) when the tank cannot hold the safe load |
+| blue | strategy | a stop that saving fuel can take away |
 | neutral | prose | the band's text panel, and states with no lap count to judge |
 
 The band's text panel deliberately carries no colour of its own. The chance
@@ -193,6 +228,13 @@ extra laps); it can never argue the extra lap away.
 It also says plainly when there is nothing to decide: `NO STOP NEEDED` if you
 take the flag first, or `not the last stop` if the tank cannot cover the rest
 either way.
+
+**The last stop always gets its odds, however far out.** A stop that is not
+the last waits until about 25 laps from the flag (`mc_max_laps`) before
+judging the lap count, because nothing earlier can change it. The last one
+cannot wait: at Watkins Glen the final stop came 26 laps from the end and the
+band read `TOO EARLY TO CALL THE LAP COUNT` right up to the pit entry - the
+one moment the call mattered.
 
 ## What it shows
 
@@ -370,11 +412,13 @@ run.bat --write-config
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; runs in parallel with fuelling. Default 0 |
-| `tyre_service_time` | How long a stop with tyres stands still, used while `t` is on until one of your own tyre stops has been measured. Default 49 (Road Atlanta, September) |
+| `tyre_service_time` | How long a stop with tyres stands still, used while `t` is on until one of your own tyre stops has been measured, this race or an earlier one. Default 49 (Road Atlanta, September) |
+| `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
 | `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\lmufuel\logs`) |
+| `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
@@ -422,11 +466,21 @@ Le Mans. The track is recognised from the name the game reports, however it
 is spelled; the small print (`d`) shows which figure is in force and where it
 came from, e.g. `lane 36s Spa-Francorchamps`.
 
+**Your own stops beat the table.** Each stop is timed from the line before
+it to the line after it, against the same laps at your pace, less the time
+standing still: what is left is the lane, as you drive it. The figure is
+remembered per track between races (`learned.json`, next to the config), and
+from your first stop at a track it is the one in force — `lane 29s measured
+x2`. At Watkins Glen, which the table does not know, every stop was being
+charged 45 s for a lane that cost 29-30. It works whichever side of the box
+the line is on.
+
 **The figure in force is always on screen**, top right of the title bar:
 `lane 36s Spa-Francorchamps`. A track it does not recognise falls back to
 `pit_lane_loss` and says so there in yellow — `lane 45s config - track not
-recognised` — as well as in the status strip. Add the lane length under
-`pit_lane_lengths` to fix that, keyed by any fragment of the reported name.
+recognised` — as well as in the status strip, until your first stop there
+measures it. Adding the lane length under `pit_lane_lengths`, keyed by any
+fragment of the reported name, fixes it from the start.
 
 The table holds the time *spent* in the lane; what goes into the plan is the
 time **lost**, which is a few seconds less because the lane replaces a stretch
@@ -480,7 +534,19 @@ to half a lap, every stop. Press **`t`** when you will be changing tyres.
 
 It is off by default and not saved, because it is your decision on the day,
 and a stop planned too short only ever makes the app ask for more fuel, never
-less.
+less. The time a tyre stop **takes** is remembered, though, per class, in
+`learned.json`: the next race starts from your own crew's figure (`TYRES 52s
+remembered x3`) instead of the config's.
+
+### Held in the pits
+
+From pit entry to pit exit the plan made on the way in stays on screen:
+**IN THE PITS - FILL TO THIS**, with what is in the tank right now beneath
+it. Nothing learnt while stationary changes what to fill to, but at Watkins
+Glen the call changed four times with the car in the box — the line is
+crossed in the lane there, and once enough was in, the stop still being
+made stopped counting against the lap count. A number that moves while the
+hose is in is worse than no number.
 
 ### Every stop is counted
 
@@ -684,8 +750,10 @@ to ignore. `"source": "sim"` in a config file is always ignored: practice mode
 runs only from the command line, so a stale entry cannot quietly replay a
 simulation when you meant to read the game.
 
-297 tests covering the race-end maths (including both knife-edge cases), the
-advice the overlay gives, the energy model and live fuel-ratio tracking, the
+Over 540 tests covering the race-end maths (including both knife-edge cases),
+the strategy (stops left, fuel save, the last stop's fill), the lane and tyre
+times learnt from your stops, the plan held in the pits, the advice the
+overlay gives, the energy model and live fuel-ratio tracking, the
 refuel-rate baseline and its refinement, source selection and fallback, REST
 parsing and reachability, config persistence, the estimators, the energy
 arithmetic and the shared-memory layout detection.

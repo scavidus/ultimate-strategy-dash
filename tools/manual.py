@@ -190,6 +190,12 @@ def reading_it(pdf: Pdf) -> None:
         "a level rounded to nearest would hand back 81 on 81.4 - a fill that "
         "is short by design.")
 
+    pdf.para(
+        "Its headline says which stop the number is for. LAST STOP is the one "
+        "the race is decided on. NEXT STOP - NOT THE LAST means a full tank "
+        "and another stop after it. IN THE PITS - FILL TO THIS is the plan "
+        "made on the way in, held until you leave.")
+
     pdf.subheading("SAFE and RISKY")
     pdf.para(
         "SAFE covers one more lap than expected. RISKY covers exactly the "
@@ -200,6 +206,38 @@ def reading_it(pdf: Pdf) -> None:
     shot(pdf, "manual-safe.png",
          "A coin flip on the lap count: RISKY is withheld and only the safe "
          "level is offered.")
+
+    pdf.subheading("The strategy card")
+    pdf.para(
+        "On the right, three questions answered all race long: how many pit "
+        "stops are left, whether saving fuel takes one away, and what to fill "
+        "to at the LAST stop.")
+    shot(pdf, "manual-save.png",
+         "Two stops at race pace - but burn 4% less and it is one. The fuel "
+         "save lights up blue with the burn to drive to.")
+    pdf.bullet("PIT STOPS LEFT - the stops the fuel needs to the flag, and "
+               "the latest lap the next one can come.")
+    pdf.bullet("FUEL SAVE - blue when saving fuel takes a stop away: the "
+               "burn per lap to drive to, against what you burn now, how many "
+               "laps each stint has to stretch, and roughly what skipping the "
+               "stop is worth. Only offered when no stint has to stretch by "
+               "more than two laps (fuel_save_max_laps). When the plan you are "
+               "on only just works it turns yellow - HOLD YOUR BURN - with the "
+               "most you can use a lap.")
+    pdf.bullet("LAST STOP - FILL TO - the level for the stop that takes you "
+               "to the flag. Projected while it is stints away, with the stops "
+               "before it made as late as the fuel allows; green and marked "
+               "THIS stop once the next stop is the last, when it matches the "
+               "big number.")
+    shot(pdf, "manual-projected.png",
+         "Two stops, neither avoidable. The first is a full tank; the last "
+         "is projected to need 48%, and firms up as the race goes on.")
+    pdf.para(
+        "In the pits the plan made on the way in stays put - fill to that, "
+        "with what is in the tank now underneath it. At Watkins Glen the "
+        "call changed four times with the car in the box; it no longer can.")
+    shot(pdf, "manual-pits.png",
+         "IN THE PITS - FILL TO THIS: held from pit entry to pit exit.")
 
     pdf.subheading("The four tiles")
     pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
@@ -232,16 +270,17 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("RED - danger. The tank cannot hold enough for the extra lap. "
                "The level is then tagged MAX: take it and save energy on "
                "track.")
+    pdf.bullet("BLUE - strategy. A stop that saving fuel can take away.")
     pdf.para("The band's text carries no colour of its own. Read the big "
              "number.")
 
     pdf.subheading("The title bar")
     pdf.para(
         "Top right is the pit lane time in force, e.g. \"lane 29s "
-        "Spa-Francorchamps\". If it turns yellow and says \"track not "
-        "recognised\", the app fell back to the generic figure from your "
-        "config and the stop is costed with a number that is not this "
-        "circuit's. Top left, next to the name, is how exposed the lap count "
+        "Spa-Francorchamps\" or \"lane 30s measured x2\". If it turns yellow "
+        "and says \"track not recognised\", the app fell back to the generic "
+        "figure from your config and the stop is costed with a number that is "
+        "not this circuit's - until your first stop there measures it. Top left, next to the name, is how exposed the lap count "
         "is: SETTLED, LIKELY, MARGINAL or KNIFE EDGE.")
 
     pdf.subheading("When there is no stop left")
@@ -315,9 +354,9 @@ def keys(pdf: Pdf) -> None:
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
         ("t", "Tyres at the stops ahead, on or off. Off by default and not "
-              "saved. While on, each stop is charged at the tyre time - 49 s "
-              "until one of your own has been measured - and the title bar "
-              "says so."),
+              "saved. While on, each stop is charged at the tyre time - your "
+              "own measured stops, this race or earlier ones, or 49 s until "
+              "there are any - and the title bar says so."),
         ("drag", "Move the window."),
         ("q  or Esc", "Quit. The window position is saved."),
     ]
@@ -438,14 +477,19 @@ def assumptions(pdf: Pdf) -> None:
     pdf.para(
         "What goes into the plan is the time LOST, not the time spent: the "
         "lane replaces a stretch of circuit you would have driven anyway, "
-        "about 7s of the 36 at Spa. It is still calculated rather than "
-        "measured, and on the one stop there is data for it charged about 47s "
-        "where the in-lap and out-lap together cost about 27s. That is the "
-        "largest known error left, and it errs towards fewer laps.")
+        "about 7s of the 36 at Spa.")
     pdf.para(
-        "A track it does not recognise falls back to pit_lane_loss from your "
-        "config and says so in yellow. Add the lane length under "
-        "pit_lane_lengths to fix it.")
+        "Your own stops beat the table. Each one is timed from the line "
+        "before it to the line after it, against the same laps at your pace, "
+        "less the time standing still; what is left is the lane, as you drive "
+        "it. It is remembered per track between races, in learned.json next "
+        "to the config, and from your first stop at a track it is the figure "
+        "in force. At Watkins Glen, which the table does not know, every stop "
+        "had been charged 45s for a lane that cost 29-30.")
+    pdf.para(
+        "A track it does not recognise and has never measured falls back to "
+        "pit_lane_loss from your config and says so in yellow. Adding the "
+        "lane length under pit_lane_lengths fixes it from the start.")
 
     pdf.subheading("Whether the leader has to stop again")
     pdf.para(
@@ -477,10 +521,12 @@ def assumptions(pdf: Pdf) -> None:
                "simulated races give them one more stop.")
     pdf.para(
         "What it does NOT model: safety cars, traffic, weather, a driver "
-        "starting to save, or anyone crashing. Beyond about 25 laps from the "
-        "flag it does not put odds on the lap count at all, because at that "
-        "range the number is dominated by things no lap-time distribution "
-        "captures - it says TOO EARLY TO CALL THE LAP COUNT instead.")
+        "starting to save, or anyone crashing. For a stop that is not the "
+        "last, it waits until about 25 laps from the flag before putting odds "
+        "on the lap count, because nothing earlier changes that stop. The "
+        "last stop gets its odds however far out it is: at Watkins Glen it "
+        "came 26 laps from the end, and the call that mattered most read TOO "
+        "EARLY TO CALL right up to the pit entry.")
 
     pdf.subheading("The refuel rate")
     pdf.para(
@@ -497,7 +543,9 @@ def assumptions(pdf: Pdf) -> None:
         "whichever takes longer - and with tyres that is usually the tyres. "
         "Press T when you will change them: the stop is charged at the tyre "
         "time, the fuel still covers a stop without them, and one more lap "
-        "of fuel then costs no time at all.")
+        "of fuel then costs no time at all. How long your tyre stops take is "
+        "remembered per class between races, so the next race starts from "
+        "your own crew's figure rather than the config's 49s.")
 
     pdf.subheading("Every stop is counted")
     pdf.para(

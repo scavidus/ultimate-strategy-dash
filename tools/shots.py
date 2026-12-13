@@ -134,6 +134,34 @@ def litres_readout() -> Readout:
                    pit_lane_known=True, split_threshold=0.10)
 
 
+def strategy_readout(fuel: float, remaining: float, my_fraction: float,
+                     laps_done: int, **kw) -> Readout:
+    """A GT3 race long enough for the strategy to matter: 3.1% a lap on a
+    full 100% tank, 109.5 s laps, a 29 s lane."""
+    settings = FuelSettings(fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0,
+                            refuel_rate=2.45, refuel_overhead=3.0,
+                            pit_lane_loss=29.0, pit_exit_fraction=0.05,
+                            pit_lane_fuel=0.3, pit_loss_sigma=5.0)
+    plan = plan_stop(now=0.0, time_remaining=remaining,
+                     leader=CarTiming(0.4, 94.5, 1, 34.0),
+                     me=CarTiming(my_fraction, 109.5), fuel_now=fuel,
+                     settings=settings, sigma_leader=0.7, sigma_me=0.6,
+                     mc_runs=800, seed=3)
+    est = Estimate(ok=True, energy=fuel, energy_per_lap=3.1, fuel=fuel * 0.99,
+                   fuel_reported=True, fuel_ratio=0.99, ratio_source="telemetry",
+                   my_pace=109.5, leader_pace=94.5, leader_class="Hypercar",
+                   my_class="GT3", my_fraction=my_fraction, leader_fraction=0.4,
+                   time_remaining=remaining, refuel_seconds_per_percent=0.41,
+                   leader_energy=61.0, leader_energy_per_lap=3.1,
+                   leader_energy_laps=5, leader_stops_basis="energy",
+                   leader_stops_estimated=1, leader_stop_margin_laps=-2.4,
+                   leader_stops_done=1, refuel_measured=True,
+                   refuel_stops_seen=1, my_laps_completed=laps_done)
+    return Readout(ok=True, status="live", plan=plan, estimate=est,
+                   source="rest", pit_lane_text="29s measured x2",
+                   pit_lane_known=True, split_threshold=0.10, **kw)
+
+
 def shoot(name: str, r: Readout, details: bool = False) -> str:
     cfg = Config(source="rest", log_races=False)
     cfg.window_w, cfg.window_h = ui.window_for_screen(2560, 1440)
@@ -182,6 +210,16 @@ def main() -> int:
     shoot("manual-details.png", readout(0.65, 25.0), details=True)
     # A class with no virtual energy: the whole plan is in litres.
     shoot("manual-litres.png", litres_readout())
+    # The strategy panel's three states, in a two-hour GT3 race.
+    # Two stops at race pace, one if each stint runs 1.5 laps longer.
+    shoot("manual-save.png", strategy_readout(96.0, 7100.0, 0.3, 4))
+    # Two stops, neither avoidable: the last one projected with its fill.
+    shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20))
+    # The last stop, with the hose in: held from pit entry.
+    shoot("manual-pits.png", strategy_readout(44.3, 2860.0, 0.6, 50,
+                                              pit_stop=True, pit_level=63.0))
+    # The README's picture: the last stop, both loads offered.
+    shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.6, 50))
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",

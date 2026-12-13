@@ -142,6 +142,10 @@ class Config:
     # stood for 49, 49 and 34 s; fuelling runs in parallel, so a stop takes
     # whichever is longer. Only charged while tyres are planned (key T).
     tyre_service_time: float = 49.0
+    # The most fuel saving a stint is asked for, in laps it has to stretch,
+    # before "save a stop" is offered. Two laps is lift-and-coast; beyond it
+    # a stint stops being a race.
+    fuel_save_max_laps: float = 2.0
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
     # How much margin you want on the lap count.
@@ -200,6 +204,10 @@ class Config:
     # the flag gets diagnosed from. Default folder: %APPDATA%\lmufuel\logs.
     log_races: bool = True
     log_dir: Optional[str] = None
+    # Lane times and tyre-stop times measured from your own stops are kept
+    # here between races (default: learned.json beside this file). Written
+    # only while log_races is on - the one switch for files in your folder.
+    learned_file: Optional[str] = None
 
     rest_field_overrides: dict = field(default_factory=dict)
 

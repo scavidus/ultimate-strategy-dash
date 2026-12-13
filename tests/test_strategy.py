@@ -395,7 +395,14 @@ class TestDistributionGating(unittest.TestCase):
 
     def test_the_threshold_is_configurable(self):
         self.assertTrue(self.plan(2.0, mc_max_laps=200).distribution_available)
-        self.assertFalse(self.plan(0.5, mc_max_laps=2).distribution_available)
+        # Two hours on a 25-lap tank: not the last stop, so the cut-off holds.
+        self.assertFalse(self.plan(2.0, mc_max_laps=2).distribution_available)
+
+    def test_the_last_stop_gets_odds_past_the_threshold(self):
+        # Half an hour on 60 of 110: this tank, or one stop, is the last.
+        p = self.plan(0.5, mc_max_laps=2)
+        self.assertTrue(p.distribution_available)
+        self.assertTrue(p.lap_probabilities)
 
 
 class TestRefuelOverhead(unittest.TestCase):

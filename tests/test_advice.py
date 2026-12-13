@@ -159,18 +159,27 @@ class TestOtherSituations(unittest.TestCase):
         self.assertEqual(tip.level, "info")
         self.assertIn("NOT THE LAST STOP", tip.headline)
 
-    def test_early_in_the_race_it_does_not_pretend_to_know(self):
-        # A frugal car, so the tank could still cover the distance and the
-        # "not the last stop" branch does not fire first.
+    def test_the_final_stint_gets_odds_however_far_out(self):
+        # A frugal car 40 laps out on what is already its last tank. The
+        # fill or the finish is decided on this stint, so "too early to
+        # call" would be no answer: Watkins Glen's last stop came 26 laps
+        # out and the band called it a planning estimate.
         thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0,
                                reserve=1.0, refuel_rate=2.5,
                                pit_exit_fraction=0.0, pit_lane_fuel=0.0)
         p = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
+        self.assertGreater(p.laps_to_flag, 25)
+        self.assertTrue(p.distribution_available)
+        self.assertTrue(p.lap_probabilities)
+        self.assertNotIn("TOO EARLY", advice(p).headline)
+
+    def test_a_stop_that_is_not_the_last_still_says_so_far_out(self):
+        small = FuelSettings(fuel_per_lap=7.4, tank_capacity=20.0, reserve=1.0,
+                             refuel_rate=2.5, pit_exit_fraction=0.0,
+                             pit_lane_fuel=0.0)
+        p = make_plan(settings=small, fuel_now=10.0, time_remaining=9000.0)
         self.assertFalse(p.distribution_available)
-        self.assertTrue(p.is_last_stop)
-        tip = advice(p)
-        self.assertEqual(tip.level, "info")
-        self.assertIn("TOO EARLY", tip.headline)
+        self.assertIn("NOT THE LAST STOP", advice(p).headline)
 
     def test_litres_accompany_the_gamble_when_the_ratio_is_known(self):
         p = make_plan(sigma_leader=0.0, sigma_me=0.0)
@@ -234,17 +243,19 @@ class TestNoStopLeft(unittest.TestCase):
         self.assertFalse(p.finishes_on_this_tank)
         self.assertFalse(advice(p).to_finish)
 
-    def test_too_far_out_it_says_so_rather_than_promising_the_finish(self):
-        # A frugal car 40 laps from the flag could arithmetically get there,
-        # but the lap count it rests on is not callable yet.
+    def test_far_out_on_the_last_tank_the_finish_is_judged_with_odds(self):
+        # A frugal car 40 laps from the flag that can get there: the claim
+        # is made, but on the count that covers any extra lap the odds see.
         thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0,
                                reserve=1.0, refuel_rate=2.5,
                                pit_exit_fraction=0.0, pit_lane_fuel=0.0)
         p = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
-        self.assertTrue(p.finishes_on_this_tank)     # the sums say yes
+        self.assertTrue(p.distribution_available)
+        self.assertTrue(p.finishes_on_this_tank)
         tip = advice(p)
-        self.assertIn("TOO EARLY", tip.headline)     # ...the app does not
-        self.assertFalse(tip.to_finish)
+        self.assertIn("NO STOP NEEDED", tip.headline)
+        self.assertTrue(tip.to_finish)
+        self.assertGreaterEqual(p.recommended_laps, p.laps_to_flag)
 
 
 class TestStayOut(unittest.TestCase):
@@ -288,10 +299,10 @@ class TestChanceCell(unittest.TestCase):
     def test_no_lap_count_reads_dashes(self):
         p = make_plan(time_remaining=60.0, laps_before_stop=3)   # no stop needed
         self.assertEqual(advice(p).chance_text, "--")
-        thrifty = FuelSettings(fuel_per_lap=1.5, tank_capacity=100.0, reserve=1.0,
-                               refuel_rate=2.5, pit_exit_fraction=0.0,
-                               pit_lane_fuel=0.0)
-        early = make_plan(settings=thrifty, fuel_now=90.0, time_remaining=9000.0)
+        small = FuelSettings(fuel_per_lap=7.4, tank_capacity=20.0, reserve=1.0,
+                             refuel_rate=2.5, pit_exit_fraction=0.0,
+                             pit_lane_fuel=0.0)
+        early = make_plan(settings=small, fuel_now=10.0, time_remaining=9000.0)
         self.assertEqual(advice(early).chance_text, "--")
 
     def test_labels_round_sensibly(self):

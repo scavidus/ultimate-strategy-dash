@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Optional
 
 from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel,
-                     RefuelRateLearner, ServiceLearner, StopRecord)
+                     MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
+                     ServiceLearner, StopRecord)
 from .model import CarSnapshot, Snapshot
 
 # A lap this much slower than the car's own median is traffic, a yellow or an
@@ -621,6 +622,90 @@ class Estimate:
     my_class: str = ""
 
 
+# A lane loss outside this is not a lane: a spin on the in-lap, a car
+# parked in the box for repairs, or a crossing missed altogether.
+LANE_LOSS_MIN, LANE_LOSS_MAX = 5.0, 90.0
+
+
+@dataclass
+class LaneLossLearner:
+    """What the pit lane costs at this track, measured from your own stops.
+
+    From the crossing before the stop to the first one after it, against the
+    same number of laps at your pace, less the time spent standing still:
+    what is left is the lane - the drive in, the speed limit, the drive out.
+
+    The table works it out from the lane's length, and at a track it does
+    not know there is only the config's 45 s. Watkins Glen cost 29 and 30 s
+    at both stops: every stop was being charged a quarter of a lap too much.
+
+    It is timed crossing to crossing, not pit entry to exit, so the braking
+    into the lane and the run back up to speed are counted too - and it
+    works the same whether the line is before the box (Watkins Glen, where
+    you cross it in the lane) or after the lane exit.
+    """
+
+    samples: list = field(default_factory=list)
+    _last_lap: Optional[int] = None
+    _cross: Optional[tuple] = None        # (time, lap) of the last crossing
+    _visit: Optional[dict] = None
+
+    def new_session(self) -> None:
+        self._last_lap = self._cross = self._visit = None
+
+    def update(self, t: float, lap: int, fraction: float, metres: float,
+               in_pits: bool, pace: Optional[float]) -> None:
+        if self._last_lap is not None and lap < self._last_lap:
+            self.new_session()
+        if self._last_lap is not None and lap > self._last_lap:
+            # Back-dated to the line by how far past it this frame is - not
+            # in the lane, where the car is crawling and the fraction says
+            # nothing about seconds.
+            at = t - (fraction * pace if pace and not in_pits else 0.0)
+            v = self._visit
+            if v is not None and v["out"]:
+                n = lap - v["lap0"]
+                if (not v["void"] and pace and 1 <= n <= 2
+                        and v["still"] <= MAX_SERVICE_SECONDS):
+                    loss = (at - v["t0"]) - n * pace - v["still"]
+                    if LANE_LOSS_MIN <= loss <= LANE_LOSS_MAX:
+                        self.samples.append(loss)
+                self._visit = None
+            self._cross = (at, lap)
+        self._last_lap = lap
+
+        if in_pits:
+            if self._visit is None:
+                # No line crossed yet - the app started mid-lap - leaves
+                # nothing to time from. The visit is still followed to its
+                # end, void, or a line crossed in the lane would be taken
+                # for the start of it.
+                t0, lap0 = self._cross if self._cross else (t, lap)
+                self._visit = {"t0": t0, "lap0": lap0, "still": 0.0,
+                               "from": None, "prev": None, "out": False,
+                               "void": self._cross is None}
+            v = self._visit
+            if v["out"]:
+                # In again before the line: a penalty on the way out, or the
+                # garage. Neither leaves a stop worth timing - and neither is
+                # a fresh stop to time from the crossing before the first.
+                v["out"] = False
+                v["void"] = True
+            if v["void"]:
+                return
+            prev = v["prev"]
+            if prev is not None:
+                if lap == prev[1] and abs(metres - prev[2]) < STILL_METRES:
+                    if v["from"] is None:
+                        v["from"] = prev[0]
+                    v["still"] = max(v["still"], t - v["from"])
+                else:
+                    v["from"] = None
+            v["prev"] = (t, lap, metres)
+        elif self._visit is not None:
+            self._visit["out"] = True
+
+
 class Estimator:
     """Feed it snapshots; ask it for an `Estimate`."""
 
@@ -639,6 +724,7 @@ class Estimator:
         self.model = EnergyModel()
         self.refuel = RefuelRateLearner(default_rate=default_refuel_rate)
         self.service = ServiceLearner()
+        self.lane = LaneLossLearner()
         self.clock = ClockMonitor()
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
@@ -689,6 +775,7 @@ class Estimator:
             tracker.new_session()
         self.refuel.new_session()
         self.service.new_session()
+        self.lane.new_session()
 
     def update(self, snap: Snapshot) -> None:
         # The session clock running backwards, and nothing less: a lap count
@@ -776,6 +863,9 @@ class Estimator:
         self.service.update(snap.session_elapsed, level, me.in_pits,
                             me.laps_completed, me.lap_distance,
                             self.refuel.max_plausible)
+        self.lane.update(snap.session_elapsed, me.laps_completed,
+                         me.lap_fraction(snap.track_length), me.lap_distance,
+                         me.in_pits, self._tracker(me.slot_id).pace)
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last

@@ -154,6 +154,20 @@ class RaceLog:
                 "stop_on": p.laps_before_stop,
                 "dist": {str(k): round(v, 3) for k, v in p.lap_probabilities.items()},
             })
+            if getattr(r, "pit_stop", False):
+                # The plan above is the one held from pit entry, not this
+                # frame's: an analysis must not read it as a fresh answer.
+                out["held"] = True
+            g = getattr(p, "strategy", None)
+            if g is not None:
+                out["stops_left"] = g.stops_left
+                if g.save is not None:
+                    out["save"] = [round(g.save.target_per_lap, 3),
+                                   round(g.save.laps_per_stint, 2),
+                                   g.save.feasible]
+                if g.last_stop is not None:
+                    out["last_fill"] = [g.last_stop.crossing,
+                                        round(g.last_stop.fill_to, 1)]
         if r.warnings:
             out["warn"] = r.warnings[0][:120]
         return out

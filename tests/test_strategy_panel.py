@@ -1,0 +1,452 @@
+"""The strategy the race is decided on: stops left, a stop saved, the last fill.
+
+Also what makes those numbers trustworthy from one race to the next - the
+lane time and tyre time measured from your own stops and remembered - and
+the plan being held still while you are in the box.
+"""
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+from lmufuel.app import Engine, Readout, resolve_pit_lane
+from lmufuel.config import Config
+from lmufuel.estimator import Estimate, LaneLossLearner
+from lmufuel.learned import KEEP, LearnedStore
+from lmufuel.render import strategy_view
+from lmufuel.strategy import (MAX_SAVE_LAPS_PER_STINT, CarTiming, FuelSettings,
+                              plan_stop)
+
+SETTINGS = FuelSettings(
+    fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0, refuel_rate=2.45,
+    refuel_overhead=3.0, pit_lane_loss=29.0, pit_exit_fraction=0.05,
+    pit_lane_fuel=0.3, pit_loss_sigma=5.0)
+
+
+def plan(fuel, remaining, frac=0.3, laps_before_stop=1, **kw):
+    return plan_stop(now=0.0, time_remaining=remaining,
+                     leader=CarTiming(0.4, 94.5, 1, 34.0),
+                     me=CarTiming(frac, 109.5), fuel_now=fuel,
+                     settings=SETTINGS, sigma_leader=0.7, sigma_me=0.6,
+                     mc_runs=300, seed=3, laps_before_stop=laps_before_stop,
+                     **kw)
+
+
+def estimate(laps_done=20, unit="%VE"):
+    return Estimate(ok=True, energy=60.0, energy_per_lap=3.1, fuel=59.0,
+                    fuel_reported=True, fuel_ratio=0.99,
+                    ratio_source="telemetry", my_pace=109.5, leader_pace=94.5,
+                    leader_class="Hypercar", my_fraction=0.3,
+                    leader_fraction=0.4, time_remaining=3000.0,
+                    my_laps_completed=laps_done, limit_unit=unit)
+
+
+class TestFuelSave(unittest.TestCase):
+    # A 96% tank, 3.1 a lap, 109.5 s laps: two stops at full race pace.
+    def test_a_little_saving_takes_a_stop_away(self):
+        g = plan(96.0, 7100.0).strategy
+        self.assertEqual(g.stops_left, 2)
+        self.assertIsNotNone(g.save)
+        self.assertTrue(g.save.feasible)
+        self.assertEqual(g.save.stops, 1)
+        self.assertLess(g.save.target_per_lap, g.now_per_lap)
+        self.assertLessEqual(g.save.laps_per_stint, MAX_SAVE_LAPS_PER_STINT)
+        # What it buys is the stop: the lane and the time standing still.
+        self.assertGreater(g.save.gain_seconds, SETTINGS.pit_lane_loss)
+
+    def test_more_than_two_laps_a_stint_is_not_offered(self):
+        g = plan(96.0, 7600.0).strategy
+        self.assertEqual(g.stops_left, 2)
+        self.assertFalse(g.save.feasible)
+        self.assertGreater(g.save.laps_per_stint, MAX_SAVE_LAPS_PER_STINT)
+
+    def test_the_limit_is_configurable(self):
+        g = plan(96.0, 7600.0, max_save_laps=4.0).strategy
+        self.assertTrue(g.save.feasible)
+        self.assertEqual(g.max_save_laps, 4.0)
+
+    def test_more_saving_is_needed_the_longer_the_race(self):
+        a = plan(96.0, 6900.0).strategy.save.save_fraction
+        b = plan(96.0, 7200.0).strategy.save.save_fraction
+        self.assertLess(a, b)
+
+    def test_with_no_stop_left_there_is_nothing_to_save(self):
+        g = plan(60.0, 1800.0).strategy
+        self.assertEqual(g.stops_left, 0)
+        self.assertIsNone(g.save)
+        self.assertIsNone(g.last_stop)
+        # And how hard you can push instead.
+        self.assertGreater(g.limit_per_lap, g.now_per_lap)
+        self.assertGreater(g.spare_laps, 0.0)
+
+
+class TestLastStop(unittest.TestCase):
+    def test_when_this_stop_is_the_last_it_is_this_fill(self):
+        p = plan(44.3, 2860.0, frac=0.6)
+        ls = p.strategy.last_stop
+        self.assertTrue(p.is_last_stop)
+        self.assertTrue(ls.is_next)
+        self.assertFalse(ls.projected)
+        self.assertAlmostEqual(ls.fill_to, p.fill_to, places=6)
+
+    def test_two_stops_out_the_last_one_is_projected(self):
+        p = plan(36.7, 6400.0, frac=0.5)
+        g = p.strategy
+        self.assertEqual(g.stops_left, 2)
+        self.assertFalse(g.last_stop.is_next)
+        self.assertTrue(g.last_stop.projected)
+        # Later than the first stop could possibly be, and a part fill.
+        self.assertGreater(g.last_stop.crossing, p.latest_possible_stop)
+        self.assertLess(g.last_stop.fill_to, 100.0)
+
+    def test_a_stop_too_early_to_be_the_last_projects_the_real_one(self):
+        # One stop needed, but "stop on the next crossing" is fourteen laps
+        # before the window: a full tank there still leaves a stop to make.
+        # The last stop shown is the one made when it should be - not the
+        # full tank the premature stop would need.
+        p = plan(60.0, 4300.0)
+        g = p.strategy
+        self.assertEqual(g.stops_left, 1)
+        self.assertFalse(g.last_stop.is_next)
+        self.assertLess(g.last_stop.fill_to, 90.0)
+
+
+class TestStrategyView(unittest.TestCase):
+    def test_a_saving_says_what_to_burn_and_what_it_buys(self):
+        v = strategy_view(plan(96.0, 7100.0), estimate(laps_done=4))
+        self.assertEqual(v.stops, "2")
+        self.assertEqual(v.save_state, "save")
+        self.assertEqual(v.save_title, "SAVE FUEL: 1 STOP")
+        self.assertIn("%/lap or less", v.save_line)
+        self.assertIn("saves about", v.save_note)
+        self.assertEqual(v.last_state, "projected")
+        self.assertIn("lap", v.last_note)
+
+    def test_an_impossible_saving_says_why(self):
+        v = strategy_view(plan(96.0, 7600.0), estimate())
+        self.assertEqual(v.save_state, "impossible")
+        self.assertIn("more than the 2", v.save_note)
+
+    def test_the_last_stop_names_its_lap(self):
+        e = estimate(laps_done=20)
+        p = plan(36.7, 6400.0, frac=0.5)
+        v = strategy_view(p, e)
+        self.assertIn(f"lap {20 + p.strategy.last_stop.crossing}", v.last_note)
+
+    def test_the_last_stop_now_is_marked(self):
+        v = strategy_view(plan(44.3, 2860.0, frac=0.6), estimate())
+        self.assertEqual(v.last_state, "next")
+        self.assertTrue(v.last_note.startswith("THIS stop"))
+
+    def test_litres_are_planned_in_litres(self):
+        v = strategy_view(plan(96.0, 7100.0), estimate(unit="L"))
+        self.assertIn("L/lap", v.save_line)
+
+    def test_a_tight_plan_says_hold(self):
+        # Fuel for exactly the distance: no spare lap to speak of.
+        g = plan(60.0, 1800.0).strategy
+        tight = SimpleNamespace(**{**g.__dict__, "spare_laps": 0.3,
+                                   "hold_per_lap": g.now_per_lap * 1.01,
+                                   "limit_per_lap": g.now_per_lap * 1.01})
+        p = SimpleNamespace(strategy=tight, latest_possible_stop=1)
+        v = strategy_view(p, estimate())
+        self.assertEqual(v.save_state, "hold")
+        self.assertIn("at most", v.save_line)
+
+    def test_no_plan_no_panel(self):
+        self.assertIsNone(strategy_view(SimpleNamespace(strategy=None),
+                                        estimate()))
+
+
+class TestLaneLossLearner(unittest.TestCase):
+    """Frames at 4 Hz, as the app polls; a 100 s lap."""
+
+    PACE = 100.0
+
+    def drive(self, learner, events, seen_the_line=True):
+        """events: (t_from, t_to, lap, in_pits, still) spans.
+
+        Starts with the line crossed at 0, as it would be once a lap has
+        been driven with the app running.
+        """
+        if seen_the_line:
+            learner.update(-0.25, 0, 0.9975, 0.0, False, self.PACE)
+        for t0, t1, lap, pits, still in events:
+            t = t0
+            while t < t1 - 1e-9:
+                frac = ((t % self.PACE) / self.PACE) if not pits else 0.5
+                metres = 1000.0 if still else t * 50.0
+                learner.update(t, lap, frac, metres, pits, self.PACE)
+                t += 0.25
+
+    def test_line_after_the_lane(self):
+        # Lap 1 starts at 0; in the lane from 85 to 140, standing 95-125;
+        # the line at 155: 30 s standing, so 25 s of lane.
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 85, 1, False, False), (85, 95, 1, True, False),
+                          (95, 125, 1, True, True), (125, 140, 1, True, False),
+                          (140, 155, 1, False, False)])
+        # The crossing frame, back-dated by its fraction of the lap.
+        lane.update(155.0, 2, 0.0, 9999.0, False, self.PACE)
+        self.assertEqual(len(lane.samples), 1)
+        self.assertAlmostEqual(lane.samples[0], 25.0, delta=0.6)
+
+    def test_line_in_the_lane(self):
+        # Watkins Glen: the line is crossed in the lane, before the box, so
+        # the stop spans two laps. Still 25 s of lane.
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 90, 1, False, False), (90, 95, 1, True, False),
+                          (95, 100, 2, True, False), (100, 130, 2, True, True),
+                          (130, 140, 2, True, False), (140, 255, 2, False, False)])
+        lane.update(255.0, 3, 0.0, 99999.0, False, self.PACE)
+        self.assertEqual(len(lane.samples), 1)
+        self.assertAlmostEqual(lane.samples[0], 25.0, delta=0.6)
+
+    def test_started_mid_lap_just_before_a_stop_it_is_not_timed(self):
+        # The line crossed in the lane must not be taken for the start of it.
+        lane = LaneLossLearner()
+        self.drive(lane, [(80, 90, 1, False, False), (90, 95, 1, True, False),
+                          (95, 100, 2, True, False), (100, 130, 2, True, True),
+                          (130, 140, 2, True, False), (140, 255, 2, False, False)],
+                   seen_the_line=False)
+        lane.update(255.0, 3, 0.0, 99999.0, False, self.PACE)
+        self.assertEqual(lane.samples, [])
+        # The stop after it is timed as usual.
+        self.drive(lane, [(255, 340, 3, False, False), (340, 350, 3, True, False),
+                          (350, 380, 3, True, True), (380, 395, 3, True, False),
+                          (395, 410, 3, False, False)], seen_the_line=False)
+        lane.update(410.0, 4, 0.0, 9999.0, False, self.PACE)
+        self.assertEqual(len(lane.samples), 1)
+        self.assertAlmostEqual(lane.samples[0], 25.0, delta=0.6)
+
+    def test_back_in_before_the_line_is_not_timed(self):
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 85, 1, False, False), (85, 125, 1, True, True),
+                          (125, 140, 1, False, False), (140, 150, 1, True, False),
+                          (150, 200, 1, False, False)])
+        lane.update(200.0, 2, 0.0, 9999.0, False, self.PACE)
+        self.assertEqual(lane.samples, [])
+        # Nor is the lap after, timed from the crossing before the first.
+        self.drive(lane, [(200, 300, 2, False, False)], seen_the_line=False)
+        lane.update(300.0, 3, 0.0, 0.0, False, self.PACE)
+        self.assertEqual(lane.samples, [])
+
+    def test_a_lap_without_a_stop_is_not_a_sample(self):
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 100, 1, False, False), (100, 200, 2, False, False)])
+        lane.update(200.0, 3, 0.0, 0.0, False, self.PACE)
+        self.assertEqual(lane.samples, [])
+
+
+class TestLearnedStore(unittest.TestCase):
+    def test_in_memory_without_a_path(self):
+        s = LearnedStore()
+        s.add_lane_loss("Watkins Glen", 29.4)
+        s.add_lane_loss("Watkins Glen", 30.2)
+        self.assertEqual(s.lane_loss("Watkins Glen"), (29.8, 2))
+        self.assertIsNone(s.lane_loss("Spa"))
+        self.assertIsNone(s.tyre_service("GT3"))
+
+    def test_kept_between_races(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "learned.json")
+            LearnedStore(path).add_tyre_service("GT3", 52.0)
+            self.assertEqual(LearnedStore(path).tyre_service("GT3"), (52.0, 1))
+
+    def test_only_the_last_few_are_kept(self):
+        s = LearnedStore()
+        for x in range(20):
+            s.add_lane_loss("Spa", float(x))
+        median, n = s.lane_loss("Spa")
+        self.assertEqual(n, KEEP)
+        self.assertEqual(median, statistics_median(range(20 - KEEP, 20)))
+
+    def test_a_damaged_file_is_a_fresh_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "learned.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("{not json")
+            s = LearnedStore(path)
+            self.assertIsNone(s.lane_loss("Spa"))
+            s.add_lane_loss("Spa", 36.0)
+            with open(path, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["lane_loss"]["Spa"], [36.0])
+
+    def test_no_track_name_is_not_remembered(self):
+        s = LearnedStore()
+        s.add_lane_loss("", 30.0)
+        self.assertEqual(s.data["lane_loss"], {})
+
+
+def statistics_median(values):
+    import statistics
+    return statistics.median(list(values))
+
+
+class TestRememberedInTheEngine(unittest.TestCase):
+    def test_a_measured_lane_beats_the_table_and_the_config(self):
+        cfg = Config(source="rest", log_races=False)
+        lane = resolve_pit_lane(cfg, "Watkins Glen", 105.0, 5500.0,
+                                measured=(29.6, 2))
+        self.assertEqual(lane.seconds, 29.6)
+        self.assertTrue(lane.known)
+        self.assertEqual(lane.basis, "measured x2")
+        self.assertGreater(lane.leader_seconds, lane.seconds)
+
+    def test_without_a_measurement_nothing_changes(self):
+        cfg = Config(source="rest", log_races=False)
+        self.assertEqual(resolve_pit_lane(cfg, "Nowhere Ring"),
+                         resolve_pit_lane(cfg, "Nowhere Ring", measured=None))
+
+    def test_the_tyre_time_remembered_for_the_class(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        eng._my_class = lambda: "GT3"
+        eng.learned.add_tyre_service("GT3", 51.0)
+        self.assertEqual(eng.tyre_time(), (51.0, "51s remembered x1"))
+        # This race's own stops come first.
+        eng.estimator.service.samples.append(47.0)
+        self.assertEqual(eng.tyre_time()[1], "47s measured x1")
+
+    def test_a_bare_engine_never_touches_the_folder(self):
+        eng = Engine(Config(source="sim"))
+        self.assertIsNone(eng.learned.path)
+
+    def test_the_simulator_is_never_remembered(self):
+        eng = Engine(Config(source="sim", log_races=True))
+        eng.connect()
+        try:
+            self.assertIsNone(eng.learned.path)
+        finally:
+            eng.close()
+
+
+class TestPlanHeldInThePits(unittest.TestCase):
+    """From pit entry to pit exit, the plan made on the way in stands."""
+
+    def frame(self, eng, in_pits, elapsed, fill, level=40.0):
+        est = SimpleNamespace(in_pits=in_pits, session_elapsed=elapsed,
+                              limit_level=level)
+        p = SimpleNamespace(fill_to=fill)
+        return eng._hold_in_the_pits(Readout(ok=True, estimate=est, plan=p))
+
+    def test_held_from_entry_to_exit(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.assertEqual(self.frame(eng, False, 100, 80).plan.fill_to, 80)
+        r = self.frame(eng, True, 105, 95, level=55.0)
+        self.assertTrue(r.pit_stop)
+        self.assertEqual(r.plan.fill_to, 80)
+        self.assertEqual(r.pit_level, 55.0)
+        # The line crossed in the lane, the fuel nearly in: still 80.
+        self.assertEqual(self.frame(eng, True, 130, 70).plan.fill_to, 80)
+        out = self.frame(eng, False, 150, 66)
+        self.assertFalse(out.pit_stop)
+        self.assertEqual(out.plan.fill_to, 66)
+
+    def test_the_next_stop_holds_its_own_plan(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.frame(eng, False, 100, 80)
+        self.frame(eng, True, 105, 95)
+        self.frame(eng, False, 150, 66)
+        self.assertEqual(self.frame(eng, True, 3000, 10).plan.fill_to, 66)
+
+    def test_starting_in_the_pits_shows_the_live_plan(self):
+        # Nothing was planned on the way in: the garage, a fresh session.
+        eng = Engine(Config(source="sim", log_races=False))
+        r = self.frame(eng, True, 5, 90)
+        self.assertFalse(r.pit_stop)
+        self.assertEqual(r.plan.fill_to, 90)
+
+    def test_a_new_session_is_not_a_stop(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.frame(eng, False, 3000, 80)
+        self.frame(eng, True, 3005, 95)
+        # The clock went back: qualifying over, the race in the garage.
+        r = self.frame(eng, True, 10, 50)
+        self.assertFalse(r.pit_stop)
+        self.assertEqual(r.plan.fill_to, 50)
+
+
+
+@unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "needs a display")
+class TestTheWindowShowsIt(unittest.TestCase):
+    def setUp(self):
+        from lmufuel.ui import Overlay
+        self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
+        self.app.geometry("1280x720+0+0")
+        self.app.update()
+
+    def tearDown(self):
+        try:
+            self.app.engine.close()
+        finally:
+            self.app.destroy()
+
+    def show(self, p, e=None, **kw):
+        r = Readout(ok=True, status="live", plan=p, estimate=e or estimate(),
+                    source="rest", pit_lane_text="29s measured x2",
+                    pit_lane_known=True, **kw)
+        self.app._render(r)
+        self.app.update_idletasks()
+        return self.app
+
+    def test_a_stop_to_save_is_lit_in_blue(self):
+        from lmufuel.ui import STRAT, TINT
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        self.assertEqual(app.lbl_stops.cget("text"), "2")
+        self.assertEqual(app.lbl_save_title.cget("text"), "SAVE FUEL: 1 STOP")
+        self.assertEqual(app.lbl_save_title.cget("fg"), STRAT)
+        self.assertEqual(app.save_stripe.cget("bg"), STRAT)
+        self.assertEqual(app.save_box.cget("bg"), TINT[STRAT])
+        # Not the last stop: the headline is the full tank, and says so.
+        self.assertIn("NOT THE LAST", app.lbl_context.cget("text"))
+
+    def test_an_impossible_save_stays_quiet(self):
+        from lmufuel.ui import PANEL, STRAT
+        app = self.show(plan(96.0, 7600.0))
+        self.assertEqual(app.lbl_save_title.cget("text"), "NO FUEL SAVE")
+        self.assertNotEqual(app.lbl_save_title.cget("fg"), STRAT)
+        self.assertEqual(app.save_box.cget("bg"), PANEL)
+
+    def test_the_last_stop_is_the_headline_and_the_panel_agrees(self):
+        from lmufuel.render import fill_percent
+        from lmufuel.ui import SAFE
+        p = plan(44.3, 2860.0, frac=0.6)
+        app = self.show(p)
+        self.assertEqual(app.lbl_context.cget("text"), "LAST STOP")
+        self.assertEqual(app.lbl_last_value.cget("text"), fill_percent(p.fill_to))
+        self.assertEqual(app.lbl_last_value.cget("text"),
+                         app.lbl_add.cget("text"))
+        self.assertEqual(app.lbl_last_value.cget("fg"), SAFE)
+
+    def test_a_projected_last_stop_has_its_own_number(self):
+        p = plan(36.7, 6400.0, frac=0.5)
+        app = self.show(p)
+        self.assertNotEqual(app.lbl_last_value.cget("text"), "--")
+        self.assertNotEqual(app.lbl_last_value.cget("text"),
+                            app.lbl_add.cget("text"))
+        self.assertIn("projected", app.lbl_last_note.cget("text"))
+
+    def test_in_the_pits_it_says_fill_to_this_and_what_is_in(self):
+        app = self.show(plan(44.3, 2860.0, frac=0.6), pit_stop=True,
+                        pit_level=63.4)
+        self.assertIn("IN THE PITS", app.lbl_context.cget("text"))
+        self.assertIn("63", app.lbl_laps.cget("text"))
+        # One number to fill to: the gamble is not offered with the hose in.
+        self.assertFalse(app.col_risky.winfo_manager())
+
+    def test_no_stop_left_says_what_there_is_to_spare(self):
+        app = self.show(plan(60.0, 1800.0))
+        self.assertEqual(app.lbl_stops.cget("text"), "0")
+        self.assertEqual(app.lbl_save_title.cget("text"), "FUEL TO SPARE")
+        self.assertEqual(app.lbl_last_value.cget("text"), "--")
+
+    def test_waiting_blanks_the_panel(self):
+        app = self.show(plan(96.0, 7100.0))
+        app._render(Readout(ok=False, status="waiting"))
+        self.assertEqual(app.lbl_stops.cget("text"), "--")
+        self.assertEqual(app.lbl_last_value.cget("text"), "--")
+
+
+if __name__ == "__main__":
+    unittest.main()
