@@ -757,12 +757,15 @@ class Overlay(tk.Tk):
         self.cfg.leader_stops = cycle[(index + 1) % len(cycle)]
 
     def _toggle_tyres(self) -> None:
-        """Tyres at the stops ahead, or not. Your call, not the app's guess.
+        """Tyres at the stops ahead, or not - only while the pit menu, which
+        otherwise decides, cannot be read. Your call, not the app's guess.
 
         Not persisted, for the same reason as L: it is a decision about this
         race, and a habit carried silently into the next one is how a stop
         gets planned fifty seconds long when it will be twenty.
         """
+        if getattr(self, "_tyres_from_menu", False):
+            return          # the pit menu decides while it can be read
         self.engine.tyres = not self.engine.tyres
 
     def _quit(self) -> None:
@@ -824,13 +827,20 @@ class Overlay(tk.Tk):
         waiting included: T works before there is a number.
         """
         val, cap = self.tile_tyres
+        from_menu = getattr(r, "tyres_from", "key") == "menu"
+        self._tyres_from_menu = from_menu
+        # Where the call comes from: the pit menu when it can be read - set
+        # it there, T does nothing - and the T key when it cannot.
+        how = "FROM PIT MENU" if from_menu else "PRESS T TO SWITCH"
         if r.tyres:
+            count = getattr(r, "tyre_count", 4)
+            parts = ([f"{count} TYRES"] if 0 < count < 4 else []) + (
+                [f"+{r.tyre_text}"] if r.tyre_text else []) + [how]
             val.config(text="TYRE CHANGE PLANNED", fg=FG)
-            cap.config(text=(f"+{r.tyre_text}  \u00b7  " if r.tyre_text else "")
-                       + "PRESS T TO SWITCH")
+            cap.config(text="  \u00b7  ".join(parts))
         else:
             val.config(text="NO TYRE CHANGE PLANNED", fg=DIM)
-            cap.config(text="PRESS T TO SWITCH")
+            cap.config(text=how)
 
     def _pill(self, label, text: str, colour: str) -> None:
         label.config(text=text, fg=colour,

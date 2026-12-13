@@ -103,6 +103,9 @@ class Snapshot:
     # evidence about the ratio: that would confirm whatever we already assumed.
     fuel_is_reported: bool = False
     fuel_ratio: Optional[float] = None   # litres per 1% VE, when the source knows
+    # Tyres the pit menu is set to change at the next stop, 0-4. None when the
+    # menu could not be read, and the driver's T key decides instead.
+    pit_menu_tyres: Optional[int] = None
     scheduled_stops: int = 0
 
     cars: list[CarSnapshot] = field(default_factory=list)

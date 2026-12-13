@@ -269,3 +269,43 @@ class TestTheTyreKey(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestThePitMenuDecidesTyres(unittest.TestCase):
+    def engine(self, menu):
+        eng = Engine(Config(source="sim", log_races=False))
+        eng._last_snapshot = Snapshot(pit_menu_tyres=menu)
+        return eng
+
+    def test_the_menu_beats_the_key(self):
+        eng = self.engine(4)
+        self.assertEqual(eng.tyre_plan(), (4, "menu"))
+        eng.tyres = True
+        self.assertEqual(self.engine(0).tyre_plan(), (0, "menu"))
+
+    def test_the_key_only_stands_in_when_the_menu_cannot_be_read(self):
+        eng = self.engine(None)
+        self.assertEqual(eng.tyre_plan(), (0, "key"))
+        eng.tyres = True
+        self.assertEqual(eng.tyre_plan(), (4, "key"))
+
+    def test_two_tyres_take_the_two_tyre_time(self):
+        eng = self.engine(2)
+        self.assertEqual(eng.tyre_time_for(2), (5.0, "5s config"))
+        self.assertEqual(eng.tyre_time_for(3), (12.0, "12s config"))
+        self.assertEqual(eng.tyre_time_for(0), (0.0, ""))
+
+    def test_a_partial_change_is_not_remembered_as_a_full_one(self):
+        from lmufuel.energy import StopRecord
+        eng = self.engine(2)
+        eng._my_class = lambda: "GT3"
+        eng._menu_tyres_at_stop = 2
+        eng.estimator.service.last_stop = StopRecord(30.0, 20.0, 50.0, True,
+                                                     service=6.0)
+        eng._harvest()
+        self.assertIsNone(eng.learned.tyre_change("GT3"))
+        eng._menu_tyres_at_stop = 4
+        eng.estimator.service.last_stop = StopRecord(38.0, 20.0, 50.0, True,
+                                                     service=13.0)
+        eng._harvest()
+        self.assertEqual(eng.learned.tyre_change("GT3"), (13.0, 1))

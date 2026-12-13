@@ -263,8 +263,9 @@ def reading_it(pdf: Pdf) -> None:
                "It reads > FLAG once the tank reaches the line.")
     pdf.bullet("TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - whether the stop is "
                "planned with a tyre change, and what that adds to it "
-               "(+13s MEASURED x2). Press T to switch. Off until you press "
-               "it, at the start of every race.")
+               "(+13s MEASURED x2). Read from the game's pit menu - FROM "
+               "PIT MENU - so set tyres there as usual. Only when the menu "
+               "cannot be read does it say PRESS T TO SWITCH, and T decides.")
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
@@ -378,7 +379,8 @@ def keys(pdf: Pdf) -> None:
         ("d", "Show / hide the small print."),
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
-        ("t", "Tyres at the stops ahead, on or off. Off by default and not "
+        ("t", "Only when the pit menu cannot be read: tyres at the stops "
+              "ahead, on or off. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
               "own measured tyre changes, this race or earlier ones, or 12 s until "
               "there are any. The third tile says which: TYRE CHANGE PLANNED or "
@@ -567,9 +569,12 @@ def assumptions(pdf: Pdf) -> None:
     pdf.para(
         "In LMU the crew refuels first and changes the tyres after, so a "
         "tyre stop lasts the fuelling plus the tyre change: about 12 s for "
-        "all four, 5 s for two. Press T when you will change them - the "
-        "third tile then reads TYRE CHANGE PLANNED - and the stop is charged "
-        "the tyre change on top of its fuelling. The fuel still covers a "
+        "all four, 5 s for two. Whether tyres are changed is read from the "
+        "game's pit menu, so set them there as you normally would: the third "
+        "tile follows - TYRE CHANGE PLANNED, with 2 TYRES when only two - "
+        "and the stop is charged the tyre change on top of its fuelling. The "
+        "menu is only read, never changed. If it cannot be read, the tile "
+        "says PRESS T TO SWITCH and T decides instead. The fuel still covers a "
         "stop without them, in case you leave them on. How long your tyre "
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
@@ -601,8 +606,9 @@ def limits(pdf: Pdf) -> None:
                "affected either way.")
     pdf.bullet("It reads telemetry and does arithmetic. It does not know "
                "about damage, penalties, or a driver change you have not told "
-               "it about (other_service_time), and it cannot see whether you "
-               "will change tyres - press T.")
+               "it about (other_service_time). Tyres come from the pit "
+               "menu; if the tile says PRESS T TO SWITCH, it cannot read the "
+               "menu, and T stands in.")
     pdf.bullet("Lap-limited races are not the target: everything here assumes "
                "a timed race ending on the leader's crossing.")
 

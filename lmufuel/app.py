@@ -34,10 +34,13 @@ class Readout:
     # recognised at all - the overlay colours it on that.
     pit_lane_text: str = ""
     pit_lane_known: bool = False
-    # Tyres planned at the stops ahead (key T), and the stationary time they
-    # are charged at with where that came from: "52s measured", "49s config".
+    # Tyres planned at the stops ahead, and the time the change adds with
+    # where that came from: "13s measured x2", "12s config". How many, and
+    # whether the pit menu said so ("menu") or the T key did ("key").
     tyres: bool = False
     tyre_text: str = ""
+    tyre_count: int = 0
+    tyres_from: str = "key"
     # True from pit entry to pit exit, when the plan shown is the one made on
     # the way in - held, so the number you are filling to cannot move under
     # you - and `pit_level` is what is in the tank right now.
@@ -162,6 +165,9 @@ class Engine:
         # than guessed. Off is the safe side for fuel - a stop planned short
         # can only overstate the laps, never leave you a lap light.
         self.tyres = False
+        # The tyres the pit menu was set to while the car was in the pits, so
+        # a stop changing only two is not remembered as a full change.
+        self._menu_tyres_at_stop: Optional[int] = None
         self.warnings: list[str] = []
         # In memory until a source is connected with logging on: an engine
         # built bare, as the tests do, must never read or write your folder.
@@ -238,6 +244,9 @@ class Engine:
             self.estimator.update(snap)
             self._last_snapshot = snap
             self._last_read = time.monotonic()
+            me = snap.player
+            if me is not None and me.in_pits and snap.pit_menu_tyres is not None:
+                self._menu_tyres_at_stop = snap.pit_menu_tyres
             self._note_usability(snap)
         return snap
 
@@ -272,6 +281,27 @@ class Engine:
             return kept[0], f"{kept[0]:.0f}s remembered x{kept[1]}"
         return self.cfg.tyre_change_time, f"{self.cfg.tyre_change_time:.0f}s config"
 
+    def tyre_plan(self) -> tuple[int, str]:
+        """(tyres to change at the next stop, "menu" or "key").
+
+        The pit menu, when it can be read, is what the crew will actually do,
+        so it decides. The T key only stands in when the menu cannot be read.
+        """
+        snap = self._last_snapshot
+        menu = snap.pit_menu_tyres if snap is not None else None
+        if menu is not None:
+            return max(0, min(4, int(menu))), "menu"
+        return (4 if self.tyres else 0), "key"
+
+    def tyre_time_for(self, count: int) -> tuple[float, str]:
+        """Seconds changing `count` tyres adds to a stop, and the source."""
+        if count <= 0:
+            return 0.0, ""
+        if count <= 2:
+            t = self.cfg.tyre_change_time_two
+            return t, f"{t:.0f}s config"
+        return self.tyre_time()
+
     def _harvest(self) -> None:
         """Keep what this race measured about the stops, for the next one."""
         snap = self._last_snapshot
@@ -283,14 +313,18 @@ class Engine:
         stop = self.estimator.service.last_stop
         if stop is not None and stop is not self._stop_seen:
             self._stop_seen = stop
-            if stop.service_bound:
+            # A one- or two-tyre stop is not a full change; not remembered.
+            partial = self._menu_tyres_at_stop in (1, 2)
+            if stop.service_bound and not partial:
                 self.learned.add_tyre_change(self._my_class(), stop.service)
 
     def readout(self) -> Readout:
         self._harvest()
         r = self._hold_in_the_pits(self._readout())
-        r.tyres = self.tyres
-        r.tyre_text = self.tyre_time()[1]
+        count, basis = self.tyre_plan()
+        r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
+        r.tyre_text = (self.tyre_time_for(count)[1] if count
+                       else self.tyre_time()[1])
         # Nothing to log until a source is attached: an engine built bare,
         # as the tests do, must not leave files in the user's log folder.
         if self.log is not None and self.source is not None:
@@ -432,7 +466,8 @@ class Engine:
         # it is litres against the real tank. The maths does not care which -
         # every quantity fed in is in the same unit - but the pit menu does,
         # and it is the unit that comes back out in `fill_to`.
-        tyre_seconds, _ = self.tyre_time()
+        tyre_count, _ = self.tyre_plan()
+        tyre_seconds, _ = self.tyre_time_for(tyre_count)
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
@@ -440,8 +475,7 @@ class Engine:
             refuel_rate=est.refuel_rate,
             refuel_overhead=cfg.refuel_overhead,
             pit_lane_loss=lane.seconds,
-            other_service_time=max(cfg.other_service_time,
-                                   tyre_seconds if self.tyres else 0.0),
+            other_service_time=max(cfg.other_service_time, tyre_seconds),
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),

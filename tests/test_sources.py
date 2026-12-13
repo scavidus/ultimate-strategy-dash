@@ -1,5 +1,6 @@
 """Tests for the REST source and for choosing between sources."""
 import unittest
+from unittest import mock
 
 from lmufuel.app import Engine, build_source
 from lmufuel.config import Config
@@ -434,3 +435,149 @@ class TestRatioWarnings(unittest.TestCase):
                         r.warnings)
 
 
+
+
+# A pit menu page shaped like the rF2 garage screens: settings as a list of
+# {"name": ..., "value": ...} items, one of them a repair choice.
+PIT_MENU = {
+    "fuelRatio": 0.99,
+    "settings": [
+        {"name": "FUEL", "value": 85},
+        {"name": "DAMAGE", "value": "Repair all", "repairTime": 31.5},
+        {"name": "TIRES", "value": "No change"},
+    ],
+    "car": {"dentSeverity": [0, 1, 0, 0, 2, 0, 0, 0]},
+}
+
+
+class TestDiscoverFindsRepairFields(unittest.TestCase):
+    def test_repair_and_damage_fields_are_found_however_deep(self):
+        from lmufuel.sources.rest import find_repair_fields
+        hits = dict((where, value) for where, value in find_repair_fields(PIT_MENU))
+        self.assertIn("settings[1].repairTime", hits)
+        self.assertEqual(hits["settings[1].repairTime"], 31.5)
+        self.assertIn("car.dentSeverity", hits)
+        # A menu item named for damage is listed whole, value and all.
+        named = [v for w, v in hits.items() if "name='DAMAGE'" in w]
+        self.assertEqual(named[0]["value"], "Repair all")
+        # Fuel and tyres are not repairs.
+        self.assertFalse(any("FUEL" in w or "TIRES" in w for w in hits))
+
+    def discovered(self):
+        class WithMenu(FakeRest):
+            def get(self, path):
+                if "RepairAndRefuel" in path:
+                    return PIT_MENU
+                return super().get(path)
+        return WithMenu().discover()
+
+    def test_discover_keeps_the_pit_menu_pages_whole(self):
+        info = self.discovered()
+        self.assertEqual(info["pit_menu"]["/rest/garage/UIScreen/RepairAndRefuel"],
+                         PIT_MENU)
+        self.assertTrue(any(where.endswith("repairTime")
+                            for _, where, _ in info["repair_fields"]))
+
+    def test_the_cli_prints_them_and_saves_a_timestamped_copy(self):
+        import contextlib, io, os, tempfile
+        from lmufuel import __main__ as cli
+        info = self.discovered()
+
+        class Canned:
+            def __init__(self, *a, **kw):
+                pass
+
+            def discover(self):
+                return info
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch("lmufuel.sources.rest.LmuRestSource", Canned):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cli.main(["discover", "--source", "rest", "--dump", d,
+                          "--config", os.path.join(d, "none.json")])
+            text = out.getvalue()
+            saved = [f for f in os.listdir(d) if f.startswith("pitmenu-")]
+        self.assertIn("repair / damage fields", text)
+        self.assertIn("repairTime = 31.5", text)
+        # The pit menu comes before the long raw dump, not after it.
+        self.assertLess(text.index("pit menu pages (full)"), text.index("raw payloads"))
+        self.assertEqual(len(saved), 1)
+
+
+def menu_row(name, choices, current):
+    return {"name": name, "currentSetting": current,
+            "settings": [{"text": t} for t in choices]}
+
+
+TYRE_CHOICES = ["No Change", "New Medium", "Used Medium", "New Wet"]
+
+
+class TestTyresInThePitMenu(unittest.TestCase):
+    def count(self, rows):
+        from lmufuel.sources.rest import tyres_in_pit_menu
+        return tyres_in_pit_menu(rows)
+
+    def test_the_all_round_row_is_all_four_or_none(self):
+        self.assertEqual(self.count([menu_row("TIRES:", TYRE_CHOICES, 0)]), 0)
+        self.assertEqual(self.count([menu_row("TIRES:", TYRE_CHOICES, 1)]), 4)
+        self.assertEqual(self.count([menu_row("TIRES:", TYRE_CHOICES, 3)]), 4)
+
+    def test_corner_rows_count_each_tyre(self):
+        rows = [menu_row("VIRTUAL ENERGY:", ["50%", "60%"], 1),
+                menu_row("TIRES:", TYRE_CHOICES, 0),
+                menu_row("FL TIRE:", TYRE_CHOICES, 1),
+                menu_row("FR TIRE:", TYRE_CHOICES, 1),
+                menu_row("RL TIRE:", TYRE_CHOICES, 0),
+                menu_row("RR TIRE:", TYRE_CHOICES, 0)]
+        self.assertEqual(self.count(rows), 2)
+
+    def test_names_are_matched_however_written(self):
+        self.assertEqual(self.count([menu_row("Tyres", TYRE_CHOICES, 1)]), 4)
+        self.assertEqual(self.count([menu_row("fl tyre:", TYRE_CHOICES, 1),
+                                     menu_row("rr tyre:", TYRE_CHOICES, 0)]), 1)
+
+    def test_anything_that_is_not_a_readable_menu_is_none(self):
+        # None, not 0: the T key decides, rather than assuming tyres stay on.
+        for bad in (None, {}, "<HTTP 404>", [],
+                    [menu_row("DAMAGE:", ["Do Not Repair"], 0)],
+                    [{"name": "TIRES:", "currentSetting": 9,
+                      "settings": [{"text": "No Change"}]}],
+                    [{"name": "TIRES:", "currentSetting": True,
+                      "settings": [{"text": "No Change"}, {"text": "New"}]}]):
+            self.assertIsNone(self.count(bad), bad)
+
+
+class TestThePitMenuIsReadNeverWritten(unittest.TestCase):
+    def source(self, menu):
+        class WithMenu(FakeRest):
+            asked: list = []
+
+            def get(self, path):
+                self.asked.append(path)
+                if "receivePitMenu" in path:
+                    return menu
+                return super().get(path)
+        src = WithMenu()
+        src.asked = []
+        src.open()
+        return src
+
+    def test_the_tyres_reach_the_snapshot(self):
+        src = self.source([menu_row("TIRES:", TYRE_CHOICES, 1)])
+        self.assertEqual(src.read().pit_menu_tyres, 4)
+
+    def test_the_write_endpoint_is_never_touched(self):
+        src = self.source([menu_row("TIRES:", TYRE_CHOICES, 1)])
+        src.read()
+        src.discover()
+        self.assertFalse(any("loadPitMenu" in p for p in src.asked), src.asked)
+
+    def test_an_unreadable_menu_is_asked_less_often(self):
+        src = self.source("<HTTP 404>")
+        self.assertIsNone(src.refresh_pit_menu(100.0))
+        asked = len(src.asked)
+        self.assertIsNone(src.refresh_pit_menu(104.0))   # inside the back-off
+        self.assertEqual(len(src.asked), asked)
+        self.assertIsNone(src.refresh_pit_menu(200.0))
+        self.assertEqual(len(src.asked), asked + 1)

@@ -86,6 +86,27 @@ def cmd_discover(cfg: Config, args) -> int:
         else:
             print("\n  no swagger spec served by this build")
 
+        # Repairs first, then the pit menu pages in full: they were once cut
+        # off the end of a truncated dump by 38 cars' worth of standings.
+        repairs = info.get("repair_fields")
+        if repairs is not None:
+            print("\n  -- repair / damage fields in the pit menu pages --")
+            if not repairs:
+                print("      none found (run again with damage on the car to compare)")
+            for path, where, value in repairs:
+                print(f"      {path}  {where} = {value}")
+        pit_menu = info.get("pit_menu")
+        if pit_menu:
+            print("\n  -- pit menu pages (full) --")
+            print(json.dumps(pit_menu, indent=2, default=str))
+            if args.dump:
+                os.makedirs(args.dump, exist_ok=True)
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                saved = os.path.join(args.dump, f"pitmenu-{stamp}.json")
+                with open(saved, "w", encoding="utf-8") as fh:
+                    json.dump(pit_menu, fh, indent=2, default=str)
+                print(f"\n  pit menu pages also saved to: {saved}")
+
         print("\n  -- raw payloads --")
         print(json.dumps(info.get("endpoints", {}), indent=2, default=str)[:60000])
         print()
@@ -157,7 +178,7 @@ def main(argv=None) -> int:
                     help="pit on your Nth crossing of the line (default 1)")
     ap.add_argument("--config", default=None, help="path to config.json")
     ap.add_argument("--dump", default=None, metavar="DIR",
-                    help="discover: save raw shared memory buffers here")
+                    help="discover: save raw shared memory buffers and the pit menu pages here")
     ap.add_argument("--write-config", action="store_true",
                     help="write a config file with the current defaults and exit")
     args = ap.parse_args(argv)

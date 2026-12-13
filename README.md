@@ -155,7 +155,8 @@ The window is laid out for a glance on a straight, top to bottom:
    stop's fill (below).
 3. **Three tiles** — laps to the flag (coloured by how sure that is), laps
    of fuel: how many more laps you can stay out, and **TYRE CHANGE PLANNED** or
-   **NO TYRE CHANGE PLANNED** at the stop, with `PRESS T TO SWITCH` under it.
+   **NO TYRE CHANGE PLANNED** at the stop, read from the game's pit menu
+   (`FROM PIT MENU`), or set with `t` when the menu cannot be read.
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
 5. **The bar** — where your finish sits between one lap more and one lap
@@ -381,6 +382,12 @@ validates, what the REST API serves. **If anything is wrong, that file says
 so.** The app refuses to show a fuel number it cannot stand behind rather than
 guessing, so a failed check means "fix this", not "it silently lied".
 
+It also prints the pit menu pages in full, after a list of every field in them
+that mentions repairs or damage, and saves a timestamped copy of those pages
+(`dump\pitmenu-<date>-<time>.json`). Run it once with damage on the car and
+once without, and comparing the two shows whether the game reports a repair
+time. The app does not use one yet.
+
 ## Using it during a race
 
 Leave it running from the green flag. It needs to see you cross the line once
@@ -406,7 +413,7 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
+| `t` | Tyres at the stops ahead, on / off — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -438,6 +445,7 @@ run.bat --write-config
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 12 (four tyres). Replaces `tyre_service_time`, which is ignored |
+| `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
 | `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
@@ -542,11 +550,19 @@ the nozzle, charged once on any stop that takes energy.
 
 In LMU the crew refuels first and changes the tyres after, so a tyre stop
 lasts the fuelling **plus** the tyre change, one after the other. A change of
-all four takes about 12 s (two take about 5 s). Press **`t`** when you will be
-changing tyres; the third tile then reads **TYRE CHANGE PLANNED** instead of
-**NO TYRE CHANGE PLANNED**.
+all four takes about 12 s (two take about 5 s).
+
+**Whether tyres are changed is read from the game's pit menu** — the MFD
+settings, as the crew will carry them out — every few seconds, and every two
+while you are in the pits. Set tyres in the pit menu as you normally would and
+the third tile follows: **TYRE CHANGE PLANNED** (`2 TYRES · +5s CONFIG · FROM
+PIT MENU` when only two) or **NO TYRE CHANGE PLANNED**. The menu is only ever
+read, never changed. When it cannot be read — the shared memory source alone,
+or a game build that names its rows differently — the tile says `PRESS T TO
+SWITCH` and **`t`** decides instead: four tyres or none.
 
 - The stop is then charged the fuelling plus the tyre change:
+  `tyre_change_time_two` (5 s) for one or two tyres, and for three or four
   `tyre_change_time` (12 s) until one of your own tyre changes has been
   measured, then the median of those. A tyre change is measured as the time
   the car stands still after its fuelling and overhead; a stop counts as one
@@ -558,7 +574,7 @@ changing tyres; the third tile then reads **TYRE CHANGE PLANNED** instead of
 - One more lap of fuel costs its flow time with tyres as well as without:
   the tyres come after the fuel, so they hide none of it.
 
-It is off by default and not saved, because it is your decision on the day,
+With `t` it is off by default and not saved, because it is your decision on the day,
 and a stop planned too short only ever makes the app ask for more fuel, never
 less. The time a tyre change **takes** is remembered, though, per class, in
 `learned.json`: the next race starts from your own crew's figure (`+13s
@@ -753,7 +769,11 @@ leader's next crossing` in the strip while it does.
   are forgotten; the pace and burn measured there are kept.
 - An LMP2 leader can report `0.0` energy for a whole race through the REST
   API. That is read as "not reported", not as a car about to run dry.
-- The app cannot see whether you will change tyres. Press `t`.
+- Tyres come from the pit menu as the game's REST API serves it. Its row
+  names ("TIRES:", "FL TIRE:" ...) are taken from another open-source LMU
+  tool and have not been checked against a live game here yet; if the tile
+  says `PRESS T TO SWITCH` with the game running, they differ — run
+  `discover.bat` and the pit menu pages it saves will show how.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.

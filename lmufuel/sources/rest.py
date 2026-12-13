@@ -45,8 +45,62 @@ GARAGE_PATHS = [
     "/rest/garage/getPlayerGarageData",
     "/rest/garage/UIScreen/Garage",
     "/rest/strategy/pitstop",
-    "/rest/garage/PitMenu/loadPitMenu",
+    "/rest/garage/PitMenu/receivePitMenu",
 ]
+# The pit menu (MFD) as the game holds it: a list of rows, each
+# {"name": "TIRES:", "currentSetting": 1, "settings": [{"text": "No Change"},
+# {"text": "New Medium"}, ...]}. Only ever READ. Its write twin,
+# /rest/garage/PitMenu/loadPitMenu, changes the menu, and this app never
+# calls it - nor GETs it, as it once did while hunting for the fuel ratio.
+PIT_MENU_PATH = "/rest/garage/PitMenu/receivePitMenu"
+TYRE_CORNERS = ("FL", "FR", "RL", "RR")
+NO_CHANGE_TEXTS = {"nochange", "na", "none", ""}
+
+
+def _row_choice(row: Any) -> Optional[str]:
+    """The text of the choice a pit menu row is set to, or None."""
+    if not isinstance(row, dict):
+        return None
+    settings = row.get("settings")
+    current = row.get("currentSetting")
+    if (not isinstance(settings, list) or isinstance(current, bool)
+            or not isinstance(current, int) or not 0 <= current < len(settings)):
+        return None
+    choice = settings[current]
+    text = choice.get("text") if isinstance(choice, dict) else choice
+    return str(text) if text is not None else ""
+
+
+def tyres_in_pit_menu(rows: Any) -> Optional[int]:
+    """How many tyres the pit menu will change at the next stop, 0-4.
+
+    Reads the per-corner rows ("FL TIRE:" ...) when there are any, and the
+    all-round "TIRES:" row otherwise - all four or none. "No Change" is no
+    change; any other choice is a new tyre. None when the payload is not a
+    pit menu or has no tyre row, so the caller falls back to the T key
+    rather than assuming tyres stay on.
+    """
+    if not isinstance(rows, list):
+        return None
+    corners: dict = {}
+    all_round: Optional[str] = None
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            continue
+        name = _norm(row["name"].upper().replace("TYRE", "TIRE"))
+        choice = _row_choice(row)
+        if choice is None:
+            continue
+        for corner in TYRE_CORNERS:
+            if name in (f"{corner.lower()}tire", f"{corner.lower()}tires"):
+                corners[corner] = choice
+        if name in ("tires", "tire"):
+            all_round = choice
+    if corners:
+        return sum(_norm(c) not in NO_CHANGE_TEXTS for c in corners.values())
+    if all_round is not None:
+        return 0 if _norm(all_round) in NO_CHANGE_TEXTS else 4
+    return None
 # Key names the ratio has appeared under.
 FUEL_RATIO_KEYS = [
     "fuelRatio", "fuel_ratio", "FUEL RATIO", "fuelratio",
@@ -56,6 +110,40 @@ FUEL_RATIO_KEYS = [
 
 def _norm(key: str) -> str:
     return "".join(ch for ch in key.lower() if ch.isalnum())
+
+
+# Words in a key or a menu item's name that mark it as about damage or its
+# repair - what `discover` lists so a repair-time field can be found.
+REPAIR_WORDS = ("repair", "damage", "dent", "detach", "broken", "bodywork",
+                "aero", "suspension", "fix")
+
+
+def find_repair_fields(obj: Any, path: str = "", _depth: int = 0) -> list:
+    """Every (where, value) in a JSON tree whose key or name is about repairs.
+
+    The pit menu's own screen shows repair choices, so if the game times a
+    repair anywhere it is most likely here. Nothing reads these yet: they
+    are listed for a person to compare a damaged car against a clean one.
+    """
+    hits: list = []
+    if _depth > 10:
+        return hits
+    if isinstance(obj, dict):
+        name = obj.get("name") or obj.get("Name")
+        if isinstance(name, str) and any(w in name.lower() for w in REPAIR_WORDS):
+            hits.append((f"{path} (name={name!r})",
+                         {k: v for k, v in obj.items()
+                          if not isinstance(v, (dict, list))}))
+        for key, value in obj.items():
+            where = f"{path}.{key}" if path else str(key)
+            if any(w in str(key).lower() for w in REPAIR_WORDS):
+                hits.append((where, value if not isinstance(value, (dict, list))
+                             else json.dumps(value, default=str)[:400]))
+            hits.extend(find_repair_fields(value, where, _depth + 1))
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            hits.extend(find_repair_fields(value, f"{path}[{i}]", _depth + 1))
+    return hits
 
 
 def find_deep(obj: Any, candidates: Iterable[str], _depth: int = 0) -> Any:
@@ -276,6 +364,9 @@ class LmuRestSource(TelemetrySource):
         self._ratio_path: Optional[str] = None
         self._ratio_at = 0.0
         self._ratio_backoff = 5.0
+        self.pit_menu_tyres: Optional[int] = None
+        self._menu_at = -1e9
+        self._menu_backoff = 3.0
         self._ve_scale = PercentScale()
         self._fuel_reading = "unknown"   # how the fuel field was interpreted
         self.session_keys: list = []
@@ -427,6 +518,33 @@ class LmuRestSource(TelemetrySource):
         return capacity_for_class(car_class, self.tank_capacities,
                                   self.tank_capacity)
 
+    def refresh_pit_menu(self, now: float, in_pits: bool = False) -> Optional[int]:
+        """The tyres the pit menu will change, re-read every few seconds.
+
+        Every 2 s in the pits, where it is changed, and 5 s elsewhere. A
+        menu that cannot be read is asked less and less often, up to once a
+        minute, and reads as None - the T key decides until it answers.
+        """
+        interval = 2.0 if in_pits else 5.0
+        if self.pit_menu_tyres is None:
+            interval = max(interval, self._menu_backoff)
+        if now - self._menu_at < interval:
+            return self.pit_menu_tyres
+        self._menu_at = now
+        try:
+            found = tyres_in_pit_menu(self.get(PIT_MENU_PATH))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            found = None
+        except Exception:
+            found = None
+        if found is None:
+            self._menu_backoff = min(self._menu_backoff * 2, 60.0)
+        else:
+            self._menu_backoff = 3.0
+        self.pit_menu_tyres = found
+        return found
+
     def refresh_fuel_ratio(self, now: float,
                            in_pits: bool = False) -> Optional[float]:
         """Ask the car what Fuel Ratio it is set to.
@@ -516,6 +634,7 @@ class LmuRestSource(TelemetrySource):
                 self.detected_ratio = found
                 break
         ratio = self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
+        menu_tyres = self.refresh_pit_menu(time.monotonic(), in_pits=in_pits)
 
         # Fuel and energy. Builds differ on whether these come back as a
         # fraction (0-1) or a percentage (0-100), so both are normalised.
@@ -556,6 +675,7 @@ class LmuRestSource(TelemetrySource):
             virtual_energy=energy,
             fuel_is_reported=fuel_reported,
             fuel_ratio=ratio,
+            pit_menu_tyres=menu_tyres,
             cars=cars,
             source="rest",
         )
@@ -632,6 +752,15 @@ class LmuRestSource(TelemetrySource):
                 out["endpoints"][path] = f"<HTTP {exc.code}>"
             except Exception as exc:
                 out["endpoints"][path] = f"<error: {exc}>"
+
+        # The pit menu pages, kept whole and apart from the standings, which
+        # are long enough to push them out of a truncated print.
+        out["pit_menu"] = {p: out["endpoints"][p] for p in GARAGE_PATHS}
+        out["repair_fields"] = [
+            (path, where, value)
+            for path in GARAGE_PATHS
+            if not isinstance(out["pit_menu"][path], str)
+            for where, value in find_repair_fields(out["pit_menu"][path])]
 
         # What we would actually end up using.
         found_ratio = None

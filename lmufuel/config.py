@@ -145,6 +145,9 @@ class Config:
     # planned (key T). It replaces `tyre_service_time`, which was a whole
     # tyre stop timed as if the two ran in parallel.
     tyre_change_time: float = 12.0
+    # Changing one or two tyres, as the pit menu can ask for: about 5 s,
+    # the published figure. Three take as long as four.
+    tyre_change_time_two: float = 5.0
     # The most fuel saving a stint is asked for, in laps it has to stretch,
     # before "save a stop" is offered. Two laps is lift-and-coast; beyond it
     # a stint stops being a race.

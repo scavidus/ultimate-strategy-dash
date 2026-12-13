@@ -178,6 +178,22 @@ class TestOverlayRenders(unittest.TestCase):
         # And it is no longer in the title bar.
         self.assertFalse(hasattr(self.app, "lbl_tyres"))
 
+    def test_the_pit_menu_sets_the_tyres_and_t_does_nothing(self):
+        from lmufuel.model import Snapshot
+        self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=2)
+        self.app._render(self.app.engine.readout())
+        self.app.update()
+        val, cap = self.app.tile_tyres
+        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
+        self.assertEqual(cap.cget("text"),
+                         "2 TYRES  \u00b7  +5s CONFIG  \u00b7  FROM PIT MENU")
+        self.app._toggle_tyres()
+        self.assertFalse(self.app.engine.tyres)
+        self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=0)
+        self.app._render(self.app.engine.readout())
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
+        self.assertEqual(cap.cget("text"), "FROM PIT MENU")
+
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
         self.app.update()

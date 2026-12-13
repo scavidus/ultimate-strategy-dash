@@ -41,7 +41,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   573 tests. UI tests need a display and skip without one.
+tests/                   588 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -154,10 +154,17 @@ These were each arrived at the hard way. Do not relax them without asking.
    **Stop time = lane + fuelling + overhead + other service.** In LMU the
    crew refuels first and changes tyres after - never alongside - so tyres
    add to the fuelling and hide none of it (the owner confirmed, 13 Dec 2026;
-   published: ~12 s for four tyres, ~5 s for two). Tyres are
-   the driver's call, so they are a toggle (`t`, `Engine.tyres`, off by
-   default, never persisted; the third tile always states it - TYRE CHANGE PLANNED
-   or NO TYRE CHANGE PLANNED - with PRESS T TO SWITCH), charged at `ServiceLearner.measured` or
+   published: ~12 s for four tyres, ~5 s for two). **Tyres come from the
+   game's pit menu** (`GET /rest/garage/PitMenu/receivePitMenu`,
+   `rest.tyres_in_pit_menu` -> `Snapshot.pit_menu_tyres`, 0-4, None if
+   unreadable; row names "TIRES:"/"FL TIRE:" with "No Change" are from
+   simdex-org/pit-wall and NOT yet verified on a live game). NEVER call or
+   GET `loadPitMenu` - it writes the menu. Only when the menu is None does
+   the `t` toggle decide (`Engine.tyres`, four or none, off by default,
+   never persisted); `Engine.tyre_plan` picks. The third tile states it -
+   TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - with FROM PIT MENU or
+   PRESS T TO SWITCH. One or two tyres cost `tyre_change_time_two` (5 s)
+   and are not learned; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (12 s). `ServiceLearner` keeps the time standing still
    AFTER fuelling and overhead - the tyre change itself - not the whole
    stop. `tyre_service_time` and learned `tyre_service` were whole stops
