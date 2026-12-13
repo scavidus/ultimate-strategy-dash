@@ -10,6 +10,7 @@ small print exists but is hidden until you ask for it with `d`.
 from __future__ import annotations
 
 import math
+import re
 import sys
 import tkinter as tk
 from tkinter import font as tkfont
@@ -19,8 +20,9 @@ from .app import Engine, Readout
 from .config import Config
 from .render import (advice, detail_lines, fill_percent, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
-                     margin_position, risk_label, stay_out_text,
-                     strategy_view, to_run_text, wrap_width)
+                     lap_number, margin_position, ratio_view, risk_label,
+                     stay_out_text,
+                     to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
 DEFAULT_WRAP = 460
@@ -188,6 +190,7 @@ STRAT = "#5aa9ff"       # strategy: a stop that saving fuel can take away
 # coloured panel beside a green number read as a contradiction.
 SAFE = GOOD
 RISKY = ACCENT
+UP, DOWN = "\u25b2", "\u25bc"     # over and under the target burn
 
 LEVEL_COLOUR = {
     "ok": GOOD,
@@ -198,11 +201,63 @@ LEVEL_COLOUR = {
 
 # Tinted backgrounds for the pills and the highlighted strategy section: the
 # colour at about an eighth of its strength over the card.
-TINT = {GOOD: "#132a20", RISKY: "#2e2614", BAD: "#2f1618", STRAT: "#11233a",
+TINT = {GOOD: "#132a20", RISKY: "#2e2614", WARN: "#2e2513", BAD: "#2f1618",
+        STRAT: "#11233a",
         DIM: "#1a202b", FG: "#1a202b"}
 
 SAVE_COLOUR = {"save": STRAT, "hold": RISKY, "impossible": DIM,
                "none": DIM, "done": DIM}
+
+
+_UNIT = re.compile(r"(?<=\d)[A-Za-z]+|\bx(?=\d)|\bs(?=/)")
+
+
+def caps(text: str) -> str:
+    """One case for everything on screen: capitals.
+
+    Captions, chips and calls were capitals and the rest was not, which
+    read as two styles. Capitals win because they are what a glance at a
+    fourth monitor picks out. Units are the exception - 29s is seconds and
+    29S is not - so a unit written straight after a number keeps its case,
+    as do the x of "x2" and the s of "s/%".
+    """
+    if not text:
+        return text
+    keep = {m.start(): m.group(0) for m in _UNIT.finditer(text)}
+    out, i = [], 0
+    while i < len(text):
+        if i in keep:
+            out.append(keep[i])
+            i += len(keep[i])
+        else:
+            out.append(text[i].upper())
+            i += 1
+    return "".join(out)
+
+
+class Label(tk.Label):
+    """A tk.Label that writes in `caps`, however its text is set."""
+
+    def __init__(self, master=None, cnf=None, **kw):
+        if "text" in kw:
+            kw["text"] = caps(kw["text"])
+        super().__init__(master, cnf or {}, **kw)
+
+    def configure(self, cnf=None, **kw):
+        if "text" in kw:
+            kw["text"] = caps(kw["text"])
+        return super().configure(cnf, **kw)
+
+    config = configure
+
+
+class Canvas(tk.Canvas):
+    """A tk.Canvas whose text items are written in `caps` too."""
+
+    def create_text(self, *args, **kw):
+        if "text" in kw:
+            kw["text"] = caps(str(kw["text"]))
+        return super().create_text(*args, **kw)
 
 
 def pick_family(preferred: tuple[str, ...], fallback: str = "Segoe UI") -> str:
@@ -253,29 +308,31 @@ class Overlay(tk.Tk):
             return tkfont.Font(family=family, size=max(6, int(size * s)),
                                weight="bold" if bold and family == txt else "normal")
 
-        self.f_huge = font(num, 90)
-        self.f_huge_split = font(num, 70)
-        self.f_unit = font(num, 22)
-        self.f_litres = font(num, 22)
-        self.f_laps = font(num, 22)
-        self.f_tag = font(num, 14)
-        self.f_context = font(num, 22)
-        self.f_chance = font(num, 56)
+        self.f_huge = font(num, 104)
+        self.f_huge_split = font(num, 80)
+        self.f_unit = font(num, 24)
+        self.f_litres = font(num, 26)
+        self.f_laps = font(num, 26)
+        self.f_tag = font(num, 16)
+        self.f_context = font(num, 26)
+        self.f_chance = font(num, 42)
         # For a four-character value such as "100%", which would not fit.
-        self.f_chance_narrow = font(num, 44)
+        self.f_chance_narrow = font(num, 34)
         self.f_sub = font(txt, 13)
-        self.f_advice = font(num, 19)
+        self.f_advice = font(num, 30)
         self.f_advice_sub = font(txt, 13)
-        self.f_tile_val = font(num, 28)
-        self.f_tile_cap = font(txt, 10)
-        self.f_small = font(txt, 11)
-        self.f_chip = font(num, 12)
-        self.f_brand = font(num, 13)
-        self.f_section = font(num, 11)
-        self.f_strat_big = font(num, 34)
+        self.f_tile_val = font(num, 44)
+        self.f_tile_cap = font(num, 14)
+        self.f_small = font(txt, 12)
+        self.f_chip = font(num, 14)
+        self.f_brand = font(num, 15)
+        self.f_section = font(num, 13)
+        self.f_strat_big = font(num, 40)
         self.f_strat_title = font(num, 16)
         self.f_strat_line = font(txt, 12)
         self.f_strat_note = font(txt, 10)
+        self.f_gauge_delta = font(num, 28)
+        self.f_gauge_lbl = font(num, 15)
 
         self._build()
         self._bind_keys()
@@ -302,7 +359,7 @@ class Overlay(tk.Tk):
                         highlightbackground=EDGE, highlightcolor=EDGE)
 
     def _label(self, parent, text="", font=None, fg=FG, bg=PANEL, **kw):
-        return tk.Label(parent, text=text, font=font or self.f_small, fg=fg,
+        return Label(parent, text=text, font=font or self.f_small, fg=fg,
                         bg=bg, **kw)
 
     def _build(self) -> None:
@@ -312,7 +369,7 @@ class Overlay(tk.Tk):
         # to stop reading it.
         self.foot = tk.Frame(self, bg=PANEL)
         self.foot.pack(fill="x", side="bottom")
-        self.lbl_status = tk.Label(self.foot, text="", bg=PANEL, fg=WARN,
+        self.lbl_status = Label(self.foot, text="", bg=PANEL, fg=WARN,
                                    font=self.f_small, anchor="w", justify="left")
         self.lbl_status.pack(fill="x", padx=self._pad(14), pady=self._pad(4))
         self._status_shown = True
@@ -322,7 +379,7 @@ class Overlay(tk.Tk):
         # Where you sit between a knife edge and a wasted lap, along the
         # bottom. Packed from the bottom so a tall header can never push it
         # off the window - the packer starves whichever widget comes last.
-        self.canvas = tk.Canvas(self, height=int(40 * self.ui_scale), bg=BG,
+        self.canvas = Canvas(self, height=int(72 * self.ui_scale), bg=BG,
                                 highlightthickness=0)
         self.canvas.pack(fill="x", side="bottom",
                          padx=self._pad(16), pady=self._pad(2, 8))
@@ -331,7 +388,7 @@ class Overlay(tk.Tk):
 
         # The small print, off by default. `d` toggles it.
         self.details = tk.Frame(self, bg=BG)
-        self.lbl_detail = tk.Label(self.details, text="", bg=BG, fg=DIM,
+        self.lbl_detail = Label(self.details, text="", bg=BG, fg=DIM,
                                    font=self.f_small, anchor="w", justify="left")
         self.lbl_detail.pack(fill="x", padx=self._pad(16), pady=self._pad(0, 4))
 
@@ -345,8 +402,11 @@ class Overlay(tk.Tk):
         # them. `uniform` is what makes the columns an actual three-to-two
         # split: weights alone only divide what is left over.
         self.main = tk.Frame(self, bg=BG)
-        self.main.columnconfigure(0, weight=3, uniform="main")
-        self.main.columnconfigure(1, weight=2, uniform="main")
+        # Half and half: the fill needs half the width except when SAFE and
+        # RISKY stand side by side, and the strategy's pictures use all the
+        # width they are given.
+        self.main.columnconfigure(0, weight=1, uniform="main")
+        self.main.columnconfigure(1, weight=1, uniform="main")
         self.main.rowconfigure(0, weight=1)
         self._build_fill_card()
         self._build_strategy_card()
@@ -361,11 +421,11 @@ class Overlay(tk.Tk):
         self._label(bar, "LMU FUEL", self.f_brand, FG).pack(
             side="left", padx=self._pad(12, 8), pady=self._pad(7))
         if cfg_source_is_sim(self.cfg):
-            tk.Label(bar, text="  PRACTICE - SIMULATED RACE  ", bg=BAD,
+            Label(bar, text="  PRACTICE - SIMULATED RACE  ", bg=BAD,
                      fg="#1a0d0f", font=self.f_chip).pack(
                 side="left", padx=self._pad(4), pady=self._pad(6))
         # How settled the lap count is, as a pill: tinted to its colour.
-        self.lbl_risk = tk.Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip,
+        self.lbl_risk = Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip,
                                  padx=self._pad(10), pady=self._pad(2))
         self.lbl_risk.pack(side="left", padx=self._pad(6))
         close = self._label(bar, "✕", self.f_small, DIM, cursor="hand2")
@@ -376,8 +436,13 @@ class Overlay(tk.Tk):
         # recognised, because then the figure is a generic fallback.
         self.lbl_lane = self._label(bar, "", self.f_small, DIM)
         self.lbl_lane.pack(side="right", padx=self._pad(10))
+        # The fuel ratio the car is actually running at, and the pit menu's
+        # when it differs.
+        self.lbl_ratio = Label(bar, text="", bg=PANEL, fg=FG,
+                                  font=self.f_chip, padx=self._pad(8))
+        self.lbl_ratio.pack(side="right", padx=self._pad(4))
         # Tyres at the stops ahead, when planned (key T).
-        self.lbl_tyres = tk.Label(bar, text="", bg=PANEL, fg=FG,
+        self.lbl_tyres = Label(bar, text="", bg=PANEL, fg=FG,
                                   font=self.f_chip, padx=self._pad(8))
         self.lbl_tyres.pack(side="right", padx=self._pad(4))
         bar.bind("<Button-1>", self._drag_start)
@@ -415,10 +480,14 @@ class Overlay(tk.Tk):
             unit = self._label(row, "% VE", self.f_unit, DIM)
             # The top pad sits the unit on the number's baseline.
             unit.pack(side="left", padx=self._pad(8, 0), pady=self._pad(26, 0))
-            litres = self._label(col, "", self.f_litres, colour, anchor="w")
-            litres.pack(anchor="w")
-            laps = self._label(col, "", self.f_laps, colour, anchor="w")
-            laps.pack(anchor="w", pady=self._pad(2, 0))
+            # Litres and laps on one line: a second line cost the big
+            # number its size.
+            sub = tk.Frame(col, bg=PANEL)
+            sub.pack(anchor="w")
+            litres = self._label(sub, "", self.f_litres, colour, anchor="w")
+            litres.pack(side="left")
+            laps = self._label(sub, "", self.f_laps, colour, anchor="w")
+            laps.pack(side="left", padx=self._pad(18, 0))
             return col, tag, num, unit, litres, laps
 
         (self.col_safe, self.lbl_tag, self.lbl_add, self.lbl_unit,
@@ -433,92 +502,108 @@ class Overlay(tk.Tk):
         self._split_shown = False
 
     def _build_strategy_card(self) -> None:
-        """Stops left, a stop saved by saving fuel, the last stop's fill."""
+        """The race from here, drawn rather than written.
+
+        A timeline of the stops to the flag, a gauge of the burn against the
+        burn the race wants, and the last stop's fill in big type. Pictures,
+        because a glance at a fourth monitor reads a needle against a line
+        far faster than a sentence with two decimals in it.
+        """
         card = self._card(self.main)
         card.grid(row=0, column=1, sticky="nsew",
                   padx=self._pad(4), pady=self._pad(8, 4))
         self.strat = card
         body = tk.Frame(card, bg=PANEL)
-        body.pack(fill="both", expand=True, padx=self._pad(16, 14),
-                  pady=self._pad(8, 6))
-        self._label(body, "STRATEGY", self.f_section, FAINT, anchor="w").pack(
-            anchor="w")
+        body.pack(fill="both", expand=True, padx=self._pad(14, 12),
+                  pady=self._pad(6, 4))
 
-        # 1. Pit stops left: a number and when the next one must come.
+        # 1. Stops left, and where they fall between now and the flag.
         row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x", pady=self._pad(0, 4))
-        self.lbl_stops = self._label(row, "--", self.f_strat_big, FG)
+        row.pack(fill="x")
+        left = tk.Frame(row, bg=PANEL)
+        left.pack(side="left")
+        self.lbl_stops = self._label(left, "--", self.f_strat_big, FG)
         self.lbl_stops.pack(side="left")
-        txt = tk.Frame(row, bg=PANEL)
-        txt.pack(side="left", fill="x", expand=True, padx=self._pad(12, 0))
-        self._label(txt, "PIT STOPS LEFT", self.f_section, DIM, anchor="w").pack(
-            anchor="w", fill="x")
-        self.lbl_stops_note = self._label(txt, "", self.f_strat_note, DIM,
-                                          anchor="w", justify="left")
-        self.lbl_stops_note.pack(anchor="w", fill="x")
+        self.lbl_stops_cap = self._label(left, "STOPS", self.f_section, DIM)
+        self.lbl_stops_cap.pack(side="left", anchor="s", padx=self._pad(4, 0),
+                                pady=self._pad(0, 10))
+        self.timeline = Canvas(row, height=int(62 * self.ui_scale), width=1, bg=PANEL,
+                                  highlightthickness=0)
+        self.timeline.pack(side="left", fill="x", expand=True,
+                           padx=self._pad(12, 0))
+        self.timeline.bind("<Configure>", lambda e: self._redraw_strategy())
 
-        # 2. Fuel save: tinted and striped in blue when it buys a stop.
-        self.save_box = tk.Frame(body, bg=PANEL)
-        self.save_box.pack(fill="x", pady=self._pad(0, 6))
-        self.save_stripe = tk.Frame(self.save_box, bg=FAINT, width=self._pad(4))
-        self.save_stripe.pack(side="left", fill="y")
-        self.save_body = tk.Frame(self.save_box, bg=PANEL)
-        self.save_body.pack(side="left", fill="x", expand=True,
-                            padx=self._pad(10, 6), pady=self._pad(4))
-        self.lbl_save_title = self._label(self.save_body, "FUEL SAVE",
-                                          self.f_strat_title, DIM, anchor="w")
-        self.lbl_save_title.pack(anchor="w", fill="x")
-        self.lbl_save_line = self._label(self.save_body, "", self.f_strat_line,
-                                         FG, anchor="w", justify="left")
-        self.lbl_save_line.pack(anchor="w", fill="x")
-        self.lbl_save_note = self._label(self.save_body, "", self.f_strat_note,
-                                         DIM, anchor="w", justify="left")
-        self.lbl_save_note.pack(anchor="w", fill="x")
+        tk.Frame(body, bg=EDGE, height=1).pack(fill="x", pady=self._pad(3))
 
-        # 3. The last stop: what to fill to there, always on screen.
+        # 2. The burn: target line, last lap against it.
+        head = tk.Frame(body, bg=PANEL)
+        head.pack(fill="x")
+        self.lbl_burn_mode = Label(head, text="BURN / LAP", bg=PANEL, fg=DIM,
+                                      font=self.f_chip, padx=self._pad(8),
+                                      pady=self._pad(1))
+        self.lbl_burn_mode.pack(side="left", anchor="w")
+        self.lbl_burn_delta = self._label(head, "", self.f_gauge_delta, DIM)
+        self.lbl_burn_delta.pack(side="right")
+        self.gauge = Canvas(body, height=int(58 * self.ui_scale), width=1, bg=PANEL,
+                               highlightthickness=0)
+        # Takes whatever height the card has spare, and is drawn to it.
+        self.gauge.pack(fill="both", expand=True, pady=self._pad(2, 0))
+        self.gauge.bind("<Configure>", lambda e: self._redraw_strategy())
+
+        tk.Frame(body, bg=EDGE, height=1).pack(fill="x", pady=self._pad(3))
+
+        # 3. The last stop's fill: the number the race is decided on.
         last = tk.Frame(body, bg=PANEL)
-        last.pack(fill="x", pady=self._pad(2, 0))
+        last.pack(fill="x")
         self.last_stripe = tk.Frame(last, bg=FAINT, width=self._pad(4))
         self.last_stripe.pack(side="left", fill="y")
         lbody = tk.Frame(last, bg=PANEL)
-        lbody.pack(side="left", fill="x", expand=True, padx=self._pad(10, 6))
+        lbody.pack(side="left", fill="x", expand=True, padx=self._pad(10, 0))
         self.lbl_last_tag = self._label(lbody, "LAST STOP  -  FILL TO",
                                         self.f_section, DIM, anchor="w")
         self.lbl_last_tag.pack(anchor="w", fill="x")
         lrow = tk.Frame(lbody, bg=PANEL)
-        lrow.pack(anchor="w")
+        lrow.pack(fill="x")
         self.lbl_last_value = self._label(lrow, "--", self.f_strat_big, FG)
         self.lbl_last_value.pack(side="left")
-        self.lbl_last_unit = self._label(lrow, "% VE", self.f_unit, DIM)
+        self.lbl_last_unit = self._label(lrow, "", self.f_unit, DIM)
         self.lbl_last_unit.pack(side="left", padx=self._pad(6, 0),
-                                pady=self._pad(12, 0))
-        self.lbl_last_note = self._label(lbody, "", self.f_strat_note, DIM,
-                                         anchor="w", justify="left")
-        self.lbl_last_note.pack(anchor="w", fill="x")
+                                pady=self._pad(10, 0))
+        # When: THIS STOP, or the lap it is expected on.
+        self.lbl_last_note = self._label(lrow, "", self.f_chip, DIM,
+                                         padx=self._pad(8), pady=self._pad(1))
+        self.lbl_last_note.pack(side="right", pady=self._pad(10, 0))
+        self._strategy_args = None
 
     def _build_tiles(self) -> None:
-        """Four things worth a glance, in a row under the cards."""
+        """Two things worth a glance, in a row under the cards.
+
+        There were four. The leader-later and leader-earlier seconds are the
+        two ends of the margin bar now, said in words there, and a figure
+        shown twice is a figure read twice.
+        """
         tiles = tk.Frame(self.main, bg=BG)
         tiles.grid(row=1, column=0, columnspan=2, sticky="nsew",
                    pady=self._pad(4, 4))
-        for col in range(4):
+        for col in range(2):
             tiles.columnconfigure(col, weight=1, uniform="tile")
         self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
-        self.tile_stay = self._tile(tiles, 1, "CAN STAY OUT")
-        self.tile_later = self._tile(tiles, 2, "LEADER LATER BY\n= one MORE lap")
-        self.tile_earlier = self._tile(tiles, 3, "LEADER EARLIER BY\n= one FEWER lap")
+        self.tile_stay = self._tile(tiles, 1, "LAPS OF FUEL")
 
     def _tile(self, parent, col, caption):
+        """Number left, caption beside it: wide tiles, so no line spent on
+        the caption, and the height goes to the number instead."""
         box = tk.Frame(parent, bg=TILE, highlightthickness=1,
                        highlightbackground=EDGE, highlightcolor=EDGE)
         box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
-        val = tk.Label(box, text="--", bg=TILE, fg=FG, font=self.f_tile_val)
-        val.pack(pady=self._pad(4, 0))
-        # Captions wrap onto a second line rather than being cut off at the
-        # tile edge; the width is refreshed on each render from the tile size.
-        cap = tk.Label(box, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
-                       justify="center", wraplength=int(200 * self.ui_scale))
-        cap.pack(pady=self._pad(0, 5), padx=self._pad(6))
+        inner = tk.Frame(box, bg=TILE)
+        inner.pack(expand=True, pady=self._pad(2))
+        val = Label(inner, text="--", bg=TILE, fg=FG, font=self.f_tile_val)
+        val.pack(side="left")
+        cap = Label(inner, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
+                    justify="left", anchor="w",
+                    wraplength=int(260 * self.ui_scale))
+        cap.pack(side="left", padx=self._pad(14, 0))
         return val, cap
 
     def _build_advice(self) -> None:
@@ -535,24 +620,29 @@ class Overlay(tk.Tk):
                                     highlightbackground=EDGE)
         self.chance_cell.pack_propagate(False)
         self.chance_cell.pack(side="right", padx=self._pad(8, 0))
-        self._label(self.chance_cell, "EXTRA LAP", self.f_section, FAINT).pack(
-            side="top", pady=self._pad(6, 0))
-        self.lbl_chance = tk.Label(self.chance_cell, text="--", bg=PANEL, fg=FG,
-                                   font=self.f_chance)
-        self.lbl_chance.pack(expand=True)
+        # Caption and number as one group, centred in the cell - not the
+        # number centred in what the caption leaves, which sits it low.
+        group = tk.Frame(self.chance_cell, bg=PANEL)
+        group.place(relx=0.5, rely=0.5, anchor="center")
+        self.chance_group = group
+        self._label(group, "EXTRA LAP", self.f_section, FAINT).pack()
+        self.lbl_chance = Label(group, text="--", bg=PANEL, fg=FG,
+                                   font=self.f_chance, pady=0)
+        self.lbl_chance.pack()
 
         text_col = tk.Frame(self.advice_box, bg=PANEL, highlightthickness=1,
                             highlightbackground=EDGE)
         text_col.pack(side="left", fill="both", expand=True)
         self.advice_text_col = text_col
-        self.lbl_advice = tk.Label(text_col, text="", bg=PANEL, fg=FG,
+        self.lbl_advice = Label(text_col, text="", bg=PANEL, fg=FG,
                                    font=self.f_advice, anchor="w", justify="left",
                                    wraplength=DEFAULT_WRAP)
-        self.lbl_advice.pack(fill="x", padx=self._pad(14), pady=self._pad(10, 0))
-        self.lbl_advice_why = tk.Label(text_col, text="", bg=PANEL, fg=DIM,
+        self.lbl_advice.pack(fill="x", expand=True, padx=self._pad(16),
+                             pady=self._pad(8, 0))
+        self.lbl_advice_why = Label(text_col, text="", bg=PANEL, fg=DIM,
                                        font=self.f_advice_sub, anchor="w",
                                        justify="left", wraplength=DEFAULT_WRAP)
-        self.lbl_advice_why.pack(fill="x", padx=self._pad(14), pady=self._pad(2, 10))
+        self.lbl_advice_why.pack(fill="x", padx=self._pad(16), pady=self._pad(0, 8))
 
     def _show_split(self, on: bool) -> None:
         """Show or hide the RISKY column, and size the numbers to fit."""
@@ -574,6 +664,30 @@ class Overlay(tk.Tk):
             self.details.pack(fill="x", side="bottom", before=self.canvas)
         else:
             self.details.pack_forget()
+        self._fit_details()
+
+    def _fit_details(self) -> None:
+        """Grow the window by what the details need, and give it back after.
+
+        The details are diagnostics stacked under everything else. Left to
+        share the window's set height they took it from the cards, which
+        then clipped their own bottom lines.
+        """
+        if not hasattr(self, "_h_before_details"):
+            self._h_before_details = None
+        if not self.winfo_ismapped():
+            return
+        self.update_idletasks()
+        w, h = self.winfo_width(), self.winfo_height()
+        if self.cfg.show_details:
+            need = self.winfo_reqheight()
+            if need > h:
+                if self._h_before_details is None:
+                    self._h_before_details = h
+                self.geometry(f"{w}x{need}")
+        elif self._h_before_details is not None:
+            self.geometry(f"{w}x{self._h_before_details}")
+            self._h_before_details = None
 
     def _bind_keys(self) -> None:
         self.bind("<Key-plus>", lambda e: self._bump_stop(1))
@@ -685,8 +799,23 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=colour,
                      bg=TINT.get(colour, PANEL) if text else PANEL)
 
+    def _set_ratio(self, e) -> None:
+        """RATIO 0.99 - and, in yellow, the menu's when it is different."""
+        rv = ratio_view(e) if e is not None else None
+        if rv is None:
+            self._pill(self.lbl_ratio, "", DIM)
+            return
+        value, basis, menu = rv
+        text = f"RATIO {value}" + ("" if basis == "API" else f" {basis}")
+        if menu:
+            # The next refuel is metered at the menu's figure, not the car's.
+            self._pill(self.lbl_ratio, f"{text}  |  MENU {menu}", WARN)
+        else:
+            self._pill(self.lbl_ratio, text, FG)
+
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
+        self._set_ratio(r.estimate)
         self._pill(self.lbl_tyres, ("TYRES " + r.tyre_text) if r.tyres else "", FG)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
@@ -700,8 +829,10 @@ class Overlay(tk.Tk):
     def _set_tile(self, tile, value: str, caption: str, colour: str = FG) -> None:
         val, cap = tile
         val.config(text=value, fg=colour)
-        tile_w = cap.master.winfo_width()
-        cap.config(text=caption, wraplength=max(tile_w - 12, int(160 * self.ui_scale)))
+        # What the tile has left beside the number.
+        room = cap.master.master.winfo_width() - val.winfo_reqwidth()
+        cap.config(text=caption,
+                   wraplength=max(room - self._pad(40), int(160 * self.ui_scale)))
 
     def _blank(self, status: str) -> None:
         """Nothing worth showing yet: dashes everywhere, and why."""
@@ -715,9 +846,7 @@ class Overlay(tk.Tk):
         self._pill(self.lbl_risk, "", DIM)
         self._set_advice(None, status)
         self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
-        self._set_tile(self.tile_later, "--", "LEADER LATER BY\n= one MORE lap", DIM)
-        self._set_tile(self.tile_earlier, "--", "LEADER EARLIER BY\n= one FEWER lap", DIM)
-        self._set_tile(self.tile_stay, "--", "CAN STAY OUT", DIM)
+        self._set_tile(self.tile_stay, "--", "LAPS OF FUEL", DIM)
         self._set_strategy(None, None)
         self.lbl_detail.config(text="")
         self._last_bar = None
@@ -731,7 +860,7 @@ class Overlay(tk.Tk):
             self._set_status(r.warnings[0] if r.warnings else r.source)
             return
 
-        p, e, end = r.plan, r.estimate, r.plan.race_end
+        p, e = r.plan, r.estimate
         word, why = risk_label(p)
 
         tip = advice(p, e.fuel_ratio, r.split_threshold,
@@ -775,42 +904,28 @@ class Overlay(tk.Tk):
         # The count the load is for, matching the headline, with the
         # distance under it to a tenth. When the expected count is lower it
         # is named too, rather than shown instead.
-        caption = f"LAPS TO FLAG  -  {to_run_text(p)} to run"
+        caption = "LAPS TO FLAG"
         if p.recommended_laps > p.laps_to_flag:
-            caption += (f"\n{laps_likely_text(p)} likely, "
-                        f"{laps_covered_text(p)} covered")
+            # The tile's number is the covered count; the likely one is
+            # named beside it. One line: two would cost the cards height.
+            caption += f"  >  {laps_likely_text(p)} likely"
         self._set_tile(self.tile_laps, laps_covered_text(p), caption, risk_colour)
-        if end.i_am_leader:
-            self._set_tile(self.tile_later, "--", "LEADER LATER BY\nyou lead")
-            self._set_tile(self.tile_earlier, "--", "LEADER EARLIER BY\nyou lead")
-        else:
-            # Later: the closer to zero, the nearer you are to owing a lap.
-            m_col = BAD if end.buffer < 15 else (RISKY if end.buffer < 40 else FG)
-            self._set_tile(self.tile_later, f"{end.buffer:.0f}s",
-                           "LEADER LATER BY\n= one MORE lap", m_col)
-            # Earlier: how close you came to not needing this lap at all.
-            save = end.save_lap_threshold
-            if save == float("inf"):
-                self._set_tile(self.tile_earlier, "--",
-                               "LEADER EARLIER BY\nfinal lap - n/a", DIM)
-            else:
-                self._set_tile(self.tile_earlier, f"{save:.0f}s",
-                               "LEADER EARLIER BY\n= one FEWER lap", FG)
         stay = p.laps_can_stay_out
         if p.finishes_on_this_tank:
             self._set_tile(self.tile_stay, stay_out_text(p),
-                           "CAN STAY OUT\nenough to the flag", GOOD)
+                           "LAPS OF FUEL  >  FLAG", GOOD)
         elif stay < 0.05:
-            self._set_tile(self.tile_stay, "PIT NOW", "CAN STAY OUT\nenergy is out", BAD)
+            self._set_tile(self.tile_stay, "PIT NOW", "LAPS OF FUEL", BAD)
         else:
             self._set_tile(self.tile_stay, stay_out_text(p),
-                           "CAN STAY OUT\nlaps before you must pit",
+                           "LAPS OF FUEL",
                            RISKY if stay < 1.0 else FG)
 
         self._draw_bar(p, e)
         self.lbl_detail.config(text="\n".join(detail_lines(p, e, r.pit_lane_text)))
         # Warnings only: a clean run shows no strip at all.
         self._set_status(r.warnings[0] if r.warnings else "")
+        self._fit_details()
 
     def _set_context(self, r: Readout, p, tip) -> None:
         """Which stop the number is for, in the card's own headline."""
@@ -835,72 +950,270 @@ class Overlay(tk.Tk):
             self.lbl_context.config(text="LAST STOP", fg=SAFE
                                     if tip.level != "risk" else BAD)
 
+    # -- the strategy card ---------------------------------------------------
+
     def _set_strategy(self, p, e) -> None:
-        view = strategy_view(p, e) if p is not None else None
-        if view is None:
+        g = getattr(p, "strategy", None) if p is not None else None
+        self._strategy_args = (p, e) if g is not None else None
+        if g is None:
             self.lbl_stops.config(text="--", fg=DIM)
-            self.lbl_stops_note.config(text="")
-            self._paint_save("none", "FUEL SAVE", "", "")
+            self._pill(self.lbl_burn_mode, "BURN / LAP", DIM)
+            self.lbl_burn_delta.config(text="", fg=DIM)
             self.lbl_last_value.config(text="--", fg=DIM)
             self.lbl_last_unit.config(text="")
-            self.lbl_last_note.config(text="")
+            self._pill(self.lbl_last_note, "", DIM)
+            self.last_stripe.config(bg=FAINT)
+            self.lbl_last_tag.config(fg=DIM)
+            self.timeline.delete("all")
+            self.gauge.delete("all")
+            return
+        self.lbl_stops.config(text=str(g.stops_left),
+                              fg=GOOD if g.stops_left == 0 else FG)
+        self.lbl_stops_cap.config(text="STOP" if g.stops_left == 1 else "STOPS")
+        self._set_burn(g, e)
+        self._set_last_stop(g, e)
+        self._redraw_strategy()
+
+    def _redraw_strategy(self) -> None:
+        if self._strategy_args is None:
+            return
+        p, e = self._strategy_args
+        self._draw_timeline(p, e)
+        self._draw_gauge(p.strategy, e)
+
+    def _set_last_stop(self, g, e) -> None:
+        ls = g.last_stop
+        if ls is None:
+            self.lbl_last_value.config(text="--", fg=DIM)
+            self.lbl_last_unit.config(text="")
+            self._pill(self.lbl_last_note, "NONE LEFT", DIM)
             self.last_stripe.config(bg=FAINT)
             self.lbl_last_tag.config(fg=DIM)
             return
-        width = max(200, self.strat.winfo_width() - self._pad(60))
-        self.lbl_stops.config(text=view.stops, fg=FG)
-        self.lbl_stops_note.config(text=view.stops_note, wraplength=width)
-        self._paint_save(view.save_state, view.save_title, view.save_line,
-                         view.save_note, width)
-        unit = fill_unit(e)
-        self.lbl_last_unit.config(text=unit if view.last_value != "--" else "")
-        if view.last_state == "next":
-            colour = SAFE
-        elif view.last_state == "projected":
-            colour = FG
+        colour = SAFE if ls.is_next else FG
+        self.lbl_last_value.config(text=fill_percent(ls.fill_to), fg=colour)
+        self.lbl_last_unit.config(text=fill_unit(e))
+        self.lbl_last_tag.config(fg=SAFE if ls.is_next else DIM)
+        self.last_stripe.config(bg=SAFE if ls.is_next else FAINT)
+        if ls.is_next:
+            self._pill(self.lbl_last_note, "THIS STOP", SAFE)
         else:
-            colour = DIM
-        self.lbl_last_value.config(text=view.last_value, fg=colour)
-        self.lbl_last_tag.config(fg=colour if colour != FG else DIM)
-        self.last_stripe.config(bg=SAFE if view.last_state == "next" else FAINT)
-        self.lbl_last_note.config(text=view.last_note, wraplength=width,
-                                  fg=FG if view.last_state == "next" else DIM)
+            self._pill(self.lbl_last_note,
+                       f"~ LAP {lap_number(e, ls.crossing)}", DIM)
 
-    def _paint_save(self, state: str, title: str, line: str, note: str,
-                    width: Optional[int] = None) -> None:
-        colour = SAVE_COLOUR.get(state, DIM)
-        lit = state in ("save", "hold")
-        bg = TINT[colour] if lit else PANEL
-        for w in (self.save_box, self.save_body, self.lbl_save_title,
-                  self.lbl_save_line, self.lbl_save_note):
-            w.config(bg=bg)
-        self.save_stripe.config(bg=colour if lit else FAINT)
-        self.lbl_save_title.config(text=title, fg=colour if lit else DIM)
-        kw = {"wraplength": width} if width else {}
-        self.lbl_save_line.config(text=line, fg=FG if lit else DIM, **kw)
-        self.lbl_save_note.config(text=note, **kw)
+    def _set_burn(self, g, e) -> None:
+        target, mode = g.target_per_lap
+        if mode == "save":
+            n = g.save.stops
+            self._pill(self.lbl_burn_mode,
+                       f"SAVE FUEL  >  {n} STOP{'' if n == 1 else 'S'}", STRAT)
+        elif mode == "hold":
+            self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
+        elif mode == "plan":
+            self._pill(self.lbl_burn_mode, "BURN / LAP", DIM)
+        else:
+            self._pill(self.lbl_burn_mode, "FUEL TO SPARE", GOOD)
+        last = getattr(e, "limit_last_lap", None)
+        if last is None or not target:
+            self.lbl_burn_delta.config(text="", fg=DIM)
+            return
+        delta = last - target
+        arrow = UP if delta > 0 else DOWN
+        self.lbl_burn_delta.config(
+            text=f"{arrow} {abs(delta):.2f}",
+            fg=self._burn_colour(mode, delta, target))
+
+    @staticmethod
+    def _burn_colour(mode: str, delta: float, target: float) -> str:
+        """Under the target is good news; over it is as bad as the target
+        is binding: a stop lost (save), a stop added (hold), fuel at the
+        stop (plan), nothing (free)."""
+        if delta <= 0.005 * target:
+            return GOOD
+        return {"save": BAD, "hold": BAD, "plan": RISKY}.get(mode, FG)
+
+    def _draw_timeline(self, p, e) -> None:
+        """Now on the left, the flag on the right, a pin for every stop."""
+        g = p.strategy
+        c = self.timeline
+        c.delete("all")
+        w = c.winfo_width()
+        if w <= 1:
+            w = int(self.strat.winfo_width() * 0.7) or 300
+        h = int(c.cget("height"))
+        s = self.ui_scale
+        pad = int(10 * s)
+        frac = float(getattr(e, "my_fraction", 0.0) or 0.0)
+        flag = max(g.flag_laps - frac, 0.5)
+
+        # Room on the right for the chequer and the flag's lap number.
+        right = int(46 * s)
+
+        def x_at(dist: float) -> float:
+            return pad + (w - pad - right) * min(max(dist / flag, 0.0), 1.0)
+
+        mid = int(h * 0.52)
+        bar = max(3, int(6 * s))
+        x0, x1 = x_at(0.0), x_at(flag)
+        c.create_rectangle(x0, mid - bar / 2, x1, mid + bar / 2,
+                           fill=TILE, outline="")
+        # How far the fuel aboard goes: to the flag (green), or to a stop.
+        reach = (1.0 - frac) + max(getattr(p, "laps_can_stay_out", 0.0), 0.0)
+        c.create_rectangle(x0, mid - bar / 2, x_at(reach), mid + bar / 2,
+                           fill=GOOD if reach >= flag else "#3c4a5e", outline="")
+        c.create_oval(x0 - bar, mid - bar, x0 + bar, mid + bar, fill=FG,
+                      outline="")
+        stops = list(g.stop_laps)
+        # NOW gives way to a pin on top of it: the stop is the news.
+        if not any(x_at(k - frac) - x0 < 34 * s for k in stops):
+            c.create_text(x0, mid + int(18 * s), text="NOW", fill=FAINT,
+                          font=self.f_section, anchor="w")
+        # The flag: a small chequer.
+        sq = max(3, int(5 * s))
+        fx, fy = x1 + int(4 * s), mid - int(1.5 * sq)
+        for i in range(3):
+            for j in range(3):
+                c.create_rectangle(fx + i * sq, fy + j * sq,
+                                   fx + (i + 1) * sq, fy + (j + 1) * sq,
+                                   fill=FG if (i + j) % 2 == 0 else TILE,
+                                   outline="")
+        c.create_text(fx + 3 * sq + int(4 * s), mid,
+                      text=str(lap_number(e, g.flag_laps)), fill=DIM,
+                      font=self.f_gauge_lbl, anchor="w")
+        last_is_next = g.last_stop is not None and g.last_stop.is_next
+        r = max(6, int(12 * s))
+        head = mid - int(24 * s)
+        for i, k in enumerate(stops):
+            x = x_at(k - frac)
+            is_last = i == len(stops) - 1
+            colour = (SAFE if last_is_next else FG) if is_last else DIM
+            c.create_line(x, head, x, mid + bar, fill=colour,
+                          width=max(1, int(2 * s)))
+            c.create_oval(x - r, head - r, x + r, head + r, fill=colour,
+                          outline="")
+            c.create_text(x, head, text="P", fill=PANEL, font=self.f_chip)
+            c.create_text(x, mid + int(18 * s), text=str(lap_number(e, k)),
+                          fill=colour if is_last else DIM,
+                          font=self.f_gauge_lbl)
+
+    def _draw_gauge(self, g, e) -> None:
+        """The burn per lap: the target as a line, the last lap as a needle.
+
+        Left of the line is under (green-tinted), right is over (red-tinted).
+        The target is written above the line in both units where there are
+        two: the %VE the energy needs and the litres that works out to.
+        """
+        c = self.gauge
+        c.delete("all")
+        target, mode = g.target_per_lap
+        if not target:
+            return
+        w = c.winfo_width()
+        if w <= 1:
+            w = int(self.strat.winfo_width() * 0.9) or 400
+        h = c.winfo_height()
+        if h <= 1:
+            h = int(c.cget("height"))
+        s = self.ui_scale
+        pad = int(6 * s)
+        last = getattr(e, "limit_last_lap", None)
+        avg = g.now_per_lap
+        span = target * 0.08
+        for v in (last, avg):
+            if v is not None:
+                span = max(span, abs(v - target) * 1.25)
+        lo, hi = target - span, target + span
+
+        def x_at(v: float) -> float:
+            return pad + (w - 2 * pad) * (min(max(v, lo), hi) - lo) / (hi - lo)
+
+        # Label, bar, pointer - stacked and centred in whatever height there
+        # is, the bar thickening to use it.
+        label_h = int(22 * s)
+        bar = int(min(max((h - label_h) * 0.32, 14 * s), 34 * s))
+        tri = int(max(10 * s, bar * 0.55))
+        block = label_h + bar + int(3 * s) + int(1.3 * tri)
+        top = max(label_h, (h - block) // 2 + label_h)
+        xt = x_at(target)
+        c.create_rectangle(pad, top, xt, top + bar, fill="#163524", outline="")
+        c.create_rectangle(xt, top, w - pad, top + bar, fill="#3a1d22",
+                           outline="")
+        c.create_text(pad, top + bar / 2, text="UNDER", fill=GOOD, anchor="w",
+                      font=self.f_section)
+        c.create_text(w - pad, top + bar / 2, text="OVER", fill=BAD, anchor="e",
+                      font=self.f_section)
+        # The average the plan is built on: a small hollow tick.
+        if mode != "plan" and avg:
+            xa = x_at(avg)
+            c.create_line(xa, top - int(3 * s), xa, top + bar + int(3 * s),
+                          fill=DIM, width=max(1, int(2 * s)), dash=(2, 2))
+        # The target.
+        c.create_line(xt, top - int(6 * s), xt, top + bar + int(6 * s), fill=FG,
+                      width=max(2, int(3 * s)))
+        unit = getattr(e, "limit_unit", "%VE")
+        text = f"{target:.2f} {'L' if unit == 'L' else '%VE' if unit == '%VE' else '%'}"
+        # Litres at the ratio the car actually runs at - not the pit menu's,
+        # which only meters the next refuel.
+        ratio = getattr(e, "burn_ratio", None)
+        if getattr(e, "uses_energy", unit == "%VE") and unit == "%VE" and ratio:
+            text += f"  \u00b7  {target * ratio:.2f} L"
+        # Kept inside the canvas when the line sits near an edge.
+        anchor = "sw" if xt < w * 0.25 else "se" if xt > w * 0.75 else "s"
+        c.create_text(xt, top - int(7 * s), text=text, fill=FG,
+                      font=self.f_gauge_lbl, anchor=anchor)
+        # The last lap: a needle through the bar and a pointer under it, in
+        # the colour of the verdict. Its figure is the arrow above the
+        # gauge; a label here would only say it twice.
+        if last is not None:
+            xl = x_at(last)
+            colour = self._burn_colour(mode, last - target, target)
+            c.create_line(xl, top - int(2 * s), xl, top + bar + int(2 * s),
+                          fill=colour, width=max(2, int(4 * s)))
+            base = top + bar + int(3 * s)
+            c.create_polygon(xl, base, xl - tri, base + int(1.3 * tri),
+                             xl + tri, base + int(1.3 * tri), fill=colour,
+                             outline="", tags="needle")
+
+    def _window_width(self) -> int:
+        """The window's width, or the width it is about to be drawn at.
+
+        Tk answers 1 until the window is mapped; wrapping a 24-point
+        headline at what is left of that once the chance cell is taken away
+        puts one word on each line and asks for a band a metre tall.
+        """
+        w = self.winfo_width()
+        return w if w > 1 else self.win_w
 
     def _set_advice(self, tip, waiting_text: str = "waiting for telemetry") -> None:
         # wraplength must be set on EVERY path. Tk measures it in pixels, so a
         # label left at a small value renders one character per line - which is
         # how "waiting for telemetry" once came out stacked vertically.
         # The text column wraps around the cell, not across it.
-        width = wrap_width(self.winfo_width()) - self.cell_size - 16
+        width = wrap_width(self._window_width()) - self.cell_size - 16
         if tip is None:
             self._paint_advice(DIM, waiting_text, "", "--", width)
             return
-        self._paint_advice(LEVEL_COLOUR[tip.level], tip.headline, tip.detail,
+        # The why is small print: the headline and the number say what to
+        # do, and a paragraph is not read at a glance.
+        self._paint_advice(LEVEL_COLOUR[tip.level], tip.headline,
+                           tip.detail if self.cfg.show_details else "",
                            tip.chance_text, width)
 
     def _paint_advice(self, level_colour, headline, detail, chance,
                       width: Optional[int] = None) -> None:
         if width is None:
-            width = wrap_width(self.winfo_width()) - self.cell_size - 16
+            width = wrap_width(self._window_width()) - self.cell_size - 16
         # Prose stays neutral; the number carries the colour.
         self.advice_text_col.config(bg=PANEL)
         self.chance_cell.config(bg=PANEL)
         self.lbl_advice.config(text=headline, bg=PANEL, fg=FG, wraplength=width)
         self.lbl_advice_why.config(text=detail, bg=PANEL, fg=DIM, wraplength=width)
+        # No why, no line for it: the headline sits in the middle of the band.
+        if detail and not self.lbl_advice_why.winfo_manager():
+            self.lbl_advice_why.pack(fill="x", padx=self._pad(16),
+                                     pady=self._pad(0, 8))
+        elif not detail and self.lbl_advice_why.winfo_manager():
+            self.lbl_advice_why.pack_forget()
         font = self.f_chance if len(chance) <= 3 else self.f_chance_narrow
         self.lbl_chance.config(text=chance, bg=PANEL, fg=level_colour, font=font)
 
@@ -909,12 +1222,14 @@ class Overlay(tk.Tk):
             self._draw_bar(*self._last_bar)
 
     def _draw_bar(self, plan, est) -> None:
-        """Your margin before an extra lap, drawn across one lap of yours.
+        """Where your finish sits between one lap more and one lap fewer.
 
-        Hard left means the leader's flag lands almost exactly on your line:
-        efficient, but the smallest slip sends you out again.  Hard right
-        means you crossed just before their flag and are running a near
-        complete lap afterwards - safe, but carrying fuel you barely needed.
+        The dot is you. The left end is the leader's flag coming late enough
+        to send you round again; the right end is it coming early enough to
+        save you a lap - the lap your fuel is then carried for and never
+        driven. Each end says so in words, with the seconds it would take:
+        "knife edge" and "lap wasted" said the same thing and nobody could
+        tell what.
         """
         self._last_bar = (plan, est)
         c = self.canvas
@@ -925,33 +1240,67 @@ class Overlay(tk.Tk):
             # <Configure> will redraw at the true width in a moment anyway.
             w = self.winfo_width() - 32
         w = max(w, 240)
-        h = max(4, int(10 * self.ui_scale))
-        top = int(4 * self.ui_scale)
+        sc = self.ui_scale
+        top, h = int(4 * sc), max(10, int(30 * sc))
         end = plan.race_end
         lap = est.my_pace or 1.0
         if end.i_am_leader:
+            # The leader-later/earlier tiles used to say "you lead"; the bar
+            # says it now that they are gone.
+            c.create_text(w / 2, top + h / 2,
+                          text="YOU LEAD - THE RACE ENDS ON YOUR FLAG",
+                          fill=DIM, font=self.f_gauge_lbl, tags="lead")
             return
 
         frac = margin_position(end.buffer, lap)
-        x = 2 + frac * (w - 4)
-        edge = 0.18 * (w - 4)
-        c.create_rectangle(2, top, w - 2, top + h, fill=TILE, outline="")
-        # Danger zones: a flag landing here forces, or wastes, a full lap.
-        c.create_rectangle(2, top, 2 + edge, top + h, fill="#3a1d22", outline="")
-        c.create_rectangle(w - 2 - edge, top, w - 2, top + h, fill="#2e2614",
-                           outline="")
-        colour = BAD if frac < 0.18 else (WARN if frac > 0.82 else GOOD)
-        r = max(4, int(8 * self.ui_scale))
+        # The zone names sit outside the bar's ends, where the marker can
+        # never cover them.
         mid = top + h / 2
+        c.create_text(2, mid, text="+1 LAP", fill=BAD, anchor="w",
+                      font=self.f_gauge_lbl)
+        c.create_text(w - 2, mid, text="\u22121 LAP", fill=WARN, anchor="e",
+                      font=self.f_gauge_lbl)
+        label = self.f_gauge_lbl.measure("\u22121 LAP") + int(10 * sc)
+        x0, x1 = label, w - label
+        r = max(8, int(17 * sc))
+        # The marker stays whole inside the bar, even hard against an end.
+        x = min(max(x0 + frac * (x1 - x0), x0 + r), x1 - r)
+        edge = 0.18 * (x1 - x0)
+        # Three zones: a flag landing left sends you round again, right
+        # saves you a lap (and the fuel for it is carried for nothing),
+        # between is a margin either way.
+        c.create_rectangle(x0, top, x0 + edge, top + h, fill="#3a1d22",
+                           outline="")
+        c.create_rectangle(x0 + edge, top, x1 - edge, top + h, fill="#163524",
+                           outline="")
+        c.create_rectangle(x1 - edge, top, x1, top + h, fill="#2e2614",
+                           outline="")
+        # You: a marker through the bar, in the colour of the zone.
+        colour = BAD if frac < 0.18 else (WARN if frac > 0.82 else GOOD)
+        c.create_line(x, top - int(3 * sc), x, top + h + int(3 * sc),
+                      fill=colour, width=max(2, int(4 * sc)))
         c.create_oval(x - r, mid - r, x + r, mid + r, fill=colour, outline=BG,
-                      width=2)
-        y = top + h + int(12 * self.ui_scale)
-        c.create_text(4, y, text="KNIFE EDGE", fill=FAINT, anchor="w",
-                      font=self.f_section)
-        c.create_text(w / 2, y, text="MARGIN TO THE FLAG", fill=FAINT,
-                      anchor="center", font=self.f_section)
-        c.create_text(w - 4, y, text="LAP WASTED", fill=FAINT, anchor="e",
-                      font=self.f_section)
+                      width=max(2, int(3 * sc)), tags="you")
+        # The laps you are expected to run, on the marker itself: with the
+        # counts either side underneath, no sum to do in your head.
+        likely = max(plan.laps_to_flag, 0)
+        c.create_text(x, mid, text=str(likely), fill=BG, font=self.f_section,
+                      tags="likely")
+        y = top + h + int(18 * sc)
+        def laps(n: int) -> str:
+            return f"{n} LAP" if n == 1 else f"{n} LAPS"
+
+        later = (f"\u25c0  {laps(likely + 1)} IF LEADER "
+                 f"{end.buffer:.0f}s LATER")
+        save = end.save_lap_threshold
+        earlier = ("NO FEWER LAPS POSSIBLE  \u25b6" if save == float("inf")
+                   else f"{laps(max(likely - 1, 0))} IF LEADER "
+                        f"{save:.0f}s EARLIER  \u25b6")
+        # Lit in the colour of their zone when the marker is in it.
+        c.create_text(2, y, text=later, anchor="w", font=self.f_gauge_lbl,
+                      fill=BAD if frac < 0.18 else DIM, tags="later")
+        c.create_text(w - 2, y, text=earlier, anchor="e", font=self.f_gauge_lbl,
+                      fill=WARN if frac > 0.82 else DIM, tags="earlier")
 
 
 def cfg_source_is_sim(cfg: Config) -> bool:

@@ -103,6 +103,33 @@ def burn_unit(est) -> str:
     return {"%VE": "%/lap", "L": "L/lap"}.get(unit, "%/lap")
 
 
+# How far the actual ratio may sit from the pit menu's before it is worth
+# pointing out: the menu's own resolution is a hundredth.
+RATIO_MISMATCH = 0.02
+
+
+def ratio_view(est) -> Optional[tuple[str, str, Optional[str]]]:
+    """The actual fuel ratio for the screen: (value, basis, menu if different).
+
+    "0.97", "API" - litres over VE aboard, as the game reports them;
+    "BURN" - measured from what the car burnt lap by lap;
+    "MENU" - only the pit menu's setting to go on. The menu figure comes
+    back as the third item when the car is not running at it, since the
+    next refuel is metered by the menu, not by the car.
+    """
+    if not getattr(est, "uses_energy", True):
+        return None
+    ratio = getattr(est, "burn_ratio", None)
+    if ratio is None:
+        return None
+    basis = {"api": "API", "burn": "BURN", "menu": "MENU"}.get(
+        getattr(est, "burn_ratio_source", ""), "")
+    menu = getattr(est, "menu_ratio", None)
+    other = (f"{menu:.2f}" if basis != "MENU" and menu is not None
+             and abs(menu - ratio) >= RATIO_MISMATCH else None)
+    return f"{ratio:.2f}", basis, other
+
+
 def lap_number(est, crossing: int) -> int:
     """The lap you finish on at the k-th crossing from now."""
     return int(getattr(est, "my_laps_completed", 0) or 0) + max(int(crossing), 1)
@@ -382,7 +409,7 @@ def risk_label(plan) -> tuple[str, str]:
         return "LIKELY", "an extra lap is possible but unlikely"
     if p_extra < 0.35:
         return "MARGINAL", "a real chance of one more lap"
-    return "KNIFE EDGE", "the extra lap is as likely as not"
+    return "COIN FLIP", "the extra lap is as likely as not"
 
 
 def as_litres(ve: Optional[float], ratio: Optional[float]) -> str:
@@ -618,7 +645,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     tank_l, tank_sep = tank_reading(e)
     per_lap = ("~" if e.energy_provisional else "") + (
         f"{e.energy_per_lap:.2f}" if e.energy_per_lap else "--")
-    per_lap_l = as_litres(e.energy_per_lap, ratio) if e.energy_per_lap else ""
+    # Per-lap litres at the ratio the car actually burns at, not the menu's.
+    burn = getattr(e, "burn_ratio", None) or ratio
+    per_lap_l = as_litres(e.energy_per_lap, burn) if e.energy_per_lap else ""
     out.append(f"  Energy {tank}{'  ' + tank_sep + ' ' + tank_l if tank_l else ''}"
                f"   use {per_lap} %/lap"
                f"{'  = ' + per_lap_l + '/lap' if per_lap_l else ''}")
@@ -640,6 +669,10 @@ def format_readout(r: Readout, width: int = 66) -> str:
                f"   ({'no stop needed' if p.finishes_on_this_tank else
                      'last stop' if p.is_last_stop else later_stops_text(p)})")
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
+    rv = ratio_view(e)
+    if rv is not None:
+        ratio_txt = (f"{rv[0]} actual ({rv[1].lower()})"
+                     + (f", pit menu {rv[2]}" if rv[2] else ""))
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
     out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")

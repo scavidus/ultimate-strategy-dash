@@ -112,6 +112,15 @@ source it came from:
 If two sources disagree, or nothing has confirmed the ratio for a while, it
 says so.
 
+The title bar shows the ratio the car is **actually running**, as
+`RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
+reports both. Failing that it is worked out from your burn (litres a lap over
+%VE a lap) and marked `BURN`, and only as a last resort is it the pit menu's
+setting, marked `MENU`. The pit menu's value only applies at your next stop,
+so when it differs from the actual ratio both are shown — `RATIO 0.99 | MENU
+0.83`, in yellow — and every litre figure on the overlay, the burn target
+included, uses the actual one.
+
 ### What the ratio is and is not used for
 
 | quantity | where it comes from |
@@ -145,37 +154,46 @@ The window is laid out for a glance on a straight, top to bottom:
    LAST** (a full tank), **NO STOP LEFT**, or **IN THE PITS - FILL TO THIS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
-3. **Four tiles** — laps to the flag (coloured by how sure that is), how many
-   more laps you can stay out, and how much later or earlier the leader's
-   flag would have to fall to cost or save you a lap.
+3. **Two tiles** — laps to the flag (coloured by how sure that is) and laps
+   of fuel: how many more laps you can stay out.
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
-5. **The bar** — where you sit between a knife edge and a wasted lap.
+5. **The bar** — where your finish sits between one lap more and one lap
+   fewer, with the lap count either way and the seconds the leader's flag
+   would have to move.
+
+All text on the overlay is in capitals, units excepted (`29s`, `84 L`, `x2`).
 
 Everything else — pace, fuel ratio, refuel rate, which crossing you are
 stopping on — is small print, hidden until you press `d`.
 
 ## The strategy card
 
-Three questions, answered all race long:
+Three questions, answered all race long, drawn rather than written:
 
-- **Pit stops left** — how many stops the fuel needs between now and the
-  flag, and the latest lap the next one can come.
-- **Fuel save** — whether saving fuel takes a stop away. When it can, the
-  section lights up **blue**: `SAVE FUEL: 1 STOP`, the burn to drive to
-  (`burn 2.96 %/lap or less (now 3.10, -4%)`), how many laps each stint has
-  to stretch, and roughly what the stop you skip is worth. It is only offered
-  when every stint has to stretch by **at most two laps** — lift-and-coast,
-  not crawling (`fuel_save_max_laps`). Past that it says so, quietly: `a stop
-  fewer needs 10.9 laps a stint of saving`. When the plan you are on only
-  just works it turns yellow instead — **HOLD YOUR BURN**, at most so much a
-  lap, or you will need a stop more.
+- **Stops and the timeline** — how many stops the fuel needs between now and
+  the flag, and a line from `NOW` to the chequered flag with a **P** pin at
+  the latest lap each stop can come. The line is green as far as your fuel
+  already reaches.
+- **The burn gauge** — the white line is the burn per lap to drive to,
+  labelled in %VE and in litres at the actual ratio (`2.96 %VE · 2.93 L`).
+  The triangle is your **last clean lap**: left of the line, in the green
+  `UNDER` zone, is good; right, in the red `OVER` zone, is too much. The
+  arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
+  marks your average. The pill above it says what the target is:
+  - `SAVE FUEL > 1 STOP` (blue) — saving fuel takes a stop away. Only offered
+    when every stint has to stretch by **at most two laps** — lift-and-coast,
+    not crawling (`fuel_save_max_laps`).
+  - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
+    a lap and you need a stop more.
+  - `BURN / LAP` — burning as now is fine; the line is your present burn.
+  - `FUEL TO SPARE` (green) — the tank already reaches the flag.
 - **Last stop - fill to** — the level for the stop that takes you to the
   flag. While that stop is still stints away it is **projected**: the stops
   before it made as late as the fuel allows, which is how they are made, and
-  the number firms up as the race goes on. When the next stop *is* the last,
-  it turns green, reads **THIS stop**, and is the same number as the big one
-  on the left.
+  the number firms up as the race goes on; the lap it comes on is shown
+  beside it. When the next stop *is* the last, it turns green, reads
+  **THIS STOP**, and is the same number as the big one on the left.
 
 The projection is made with the same lap-count rules as the headline, so it
 covers an extra lap whenever there is any chance of one. It assumes your
@@ -266,12 +284,18 @@ The two margins are the heart of it:
 - **"one FEWER if 50s earlier"** — how close you came to not needing this lap
   at all. Small number, and you are carrying nearly a lap of dead fuel.
 
-The bar in the window plots exactly that, from *knife edge* on the left to
-*lap wasted* on the right.
+The bar along the bottom of the window plots exactly that. The marker is you,
+carrying the lap count you are expected to run; the red zone on the left
+(`+1 LAP`) is a flag late enough to send you round again, the yellow zone on
+the right (`-1 LAP`) is one early enough to save you a lap, and green between
+is a margin either way. The captions underneath name the count and the
+seconds for each, so there is no sum to do: `◀ 12 LAPS IF LEADER 25s LATER`
+and `10 LAPS IF LEADER 185s EARLIER ▶`. The caption on the side the marker is
+nearest lights up.
 
 ## The manual
 
-**[docs/LMU-Fuel-Manual.pdf](docs/LMU-Fuel-Manual.pdf)** — 12 pages: installing
+**[docs/LMU-Fuel-Manual.pdf](docs/LMU-Fuel-Manual.pdf)** — 16 pages: installing
 it, reading the display, and a section each on the choices behind the numbers
 and the assumptions they rest on, with what each one costs when it is wrong.
 Rebuild it with `build-manual.bat`.
@@ -379,9 +403,9 @@ a Hypercar leader would move their flag by a minute over a stint.
 | --- | --- |
 | `+` / `-` | Pit on a later / earlier crossing of the line |
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
-| `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops) |
+| `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. While on, the title bar reads `tyres 49s config` (or `52s measured x2`) |
+| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. While on, the title bar reads `TYRES 49s CONFIG` (or `52s MEASURED x2`) |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -464,21 +488,21 @@ Sao Paulo, Fuji, Bahrain and Portimao, worked out from the lane length at a
 60 km/h limit plus 6.6 s to slow and 8.8 s to accelerate: 36 s at Spa, 51 s at
 Le Mans. The track is recognised from the name the game reports, however it
 is spelled; the small print (`d`) shows which figure is in force and where it
-came from, e.g. `lane 36s Spa-Francorchamps`.
+came from, e.g. `LANE 36s SPA-FRANCORCHAMPS`.
 
 **Your own stops beat the table.** Each stop is timed from the line before
 it to the line after it, against the same laps at your pace, less the time
 standing still: what is left is the lane, as you drive it. The figure is
 remembered per track between races (`learned.json`, next to the config), and
-from your first stop at a track it is the one in force — `lane 29s measured
+from your first stop at a track it is the one in force — `LANE 29s MEASURED
 x2`. At Watkins Glen, which the table does not know, every stop was being
 charged 45 s for a lane that cost 29-30. It works whichever side of the box
 the line is on.
 
 **The figure in force is always on screen**, top right of the title bar:
-`lane 36s Spa-Francorchamps`. A track it does not recognise falls back to
-`pit_lane_loss` and says so there in yellow — `lane 45s config - track not
-recognised` — as well as in the status strip, until your first stop there
+`LANE 36s SPA-FRANCORCHAMPS`. A track it does not recognise falls back to
+`pit_lane_loss` and says so there in yellow — `LANE 45s CONFIG - TRACK NOT
+RECOGNISED` — as well as in the status strip, until your first stop there
 measures it. Adding the lane length under `pit_lane_lengths`, keyed by any
 fragment of the reported name, fixes it from the start.
 
@@ -750,7 +774,7 @@ to ignore. `"source": "sim"` in a config file is always ignored: practice mode
 runs only from the command line, so a stale entry cannot quietly replay a
 simulation when you meant to read the game.
 
-Over 540 tests covering the race-end maths (including both knife-edge cases),
+Over 570 tests covering the race-end maths (including both knife-edge cases),
 the strategy (stops left, fuel save, the last stop's fill), the lane and tyre
 times learnt from your stops, the plan held in the pits, the advice the
 overlay gives, the energy model and live fuel-ratio tracking, the

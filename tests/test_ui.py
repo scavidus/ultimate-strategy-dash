@@ -34,6 +34,30 @@ class TestWrapWidth(unittest.TestCase):
             self.assertGreaterEqual(wrap_width(width), 260)
 
 
+class TestOneCase(unittest.TestCase):
+    """Everything on screen in capitals; units keep their case."""
+
+    def test_words_are_capitals(self):
+        from lmufuel.ui import caps
+        self.assertEqual(caps("full tank - 1 more after it"),
+                         "FULL TANK - 1 MORE AFTER IT")
+        self.assertEqual(caps("lane 36s Spa-Francorchamps"),
+                         "LANE 36s SPA-FRANCORCHAMPS")
+
+    def test_units_keep_their_case(self):
+        from lmufuel.ui import caps
+        self.assertEqual(caps("TYRES 52s remembered x3"),
+                         "TYRES 52s REMEMBERED x3")
+        self.assertEqual(caps("84 L"), "84 L")
+        self.assertEqual(caps("stop 24s at 0.40 s/% x1"),
+                         "STOP 24s AT 0.40 s/% x1")
+        self.assertEqual(caps("3.10 %VE"), "3.10 %VE")
+
+    def test_nothing_to_write_stays_nothing(self):
+        from lmufuel.ui import caps
+        self.assertEqual(caps(""), "")
+
+
 class TestWindowSizing(unittest.TestCase):
     """The window is sized from the display; the type is sized from the window.
 
@@ -141,7 +165,7 @@ class TestOverlayRenders(unittest.TestCase):
         r = self.app.engine.readout()
         self.app._render(r)
         self.app.update()
-        self.assertEqual(self.app.lbl_tyres.cget("text"), "TYRES 49s config")
+        self.assertEqual(self.app.lbl_tyres.cget("text"), "TYRES 49s CONFIG")
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
         self.assertEqual(self.app.lbl_tyres.cget("text"), "")
@@ -189,10 +213,15 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertNotEqual(self.app.lbl_add.cget("text"), "--")
         from lmufuel.ui import SAFE
         self.assertEqual(self.app.lbl_add.cget("fg"), SAFE)      # green, always
-        self.assertIn("laps", self.app.lbl_laps.cget("text"))
+        self.assertIn("LAPS", self.app.lbl_laps.cget("text"))
         self.assertFalse(self.app.col_risky.winfo_manager())      # no gamble shown
         self.assertTrue(self.app.lbl_advice.cget("text"))
+        # The why is small print, shown with `d`.
+        self.assertEqual(self.app.lbl_advice_why.cget("text"), "")
+        self.app._toggle_details()
+        self.app._render(self.live())
         self.assertTrue(self.app.lbl_advice_why.cget("text"))
+        self.app._toggle_details()
         self.assertGreaterEqual(int(self.app.lbl_advice.cget("wraplength")), 260)
         self.assertTrue(self.app.lbl_detail.cget("text"))
         self.assertIn("L", self.app.lbl_litres.cget("text"))
@@ -249,36 +278,61 @@ class TestOverlayRenders(unittest.TestCase):
                     self.app.lbl_litres_risky, self.app.lbl_laps_risky):
             self.assertEqual(lbl.cget("fg"), RISKY)
         # And each column says how many laps its load covers.
-        self.assertEqual(self.app.lbl_laps.cget("text"), f"{p.recommended_laps} laps")
-        self.assertEqual(self.app.lbl_laps_risky.cget("text"), f"{p.laps_to_flag} laps")
+        self.assertEqual(self.app.lbl_laps.cget("text"), f"{p.recommended_laps} LAPS")
+        self.assertEqual(self.app.lbl_laps_risky.cget("text"), f"{p.laps_to_flag} LAPS")
         self.assertGreater(p.recommended_laps, p.laps_to_flag)
         # And it goes away again on a settled readout.
         self.app._render(self.live())
         self.app.update()
         self.assertFalse(self.app.col_risky.winfo_manager())
 
-    def test_both_thresholds_are_tiles_not_small_print(self):
+    def bar_text(self, tag):
+        c = self.app.canvas
+        items = c.find_withtag(tag)
+        return c.itemcget(items[0], "text") if items else None
+
+    def test_both_thresholds_are_the_ends_of_the_bar(self):
         self.app._render(self.live())
         self.app.update()
-        end = self.live().plan.race_end
-        later_val, later_cap = self.app.tile_later
-        earlier_val, earlier_cap = self.app.tile_earlier
-        self.assertEqual(later_val.cget("text"), f"{end.buffer:.0f}s")
-        self.assertEqual(earlier_val.cget("text"), f"{end.save_lap_threshold:.0f}s")
-        # Captions say which way each one cuts, in plain words.
-        self.assertIn("LATER", later_cap.cget("text"))
-        self.assertIn("MORE", later_cap.cget("text"))
-        self.assertIn("EARLIER", earlier_cap.cget("text"))
-        self.assertIn("FEWER", earlier_cap.cget("text"))
-        self.assertNotIn("MARGIN", later_cap.cget("text"))
-        # And nothing about them survives as a small-print line.
+        p = self.live().plan
+        end, n = p.race_end, p.laps_to_flag
+        # Each end gives the lap count you would then run - not "one more",
+        # which leaves the sum to you - and the seconds it would take.
+        self.assertEqual(self.bar_text("later"),
+                         f"\u25c0  {n + 1} LAPS IF LEADER {end.buffer:.0f}s LATER")
+        self.assertEqual(self.bar_text("earlier"),
+                         f"{n - 1} LAPS IF LEADER {end.save_lap_threshold:.0f}s "
+                         f"EARLIER  \u25b6")
+        # And the marker carries the count expected now.
+        self.assertEqual(self.bar_text("likely"), str(n))
+        # And nothing about them survives as a tile or a small-print line.
+        self.assertFalse(hasattr(self.app, "tile_later"))
+        self.assertFalse(hasattr(self.app, "tile_earlier"))
         self.assertFalse(hasattr(self.app, "lbl_margin"))
 
-    def test_the_tile_row_is_four_across(self):
+    def test_the_tile_row_is_two_across(self):
         self.app._render(self.live())
         self.app.update()
-        tiles = self.app.tile_laps[0].master.master
-        self.assertEqual(len(tiles.grid_slaves()), 4)
+        tiles = self.app.tile_laps[0].master.master.master
+        self.assertEqual(len(tiles.grid_slaves()), 2)
+
+    def test_details_grow_the_window_rather_than_squeeze_the_cards(self):
+        self.app.geometry("905x509")
+        self.app._render(self.live())
+        self.settle()
+        self.app.update()
+        before = self.app.winfo_height()
+        self.app._toggle_details()
+        self.app._render(self.live())
+        self.app.update()
+        # Everything asked for fits: nothing is clipped off the cards.
+        self.assertGreater(self.app.winfo_height(), before)
+        self.assertGreaterEqual(self.app.winfo_height(),
+                                self.app.winfo_reqheight())
+        # And the height comes back when they are hidden again.
+        self.app._toggle_details()
+        self.app.update()
+        self.assertEqual(self.app.winfo_height(), before)
 
     def test_the_status_strip_appears_only_for_warnings(self):
         clean = self.live()
@@ -290,7 +344,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(warned)
         self.app.update()
         self.assertTrue(self.app.foot.winfo_manager())           # shown
-        self.assertIn("race clock", self.app.lbl_status.cget("text"))
+        self.assertIn("RACE CLOCK", self.app.lbl_status.cget("text"))
         self.app._render(clean)
         self.app.update()
         self.assertFalse(self.app.foot.winfo_manager())          # gone again
@@ -317,8 +371,10 @@ class TestOverlayRenders(unittest.TestCase):
         xs = [canvas.coords(i)[2] for i in canvas.find_all()
               if canvas.type(i) == "rectangle"]
         self.assertTrue(xs)
-        # The full-width background rectangle reaches the canvas's right edge.
-        self.assertGreater(max(xs), canvas.winfo_width() - 10)
+        # The drawing - bar, and the zone name beyond its end - reaches the
+        # canvas's right edge, and the bar itself most of the way.
+        self.assertGreater(canvas.bbox("all")[2], canvas.winfo_width() - 10)
+        self.assertGreater(max(xs), canvas.winfo_width() * 0.85)
 
     def test_every_advice_level_renders(self):
         from lmufuel.render import Advice
@@ -424,20 +480,22 @@ class TestOverlayRenders(unittest.TestCase):
                 self.app.update()
                 headline = self.app.lbl_laps.cget("text")
                 tile = self.app.tile_laps[0].cget("text")
-                self.assertEqual(headline, f"{tile} laps")
+                self.assertEqual(headline, f"{tile} LAPS")
                 self.assertEqual(tile, laps_covered_text(r.plan))
 
     def test_the_expected_count_is_still_named_when_it_is_lower(self):
         # 0.60 is where this fixture straddles a crossing: 9 expected, 10
         # covered. Found by sweep, like the other scenario positions.
-        from lmufuel.render import laps_likely_text
+        from lmufuel.render import laps_covered_text, laps_likely_text
         r = self.live(0.60)
         self.assertGreater(r.plan.recommended_laps, r.plan.laps_to_flag)
         self.app._render(r)
         self.app.update()
         caption = self.app.tile_laps[1].cget("text")
-        self.assertIn(f"{laps_likely_text(r.plan)} likely", caption)
-        self.assertIn("covered", caption)
+        self.assertIn(f"{laps_likely_text(r.plan)} LIKELY", caption)
+        # ...beside the covered count, which is the tile's own number.
+        self.assertEqual(self.app.tile_laps[0].cget("text"),
+                         laps_covered_text(r.plan))
 
     def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
         # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.
@@ -557,15 +615,15 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         for bigger, smaller in zip(big, small):
             self.assertGreater(bigger, smaller)
 
-    def test_the_two_cards_keep_their_three_to_two_split(self):
+    def test_the_two_cards_split_the_width_evenly(self):
         from lmufuel.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             fill = app.fill_card.winfo_width()
             strat = app.strat.winfo_width()
-            tiles = app.tile_laps[0].master.master.winfo_width()
+            tiles = app.tile_laps[0].master.master.master.winfo_width()
         # Weights alone would only divide the surplus; `uniform` is what
         # holds the ratio, whatever the strategy text asks for.
-        self.assertAlmostEqual(fill / (fill + strat), 0.6, delta=0.02)
+        self.assertAlmostEqual(fill / (fill + strat), 0.5, delta=0.02)
         # And the tile row runs under both.
         self.assertGreater(tiles, fill + strat)
 

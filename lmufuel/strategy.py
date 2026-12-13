@@ -312,6 +312,28 @@ class Strategy:
     save: Optional[FuelSave]
     last_stop: Optional[LastStop]
     max_save_laps: float
+    # Crossings from now at which each stop left is expected - the next one
+    # as late as the fuel allows, the rest as the chain forces them - and
+    # the crossings to the flag, for the timeline.
+    stop_laps: tuple = ()
+    flag_laps: int = 0
+
+    @property
+    def target_per_lap(self) -> tuple[float, str]:
+        """The burn the gauge marks laps against, and what kind it is.
+
+        "save": a stop that saving takes away - drive to this.
+        "hold": the plan only just works - do not go over this.
+        "plan": the burn the plan is built on. A stop left to fill means
+        going over costs fuel at the stop, not a stop; going under is spare.
+        "free": no stop left and laps of fuel to spare - nothing to drive
+        to; the reference is just your average.
+        """
+        if self.save is not None and self.save.feasible:
+            return self.save.target_per_lap, "save"
+        if self.hold_per_lap is not None:
+            return self.hold_per_lap, "hold"
+        return self.now_per_lap, ("plan" if self.stops_left else "free")
 
 
 # The most laps of saving a stint is ever asked for. Beyond it a stint is
@@ -899,9 +921,11 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         )
 
     last = None
+    stop_laps: tuple = ()
     if stops_left == 1 and this_is_last:
         last = LastStop(laps_before_stop, fill_safe, fill_exact,
                         is_next=True, projected=False)
+        stop_laps = (laps_before_stop,)
     elif stops_left >= 1:
         # Projected from the next stop made as late as the fuel allows,
         # which is how the stops are actually made. Also when there is only
@@ -918,8 +942,12 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         safe, exact = last_fill(rec_laps), last_fill(laps_to_flag)
         last = LastStop(safe.crossing, safe.fill_to, exact.fill_to,
                         is_next=False, projected=True)
+        first_add, _, _ = _add_for(rec_laps, latest, arrival, s)
+        stop_laps = tuple(c.crossing for c in
+                          stop_chain(rec_laps, latest, arrival, first_add, s))
 
     return Strategy(stops_left=stops_left, spare_laps=spare,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
-                    max_save_laps=max_save_laps)
+                    max_save_laps=max_save_laps, stop_laps=stop_laps,
+                    flag_laps=rec_laps)

@@ -69,6 +69,36 @@ RATIO_STALE_AFTER = 90.0
 OBSERVATION_WINDOW = 5
 
 
+def actual_ratio(tank_ratio: Optional[float], fuel_per_lap: Optional[float],
+                 energy_per_lap: Optional[float], menu_ratio: Optional[float]
+                 ) -> tuple[Optional[float], str]:
+    """The litres the car actually carries and burns per 1% VE, and whence.
+
+    Not the pit menu's setting: that meters the NEXT refuel, and can be
+    changed at any time without the car being any different.
+
+    "api"  - litres over %VE aboard, both as the game reports them live.
+             The car's own figure, and the first choice. (`EnergyModel`
+             keeps it as "observed": a median of the last few frames, and
+             only above 10% VE, where rounding stops mattering.)
+    "burn" - litres over %VE burnt per lap, measured at the same crossings.
+             The same thing from the other side, for a near-empty tank.
+    "menu" - the pit menu's setting, when there is nothing else.
+
+    At Watkins Glen (13 Dec) the first two agreed to the hundredth all race:
+    0.98, then 0.99 after the stop on lap 18.
+    """
+    if tank_ratio is not None and RATIO_MIN <= tank_ratio <= RATIO_MAX:
+        return tank_ratio, "api"
+    if fuel_per_lap and energy_per_lap:
+        burn = fuel_per_lap / energy_per_lap
+        if RATIO_MIN <= burn <= RATIO_MAX:
+            return burn, "burn"
+    if menu_ratio is not None and RATIO_MIN <= menu_ratio <= RATIO_MAX:
+        return menu_ratio, "menu"
+    return None, "unset"
+
+
 @dataclass
 class EnergyModel:
     """Tracks the car's Fuel Ratio, live.

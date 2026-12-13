@@ -124,6 +124,11 @@ class RaceLog:
                 "energy_per_lap": _r(est.energy_per_lap, 3),
                 "fuel": round(est.fuel, 2),
                 "ratio": _r(est.fuel_ratio, 4),
+                # The ratio the car actually runs at, where it came from, and the
+                # pit menu's: whether the API's live figure and the menu ever differ.
+                "ratio_actual": _r(getattr(est, "burn_ratio", None), 3),
+                "ratio_from": getattr(est, "burn_ratio_source", ""),
+                "ratio_menu": _r(getattr(est, "menu_ratio", None), 3),
                 # Which car the app thought it was planning for, and whose
                 # tank it used. Six race logs could not answer "did it
                 # recognise my LMP2?" because none of this was written down.

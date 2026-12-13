@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Optional
 
-from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel,
+from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel, actual_ratio,
                      MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
                      ServiceLearner, StopRecord)
 from .model import CarSnapshot, Snapshot
@@ -405,6 +405,10 @@ class ConsumptionTracker:
     _latest_level: Optional[float] = None
     _dirty_lap: bool = False
     last_stint_start: Optional[float] = None
+    # The lap just completed, alone - what the burn gauge marks against the
+    # target. None after a lap that visited the pits or was not measured:
+    # an in-lap is not a lap you can drive better.
+    last_burn: Optional[float] = None
 
     # How far into a lap before a part-lap reading is worth anything. Early in
     # a lap the figure swings wildly with a single corner.
@@ -423,6 +427,7 @@ class ConsumptionTracker:
         self._last_lap_count = None
         self._fuel_at_crossing = None
         self._dirty_lap = False
+        self.last_burn = None
 
     def update(self, car: CarSnapshot, level: float) -> None:
         self._latest_level = level
@@ -436,11 +441,14 @@ class ConsumptionTracker:
             return
 
         crossed_one = car.laps_completed - self._last_lap_count == 1
+        self.last_burn = None
         if crossed_one and self._fuel_at_crossing is not None:
             burn = self._fuel_at_crossing - level
             # A rise means a refuel; an absurd drop means bad data.
             if 0.05 < burn < 60.0 and not car.in_pits:
                 self.burns.append(burn)
+                if not self._dirty_lap:
+                    self.last_burn = burn
         self._last_lap_count = car.laps_completed
         # The first crossing only establishes the baseline.
         self._fuel_at_crossing = level
@@ -523,6 +531,17 @@ class Estimate:
     tank_pct: float = 0.0
     tank_pct_per_lap: Optional[float] = None
     tank_pct_samples: int = 0
+    # The last lap alone, per unit; None after a pit lap.
+    energy_last_lap: Optional[float] = None
+    fuel_last_lap: Optional[float] = None
+    tank_pct_last_lap: Optional[float] = None
+    # Litres the car actually carries and burns per 1% VE ("api": litres
+    # over VE aboard, as the game reports them; "burn": measured lap by lap;
+    # "menu": the pit menu's setting, the last resort), and the menu's own
+    # figure for comparison. See `energy.actual_ratio`.
+    burn_ratio: Optional[float] = None
+    burn_ratio_source: str = "unset"
+    menu_ratio: Optional[float] = None
 
     @property
     def uses_energy(self) -> bool:
@@ -540,6 +559,12 @@ class Estimate:
         if self.limit_unit == "%VE":
             return self.energy_per_lap
         return self.fuel_per_lap if self.limit_unit == "L" else self.tank_pct_per_lap
+
+    @property
+    def limit_last_lap(self) -> Optional[float]:
+        if self.limit_unit == "%VE":
+            return self.energy_last_lap
+        return self.fuel_last_lap if self.limit_unit == "L" else self.tank_pct_last_lap
 
     @property
     def limit_samples(self) -> int:
@@ -963,6 +988,21 @@ class Estimator:
         est.tank_pct = me.energy_pct or 0.0
         est.tank_pct_per_lap = self.tank.per_lap
         est.tank_pct_samples = self.tank.samples
+        est.energy_last_lap = self.energy.last_burn
+        est.fuel_last_lap = self.fuel.last_burn
+        est.tank_pct_last_lap = self.tank.last_burn
+        menu = self.model.values.get("telemetry")
+        tank = self.model.values.get("observed")
+        est.menu_ratio = menu[0] if menu else None
+        # Only litres the game itself reports: litres worked out FROM a
+        # ratio cannot tell you what the ratio is.
+        if est.fuel_reported:
+            est.burn_ratio, est.burn_ratio_source = actual_ratio(
+                tank[0] if tank else None, self.fuel.per_lap,
+                self.energy.per_lap, est.menu_ratio)
+        else:
+            est.burn_ratio, est.burn_ratio_source = actual_ratio(
+                None, None, None, est.menu_ratio)
         if self._litres_only:
             # Litres when the tank size is known, because that is what the
             # pit menu asks for. When it is not - and the REST API serves no

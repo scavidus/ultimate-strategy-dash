@@ -185,7 +185,7 @@ class TestRiskLabel(unittest.TestCase):
         px = p.extra_lap_probability
         expected = ("SETTLED" if px <= 0 else
                     "LIKELY" if px < 0.05 else
-                    "MARGINAL" if px < 0.35 else "KNIFE EDGE")
+                    "MARGINAL" if px < 0.35 else "COIN FLIP")
         self.assertEqual(word, expected)
 
     def test_a_chance_of_one_fewer_lap_does_not_unsettle_it(self):

@@ -41,7 +41,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   549 tests. UI tests need a display and skip without one.
+tests/                   572 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -114,6 +114,14 @@ These were each arrived at the hard way. Do not relax them without asking.
      pit menu has never heard of. `_litres_only` short-circuits that.
    - The unit is settled on the first frame that can answer and then left
      alone, so one dropped reading cannot flip a race mid-stint.
+25. **Burn per lap in litres uses the ACTUAL ratio, never the pit menu's.**
+    `Estimate.burn_ratio` (`energy.actual_ratio`): litres over %VE aboard as
+    the API reports them ("api"), then litres over %VE burnt per lap
+    ("burn"), the menu (`fuel_ratio` from RepairAndRefuel) only as a last
+    resort - and only from litres the game reports, never ones derived from
+    a ratio. No API field for the actual ratio is known; if `discover` ever
+    finds one, it goes first. The title bar shows it, and the menu's in
+    yellow when they differ by 0.02 or more.
 2. **The fuel ratio is read from the car, never configured.** There is no
    `fuel_ratio` setting and there must not be one: it can change mid-race.
    Precedence: telemetry > observed (VE and litres seen together) > inferred
@@ -153,6 +161,10 @@ These were each arrived at the hard way. Do not relax them without asking.
    exists, red = the tank cannot hold it, blue = strategy (a stop that
    saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
    `SAVE_COLOUR`. Blue is never used for anything else.
+   **One case, too: everything on screen is in capitals** (`ui.caps`),
+   units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
+   `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
+   `tk.Label`/`tk.Canvas`, or lower case creeps back in.
 10. **The app refuses to show a number it cannot stand behind** rather than
     guessing. "waiting for ..." is a feature.
 11. **One layout, scaled to fit — never a second layout.** Every font *and
@@ -248,11 +260,21 @@ These were each arrived at the hard way. Do not relax them without asking.
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
     in packing order, so the bar must be packed before the advice band or the
     two swap places.
+    The bar states absolute lap counts, never "one more"/"one fewer": the
+    marker carries `laps_to_flag`, the captions `n+1 LAPS IF LEADER Xs LATER`
+    and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
+    the leader-later/earlier tiles were dropped so a figure is shown once.
+    The `d` details grow the window (`_fit_details`) rather than take height
+    from the cards, and give it back when hidden.
 
-21. **The strategy card answers three questions and nothing else**: stops
-    left, can a fuel save drop one (`Strategy.save`, offered only within
-    `fuel_save_max_laps` = 2 laps of stretch a stint), and the LAST stop's
-    fill (`Strategy.last_stop`). The last stop is `is_next` only when the
+21. **The strategy card answers three questions and nothing else, in
+    pictures**: stops left (a now-to-flag timeline of `Strategy.stop_laps`),
+    the burn (a gauge: `Strategy.target_per_lap` as a line, the last lap -
+    `Estimate.limit_last_lap`, None after a pit lap - as a needle; ▲/▼ delta
+    above it), and the LAST stop's fill (`Strategy.last_stop`). A fuel save
+    is offered only within `fuel_save_max_laps` = 2 laps of stretch a stint.
+    The owner reads it on a fourth monitor at a glance: prefer a mark against a
+    line to a sentence, and keep explanations behind `d`. The last stop is `is_next` only when the
     planned stop really is the last (`not tank_limited`); one stop left but
     planned too early is *projected* from `stop_chain`, or the panel shows
     the full tank the premature stop needs. All text in

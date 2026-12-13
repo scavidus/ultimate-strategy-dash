@@ -15,6 +15,7 @@ import sys
 import time
 import zlib
 from ctypes import wintypes
+from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -135,7 +136,8 @@ def litres_readout() -> Readout:
 
 
 def strategy_readout(fuel: float, remaining: float, my_fraction: float,
-                     laps_done: int, **kw) -> Readout:
+                     laps_done: int, last_lap: Optional[float] = None,
+                     **kw) -> Readout:
     """A GT3 race long enough for the strategy to matter: 3.1% a lap on a
     full 100% tank, 109.5 s laps, a 29 s lane."""
     settings = FuelSettings(fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0,
@@ -156,7 +158,10 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                    leader_energy_laps=5, leader_stops_basis="energy",
                    leader_stops_estimated=1, leader_stop_margin_laps=-2.4,
                    leader_stops_done=1, refuel_measured=True,
-                   refuel_stops_seen=1, my_laps_completed=laps_done)
+                   refuel_stops_seen=1, my_laps_completed=laps_done,
+                   energy_last_lap=last_lap,
+                   fuel_last_lap=last_lap and last_lap * 0.99,
+                   burn_ratio=0.99, burn_ratio_source="api", menu_ratio=0.99)
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s measured x2",
                    pit_lane_known=True, split_threshold=0.10, **kw)
@@ -212,14 +217,14 @@ def main() -> int:
     shoot("manual-litres.png", litres_readout())
     # The strategy panel's three states, in a two-hour GT3 race.
     # Two stops at race pace, one if each stint runs 1.5 laps longer.
-    shoot("manual-save.png", strategy_readout(96.0, 7100.0, 0.3, 4))
+    shoot("manual-save.png", strategy_readout(96.0, 7100.0, 0.3, 4, 3.02))
     # Two stops, neither avoidable: the last one projected with its fill.
-    shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20))
+    shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20, 3.21))
     # The last stop, with the hose in: held from pit entry.
     shoot("manual-pits.png", strategy_readout(44.3, 2860.0, 0.6, 50,
                                               pit_stop=True, pit_level=63.0))
     # The README's picture: the last stop, both loads offered.
-    shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.6, 50))
+    shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.6, 50, 3.04))
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",
