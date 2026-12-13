@@ -108,6 +108,17 @@ def burn_unit(est) -> str:
 RATIO_MISMATCH = 0.02
 
 
+def save_title(g) -> str:
+    """"SAVE FUEL TO SKIP 1 STOP": what saving buys, said as what it buys.
+
+    `Save.stops` is the stops LEFT if you save. Shown bare ("SAVE FUEL: 1
+    STOP") it read as an instruction with a number nobody could place, so
+    the title names the stops taken away instead.
+    """
+    skip = max(1, g.stops_left - g.save.stops)
+    return f"SAVE FUEL TO SKIP {skip} STOP{'' if skip == 1 else 'S'}"
+
+
 def ratio_view(est) -> Optional[tuple[str, str, Optional[str]]]:
     """The actual fuel ratio for the screen: (value, basis, menu if different).
 
@@ -176,8 +187,7 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
                 else f"or you will need a stop more than {g.stops_left}")
     elif sv is not None and sv.feasible:
         state = "save"
-        title = ("SAVE FUEL: NO STOP" if sv.stops == 0
-                 else f"SAVE FUEL: {sv.stops} STOP{'S' if sv.stops != 1 else ''}")
+        title = save_title(g)
         line = (f"burn {sv.target_per_lap:.2f} {per} or less  "
                 f"(now {now}, -{sv.save_fraction * 100:.0f}%)")
         note = (f"{sv.laps_per_stint:.1f} laps a stint  -  "

@@ -155,20 +155,28 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update_idletasks()
         self.app.update()
 
-    def test_t_toggles_tyres_and_the_title_bar_says_so(self):
+    def test_t_toggles_tyres_and_the_fill_card_says_so(self):
         self.assertFalse(self.app.engine.tyres)
+        # Off is stated too, not left blank, with the key that changes it.
+        self.app._render(self.app.engine.readout())
+        self.app.update()
+        val, cap = self.app.tile_tyres
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
+        self.assertEqual(cap.cget("text"), "PRESS T TO SWITCH")
         # Key events need focus, which a test window may not get; the
         # binding is checked and its handler called directly.
         self.assertTrue(self.app.bind("<Key-t>"))
         self.app._toggle_tyres()
         self.assertTrue(self.app.engine.tyres)
-        r = self.app.engine.readout()
-        self.app._render(r)
+        self.app._render(self.app.engine.readout())
         self.app.update()
-        self.assertEqual(self.app.lbl_tyres.cget("text"), "TYRES 49s CONFIG")
+        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
+        self.assertEqual(cap.cget("text"), "+12s CONFIG  \u00b7  PRESS T TO SWITCH")
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
-        self.assertEqual(self.app.lbl_tyres.cget("text"), "")
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
+        # And it is no longer in the title bar.
+        self.assertFalse(hasattr(self.app, "lbl_tyres"))
 
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
@@ -310,11 +318,11 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(hasattr(self.app, "tile_earlier"))
         self.assertFalse(hasattr(self.app, "lbl_margin"))
 
-    def test_the_tile_row_is_two_across(self):
+    def test_the_tile_row_is_three_across(self):
         self.app._render(self.live())
         self.app.update()
         tiles = self.app.tile_laps[0].master.master.master
-        self.assertEqual(len(tiles.grid_slaves()), 2)
+        self.assertEqual(len(tiles.grid_slaves()), 3)
 
     def test_details_grow_the_window_rather_than_squeeze_the_cards(self):
         self.app.geometry("905x509")

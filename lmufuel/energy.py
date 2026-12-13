@@ -1,9 +1,10 @@
 """Virtual energy, and the fuel that follows from it.
 
 LMGT3 cars in LMU are limited by virtual energy, not by litres.  The tank is
-100% of VE whatever the car, and the *Fuel Ratio* you set in the garage decides
-how much physical fuel that 100% corresponds to: a ratio of 0.83 means a full
-tank of energy is 83 litres.
+100% of VE whatever the car, and the *fuel ratio* says how much physical fuel
+that 100% corresponds to: a ratio of 0.83 means a full tank of energy is 83
+litres. Nobody sets the ratio: it is fuel burnt per % of VE, a result of
+throttle use and driving style, so it moves as the driver drives.
 
 So VE is the quantity that actually constrains the race, and litres are a
 derived readout.  Everything in the strategy maths is therefore planned in VE,
@@ -65,7 +66,7 @@ RATIO_PRIORITY = {"inferred": 1, "observed": 2, "telemetry": 3}
 RATIO_STALE_AFTER = 90.0
 
 # How many agreeing samples before a derived ratio is believed. Small, so that
-# a ratio changed mid-race is picked up within a second or so.
+# a ratio that drifts with the driving is followed within a second or so.
 OBSERVATION_WINDOW = 5
 
 
@@ -103,10 +104,10 @@ def actual_ratio(tank_ratio: Optional[float], fuel_per_lap: Optional[float],
 class EnergyModel:
     """Tracks the car's Fuel Ratio, live.
 
-    The ratio is read from the car and only from the car. It is not a setting,
-    because it is not ours to set: it belongs to the garage, it can be changed
-    between stints or in the pit menu mid-race, and a stale copy would silently
-    scale every litre figure the app shows.
+    The ratio is measured from the car and only from the car. It is not a
+    setting, because nobody sets it: it is fuel burnt per % of VE, a result of
+    throttle use and driving style, so it moves as the driver drives, and a
+    stale copy would silently scale every litre figure the app shows.
 
     Sources are ranked, and each keeps its own most recent reading with a
     timestamp, so that a change is followed rather than averaged away and a
@@ -141,9 +142,9 @@ class EnergyModel:
     def observe(self, litres: float, ve_percent: float) -> bool:
         """Derive the ratio from VE and litres seen together.
 
-        Exact when both readings are good, and it follows a mid-race change on
-        its own: the window is short, so a new ratio takes over in about a
-        second rather than being dragged back by old samples.
+        Exact when both readings are good, and it follows the ratio as it
+        moves with the driving: the window is short, so a new value takes over
+        in about a second rather than being dragged back by old samples.
         """
         if ve_percent < 10.0 or litres <= 0.5:
             return False
@@ -339,17 +340,18 @@ class StopRecord:
     fuelling: float       # seconds the level was rising
     added: float          # units put in
     service_bound: bool   # held there by something other than the fuel
+    service: float = 0.0  # the rest of the stop: stationary less fuelling
 
 
 @dataclass
 class ServiceLearner:
     """How long your stops stand still when it is not the fuel holding them.
 
-    Fuelling runs in parallel with the rest of the service, so a stop lasts
-    as long as whichever takes longer. At Road Atlanta that was not the
-    fuel: one car sat on a full tank for another fifteen seconds, and stops
-    taking 18 s of fuel stood for 49. Planned on fuel alone, every one of
-    them came out 20 to 45 seconds short.
+    In LMU the crew refuels first and changes tyres after, so a stop lasts
+    the fuelling plus the tyre change. What is kept is that second part -
+    the time standing still once the fuelling and its overhead are taken
+    off - so a measured tyre change goes on top of however much fuel the
+    next stop takes.
 
     Only the stops held by something else are kept as samples. Whether the
     next stop will be one of those is the driver's decision - tyres or not -
@@ -414,12 +416,14 @@ class ServiceLearner:
         if added < MIN_STOP_ADD or not 0 < stationary <= MAX_SERVICE_SECONDS:
             return
         fuelling = self._high[0] - self._low[0]
-        bound = stationary > fuelling + overhead + SERVICE_MARGIN
-        self.last_stop = StopRecord(stationary, fuelling, added, bound)
+        service = stationary - fuelling - overhead
+        bound = service > SERVICE_MARGIN
+        self.last_stop = StopRecord(stationary, fuelling, added, bound,
+                                    service=max(0.0, service))
         if bound:
-            self.samples.append(stationary)
+            self.samples.append(service)
 
     @property
     def measured(self) -> Optional[float]:
-        """Typical stationary time of a stop held by its service, if seen."""
+        """Typical time a stop's service adds after the fuelling, if seen."""
         return statistics.median(self.samples) if self.samples else None

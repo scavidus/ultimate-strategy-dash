@@ -267,10 +267,10 @@ class Engine:
         if service.measured is not None:
             return service.measured, (f"{service.measured:.0f}s measured "
                                       f"x{len(service.samples)}")
-        kept = self.learned.tyre_service(self._my_class())
+        kept = self.learned.tyre_change(self._my_class())
         if kept is not None:
             return kept[0], f"{kept[0]:.0f}s remembered x{kept[1]}"
-        return self.cfg.tyre_service_time, f"{self.cfg.tyre_service_time:.0f}s config"
+        return self.cfg.tyre_change_time, f"{self.cfg.tyre_change_time:.0f}s config"
 
     def _harvest(self) -> None:
         """Keep what this race measured about the stops, for the next one."""
@@ -284,7 +284,7 @@ class Engine:
         if stop is not None and stop is not self._stop_seen:
             self._stop_seen = stop
             if stop.service_bound:
-                self.learned.add_tyre_service(self._my_class(), stop.stationary)
+                self.learned.add_tyre_change(self._my_class(), stop.service)
 
     def readout(self) -> Readout:
         self._harvest()

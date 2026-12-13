@@ -87,20 +87,20 @@ figure off the car's garage/setup screen.
 ## Virtual energy, not litres
 
 LMGT3 cars are limited by virtual energy, so that is what the app plans in.
-The tank is **100% of VE** whatever the car, and the **Fuel Ratio** you set in
-the garage decides how much physical fuel that is: a ratio of `0.83` means a
-full tank of energy is 83 litres.
+The tank is **100% of VE** whatever the car, and the **fuel ratio** says how
+much physical fuel that is: a ratio of `0.83` means a full tank of energy is
+83 litres.
 
     litres = VE% x fuel_ratio
 
 So VE is the headline number and litres follow from it.
 
-**The ratio is always read from the car, and there is deliberately no setting
-for it.** It belongs to the garage, it can be changed between stints or in the
-pit menu mid-race, and a copy kept in a config file would silently scale every
-litre figure the app shows. It is re-read continuously — much more often while
-you are in the pits, which is where it would change — and the app says which
-source it came from:
+**The ratio is measured, and there is deliberately no setting for it.**
+Nobody sets the ratio: it is the result of how much fuel the car burns per %
+of VE, which depends on throttle use and driving style, so it moves as you
+drive. A fixed copy in a config file would be wrong as soon as you drove
+differently, and would silently scale every litre figure the app shows. It is
+measured continuously, and the app says which source it came from:
 
 | shown as | meaning |
 | --- | --- |
@@ -112,14 +112,13 @@ source it came from:
 If two sources disagree, or nothing has confirmed the ratio for a while, it
 says so.
 
-The title bar shows the ratio the car is **actually running**, as
+The title bar shows the ratio you are **actually running**, as
 `RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
 reports both. Failing that it is worked out from your burn (litres a lap over
-%VE a lap) and marked `BURN`, and only as a last resort is it the pit menu's
-setting, marked `MENU`. The pit menu's value only applies at your next stop,
-so when it differs from the actual ratio both are shown — `RATIO 0.99 | MENU
-0.83`, in yellow — and every litre figure on the overlay, the burn target
-included, uses the actual one.
+%VE a lap) and marked `BURN`, and only as a last resort is it the figure the
+pit menu shows, marked `MENU`. When the pit menu's figure differs from the
+measured one both are shown — `RATIO 0.99 | MENU 0.83`, in yellow — and every
+litre figure on the overlay, the burn target included, uses the measured one.
 
 ### What the ratio is and is not used for
 
@@ -154,8 +153,9 @@ The window is laid out for a glance on a straight, top to bottom:
    LAST** (a full tank), **NO STOP LEFT**, or **IN THE PITS - FILL TO THIS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
-3. **Two tiles** — laps to the flag (coloured by how sure that is) and laps
-   of fuel: how many more laps you can stay out.
+3. **Three tiles** — laps to the flag (coloured by how sure that is), laps
+   of fuel: how many more laps you can stay out, and **TYRE CHANGE PLANNED** or
+   **NO TYRE CHANGE PLANNED** at the stop, with `PRESS T TO SWITCH` under it.
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
 5. **The bar** — where your finish sits between one lap more and one lap
@@ -181,7 +181,8 @@ Three questions, answered all race long, drawn rather than written:
   `UNDER` zone, is good; right, in the red `OVER` zone, is too much. The
   arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
   marks your average. The pill above it says what the target is:
-  - `SAVE FUEL > 1 STOP` (blue) — saving fuel takes a stop away. Only offered
+  - `SAVE FUEL TO SKIP 1 STOP` (blue) — burn at or under the line and you need
+    one stop fewer. Only offered
     when every stint has to stretch by **at most two laps** — lift-and-coast,
     not crawling (`fuel_save_max_laps`).
   - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
@@ -405,7 +406,7 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. While on, the title bar reads `TYRES 49s CONFIG` (or `52s MEASURED x2`) |
+| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -435,8 +436,8 @@ run.bat --write-config
 | `pit_lane_energy` | %VE used crawling through the lane |
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
-| `other_service_time` | Driver change or any other service on every stop; runs in parallel with fuelling. Default 0 |
-| `tyre_service_time` | How long a stop with tyres stands still, used while `t` is on until one of your own tyre stops has been measured, this race or an earlier one. Default 49 (Road Atlanta, September) |
+| `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
+| `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 12 (four tyres). Replaces `tyre_service_time`, which is ignored |
 | `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
@@ -539,28 +540,31 @@ the nozzle, charged once on any stop that takes energy.
 
 ### Tyres
 
-Fuel goes in while the wheels come off, so a stop lasts as long as whichever
-takes longer. At Road Atlanta that was not the fuel: stops worth 13-18 s of
-fuel stood for 34-58 s, and every one of them was planned 20-45 s short — up
-to half a lap, every stop. Press **`t`** when you will be changing tyres.
+In LMU the crew refuels first and changes the tyres after, so a tyre stop
+lasts the fuelling **plus** the tyre change, one after the other. A change of
+all four takes about 12 s (two take about 5 s). Press **`t`** when you will be
+changing tyres; the third tile then reads **TYRE CHANGE PLANNED** instead of
+**NO TYRE CHANGE PLANNED**.
 
-- The stop is then charged at the tyre time: `tyre_service_time` (49 s) until
-  one of your own tyre stops has been measured, then the median of those. A
-  stop counts as a tyre stop when the car stands still at least 3 s longer
-  than its fuelling and overhead; stops taking under 5 units (penalties) or
+- The stop is then charged the fuelling plus the tyre change:
+  `tyre_change_time` (12 s) until one of your own tyre changes has been
+  measured, then the median of those. A tyre change is measured as the time
+  the car stands still after its fuelling and overhead; a stop counts as one
+  when that is at least 3 s. Stops taking under 5 units (penalties) or
   standing over 120 s (repairs) are ignored.
 - The **fuel** still covers the stop turning out short — if you change your
   mind and skip the tyres, you rejoin earlier and may owe a lap more, and
   SAFE already has it.
-- One more lap of fuel under a tyre change costs nothing — the extra lap
-  reads `+0.0s in the pits` — because it goes in while the crew are on the
-  wheels anyway.
+- One more lap of fuel costs its flow time with tyres as well as without:
+  the tyres come after the fuel, so they hide none of it.
 
 It is off by default and not saved, because it is your decision on the day,
 and a stop planned too short only ever makes the app ask for more fuel, never
-less. The time a tyre stop **takes** is remembered, though, per class, in
-`learned.json`: the next race starts from your own crew's figure (`TYRES 52s
-remembered x3`) instead of the config's.
+less. The time a tyre change **takes** is remembered, though, per class, in
+`learned.json`: the next race starts from your own crew's figure (`+13s
+REMEMBERED x3`) instead of the config's. Tyre times remembered before this
+change were whole stops, timed as if tyres and fuel ran together; they are
+not read.
 
 ### Held in the pits
 
@@ -753,9 +757,9 @@ leader's next crossing` in the strip while it does.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.
-- Litres are only as right as the fuel ratio. The app tells you where its
-  ratio came from — `config` means you set it, anything else means it worked
-  it out — and warns you if a ratio you pinned disagrees with the car.
+- Litres are only as right as the fuel ratio, which moves with your driving.
+  The app tells you where its ratio came from, and the %VE figures do not
+  depend on it at all.
 
 ## Tests
 

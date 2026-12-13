@@ -206,12 +206,12 @@ class TestFuel(unittest.TestCase):
         p = self.plan(fuel_now=5.0)
         self.assertAlmostEqual(p.pit_loss, 40.0 + p.stop_time, places=1)
 
-    def test_tyre_change_absorbs_the_refuel_time(self):
+    def test_a_tyre_change_adds_to_the_refuel_time(self):
         s = FuelSettings(fuel_per_lap=4.0, tank_capacity=100.0, reserve=1.0,
-                         refuel_rate=2.5, pit_lane_loss=40.0, other_service_time=30.0,
+                         refuel_rate=2.5, pit_lane_loss=40.0, other_service_time=12.0,
                          pit_exit_fraction=0.0, pit_lane_fuel=0.0)
         p = self.plan(settings=s)
-        self.assertAlmostEqual(p.stop_time, 30.0)
+        self.assertAlmostEqual(p.stop_time, p.refuel_time + 12.0)
 
     def test_pit_exit_fraction_shortens_the_out_lap(self):
         s = FuelSettings(fuel_per_lap=4.0, reserve=0.0, pit_exit_fraction=0.25,
@@ -430,13 +430,13 @@ class TestRefuelOverhead(unittest.TestCase):
         self.assertEqual(fuelling, 0.0)
         self.assertEqual(stop, 0.0)
 
-    def test_tyres_running_in_parallel_can_absorb_the_whole_fill(self):
+    def test_tyres_follow_the_fill_and_absorb_none_of_it(self):
         from lmufuel.strategy import service_time
         s = FuelSettings(fuel_per_lap=7.4, refuel_rate=2.5, refuel_overhead=3.0,
-                         other_service_time=30.0)
+                         other_service_time=12.0)
         fuelling, stop = service_time(20.0, s)
         self.assertAlmostEqual(fuelling, 11.0)
-        self.assertAlmostEqual(stop, 30.0)
+        self.assertAlmostEqual(stop, 23.0)
 
     def test_the_marginal_cost_of_one_more_lap_excludes_the_overhead(self):
         # The extra lap costs only the flow time for its energy: the crew

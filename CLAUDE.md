@@ -41,7 +41,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   572 tests. UI tests need a display and skip without one.
+tests/                   573 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -122,8 +122,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     a ratio. No API field for the actual ratio is known; if `discover` ever
     finds one, it goes first. The title bar shows it, and the menu's in
     yellow when they differ by 0.02 or more.
-2. **The fuel ratio is read from the car, never configured.** There is no
-   `fuel_ratio` setting and there must not be one: it can change mid-race.
+2. **The fuel ratio is measured, never configured.** There is no
+   `fuel_ratio` setting and there must not be one: nobody sets the ratio. It
+   is fuel burnt per %VE, a result of throttle use and driving style, so it
+   moves as the driver drives. Do not describe it anywhere as a garage or
+   pit-menu setting.
    Precedence: telemetry > observed (VE and litres seen together) > inferred
    (tank size). Litres the app *derived* itself are never fed back as
    evidence (`Snapshot.fuel_is_reported`) - that would confirm any wrong ratio.
@@ -148,10 +151,17 @@ These were each arrived at the hard way. Do not relax them without asking.
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
    garage refill and is discarded whole - one at 17.6 %VE/s once planned a
    50 s stop at 13 s. The cap is relative so it holds in litres too.
-   **Stop time = lane + max(fuelling + overhead, other service).** Tyres are
+   **Stop time = lane + fuelling + overhead + other service.** In LMU the
+   crew refuels first and changes tyres after - never alongside - so tyres
+   add to the fuelling and hide none of it (the owner confirmed, 13 Dec 2026;
+   published: ~12 s for four tyres, ~5 s for two). Tyres are
    the driver's call, so they are a toggle (`t`, `Engine.tyres`, off by
-   default, never persisted), charged at `ServiceLearner.measured` or
-   `tyre_service_time`. With tyres planned, SAFE must still cover the lap
+   default, never persisted; the third tile always states it - TYRE CHANGE PLANNED
+   or NO TYRE CHANGE PLANNED - with PRESS T TO SWITCH), charged at `ServiceLearner.measured` or
+   `tyre_change_time` (12 s). `ServiceLearner` keeps the time standing still
+   AFTER fuelling and overhead - the tyre change itself - not the whole
+   stop. `tyre_service_time` and learned `tyre_service` were whole stops
+   timed under the old parallel model; both are deliberately not read. With tyres planned, SAFE must still cover the lap
    count of a stop WITHOUT them (`cover_laps` in `plan_stop`): a stop
    planned too long under-counts laps. **Every stop to the flag is charged**
    (`strategy.stop_delays`), capped at the fewest stops the fuel aboard now
@@ -290,7 +300,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     hose in. Never compute a fresh plan for display while `in_pits`.
 24. **Measured beats tabled beats config** for the lane (`LaneLossLearner` ->
     `LearnedStore.lane_loss` -> `resolve_pit_lane(measured=)`) and for the
-    tyre time (this race -> remembered for the class -> `tyre_service_time`).
+    tyre time (this race -> remembered for the class -> `tyre_change_time`).
     The store is persistent only after `connect()` with `log_races` on and
     a non-sim source; a bare `Engine` keeps it in memory, so tests never
     touch `%APPDATA%`. Never let the simulator write to it.

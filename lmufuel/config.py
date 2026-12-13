@@ -110,9 +110,10 @@ class Config:
     # Everything is planned in virtual energy, because that is what limits the
     # stint. Litres are shown alongside, via the fuel ratio.
     #
-    # There is deliberately no fuel_ratio setting. It lives in the car, it can
-    # be changed mid-race, and a copy kept here would silently scale every
-    # litre figure the app shows. It is read from the game, every stint.
+    # There is deliberately no fuel_ratio setting. Nobody sets the ratio: it
+    # is fuel burnt per % of VE and moves with the driving, so a copy kept
+    # here would silently scale every litre figure the app shows. It is
+    # measured from the game, continuously.
     reserve_energy: float = 1.0       # % of VE still aboard at the flag
     # The same three settings again, in litres, for the classes that have no
     # virtual energy at all - LMP2 and LMP3, where the tank is the limit and
@@ -136,12 +137,14 @@ class Config:
     # {"Circuit of the Americas": 500}. Keyed by any fragment of the name the
     # game reports; the time is worked out the same way as the table's.
     pit_lane_lengths: dict = field(default_factory=dict)
-    other_service_time: float = 0.0   # tyres / driver change, parallel to fuelling
-    # How long a stop with tyres stands still, until one of yours has been
-    # measured. Stops held by their service at Road Atlanta in September
-    # stood for 49, 49 and 34 s; fuelling runs in parallel, so a stop takes
-    # whichever is longer. Only charged while tyres are planned (key T).
-    tyre_service_time: float = 49.0
+    other_service_time: float = 0.0   # other service, after the fuelling
+    # How long the tyre change itself takes, until one of yours has been
+    # measured. In LMU the crew refuels first and changes tyres after, so it
+    # is added to the fuelling, never run alongside it. 12 s for four tyres
+    # (5 s for two) is the published figure. Only charged while tyres are
+    # planned (key T). It replaces `tyre_service_time`, which was a whole
+    # tyre stop timed as if the two ran in parallel.
+    tyre_change_time: float = 12.0
     # The most fuel saving a stint is asked for, in laps it has to stretch,
     # before "save a stop" is offered. Two laps is lift-and-coast; beyond it
     # a stint stops being a race.
@@ -224,6 +227,12 @@ class Config:
         known = {f.name for f in fields(cls)}
         cfg = cls(**{k: v for k, v in data.items() if k in known})
         cfg.load_notes = cfg._sanitise(path)
+        if "tyre_service_time" in data:
+            cfg.load_notes.append(
+                f'ignoring "tyre_service_time" in {path}: it timed a whole tyre '
+                f"stop as if tyres and fuel ran together. They run one after "
+                f'the other; "tyre_change_time" ({cfg.tyre_change_time:.0f}s) '
+                f"is the tyre change alone.")
         return cfg
 
     def _sanitise(self, path: str) -> list[str]:

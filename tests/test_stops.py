@@ -100,8 +100,12 @@ class TestServiceTime(unittest.TestCase):
         s = ServiceLearner()
         stood = stop(s, arrive=2.0, add=98.0, stand_after=15.0)
         self.assertIsNotNone(s.measured)
-        self.assertAlmostEqual(s.measured, stood, delta=1.5)
         self.assertTrue(s.last_stop.service_bound)
+        # What is kept is the tyre change: the time standing still after the
+        # fuelling and its overhead, not the whole stop. Tyres go on after
+        # the fuel, so that is what the next stop adds to its own fuelling.
+        self.assertAlmostEqual(s.measured, 15.0 - 3.0, delta=1.5)
+        self.assertLess(s.measured, stood - 30.0)
 
     def test_a_stop_held_only_by_its_fuel_is_not_a_service_sample(self):
         s = ServiceLearner()
@@ -162,7 +166,7 @@ class TestTyres(unittest.TestCase):
         self.s = FuelSettings(
             fuel_per_lap=4.0, tank_capacity=100.0, reserve=1.0,
             refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=40.0,
-            pit_exit_fraction=0.0, pit_lane_fuel=0.0, other_service_time=49.0,
+            pit_exit_fraction=0.0, pit_lane_fuel=0.0, other_service_time=12.0,
         )
         self.base = dict(
             now=0.0, time_remaining=2400.0, leader=CarTiming(0.5, 100.0),
@@ -170,13 +174,23 @@ class TestTyres(unittest.TestCase):
             sigma_leader=0.0, sigma_me=0.0, mc_runs=50, seed=1,
         )
 
-    def test_a_tyre_stop_is_as_long_as_the_tyres(self):
-        _, stationary = service_time(30.0, self.s)
-        self.assertAlmostEqual(stationary, 49.0)
+    def test_a_tyre_stop_is_the_fuelling_then_the_tyres(self):
+        # 30 units at 2.5 a second is 12 s, plus 3 s overhead, then 12 s of
+        # tyres after it: one after the other, never alongside.
+        fuelling, stationary = service_time(30.0, self.s)
+        self.assertAlmostEqual(fuelling, 15.0)
+        self.assertAlmostEqual(stationary, 27.0)
 
-    def test_extra_fuel_under_a_tyre_change_costs_no_time(self):
+    def test_extra_fuel_costs_its_flow_time_even_with_tyres(self):
+        # The tyres come after the fuel, so they hide none of it: a lap more
+        # of fuel costs exactly what it costs without tyres.
+        from dataclasses import replace
         p = plan_stop(settings=self.s, **self.base)
-        self.assertAlmostEqual(p.extra_lap_seconds, 0.0)
+        bare = plan_stop(settings=replace(self.s, other_service_time=0.0),
+                         **self.base)
+        self.assertGreater(p.extra_lap_seconds, 0.0)
+        self.assertAlmostEqual(p.extra_lap_seconds, bare.extra_lap_seconds,
+                               places=3)
 
     def test_the_fuel_also_covers_a_stop_without_tyres(self):
         with_tyres = plan_stop(settings=self.s, **self.base)
@@ -236,7 +250,7 @@ class TestTheTyreKey(unittest.TestCase):
     def test_tyres_are_off_until_asked_for(self):
         eng = Engine(Config(source="sim", log_races=False))
         self.assertFalse(eng.tyres)
-        self.assertEqual(eng.tyre_time(), (49.0, "49s config"))
+        self.assertEqual(eng.tyre_time(), (12.0, "12s config"))
 
     def test_a_measured_tyre_stop_replaces_the_config_figure(self):
         eng = Engine(Config(source="sim", log_races=False))

@@ -120,14 +120,15 @@ def installing(pdf: Pdf) -> None:
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(
-        "The app reads the Fuel Ratio from the car, continuously, because you "
-        "can change it mid-race. There is no setting for it and you should "
-        "not write it down anywhere. The title bar shows the ratio the car is "
-        "actually running - the litres in the tank over the %VE in it - as "
-        "RATIO 0.99. If the pit menu is set to something else it adds MENU "
-        "0.83 in yellow: the menu value applies at your next stop, not now, "
-        "so every litre figure uses the actual one. The small print (d) says "
-        "where the energy model's ratio came from:")
+        "The fuel ratio is not something you set. It is the result of how "
+        "much fuel the car burns for each % of virtual energy, and that "
+        "depends on your throttle use and driving style, so it moves as you "
+        "drive. The app measures it continuously, and there is no setting "
+        "for it. The title bar shows the ratio you are actually running - the "
+        "litres in the tank over the %VE in it - as RATIO 0.99. When the "
+        "figure the pit menu shows differs from it, MENU 0.83 is added in "
+        "yellow; every litre figure on the overlay uses the measured one. The "
+        "small print (d) says where the energy model's ratio came from:")
     pdf.bullet("ratio 0.840 telemetry - the car told us. Good.")
     pdf.bullet("ratio 0.840 observed - worked out exactly from VE and litres "
                "seen together. Good.")
@@ -230,7 +231,8 @@ def reading_it(pdf: Pdf) -> None:
                "too much. The arrow and figure at the top right say by how "
                "much. A dashed tick marks your average.")
     pdf.bullet("What the target is, in the pill above the gauge: SAVE FUEL "
-               "> 1 STOP (blue) when saving fuel takes a stop away - only "
+               "TO SKIP 1 STOP (blue) when burning at or under the line means "
+               "one stop fewer - only "
                "offered when no stint has to stretch by more than two laps "
                "(fuel_save_max_laps); HOLD THE BURN (yellow) when the plan "
                "you are on only just works; BURN / LAP while burning as now "
@@ -250,7 +252,7 @@ def reading_it(pdf: Pdf) -> None:
     shot(pdf, "manual-pits.png",
          "IN THE PITS - FILL TO THIS: held from pit entry to pit exit.")
 
-    pdf.subheading("The two tiles")
+    pdf.subheading("The three tiles")
     pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
                "the lap you are on included. It is the count you are carrying "
                "energy for - the same one the big number shows - so when an "
@@ -259,6 +261,10 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round. "
                "It reads > FLAG once the tank reaches the line.")
+    pdf.bullet("TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - whether the stop is "
+               "planned with a tyre change, and what that adds to it "
+               "(+13s MEASURED x2). Press T to switch. Off until you press "
+               "it, at the start of every race.")
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
@@ -374,8 +380,9 @@ def keys(pdf: Pdf) -> None:
               "saved - it is a fact about this race."),
         ("t", "Tyres at the stops ahead, on or off. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
-              "own measured stops, this race or earlier ones, or 49 s until "
-              "there are any - and the title bar says so."),
+              "own measured tyre changes, this race or earlier ones, or 12 s until "
+              "there are any. The third tile says which: TYRE CHANGE PLANNED or "
+              "NO TYRE CHANGE PLANNED."),
         ("drag", "Move the window."),
         ("q  or Esc", "Quit. The window position is saved."),
     ]
@@ -410,13 +417,13 @@ def choices(pdf: Pdf) -> None:
         "in the same one. What changes is what comes out, and it comes out in "
         "whatever that car's pit menu asks for.")
 
-    pdf.subheading("The fuel ratio is read from the car, never configured")
+    pdf.subheading("The fuel ratio is measured, never configured")
     pdf.para(
-        "It belongs to the garage, it can be changed between stints or in the "
-        "pit menu mid-race, and a copy kept in a config file would silently "
-        "scale every litre figure the app shows. It is re-read continuously, "
-        "and much more often while you are in the pits, which is where it "
-        "would change.")
+        "Nobody sets it: it is the fuel the car burns per % of virtual "
+        "energy, and it follows your throttle use and driving style. A fixed "
+        "copy kept in a config file would be wrong as soon as you drove "
+        "differently, and would silently scale every litre figure the app "
+        "shows. So it is measured continuously from what the car reports.")
 
     pdf.subheading("The tank level is read from the game, not computed")
     pdf.para(
@@ -558,13 +565,15 @@ def assumptions(pdf: Pdf) -> None:
 
     pdf.subheading("Tyres")
     pdf.para(
-        "Fuel goes in while the wheels come off, so a stop lasts as long as "
-        "whichever takes longer - and with tyres that is usually the tyres. "
-        "Press T when you will change them: the stop is charged at the tyre "
-        "time, the fuel still covers a stop without them, and one more lap "
-        "of fuel then costs no time at all. How long your tyre stops take is "
-        "remembered per class between races, so the next race starts from "
-        "your own crew's figure rather than the config's 49s.")
+        "In LMU the crew refuels first and changes the tyres after, so a "
+        "tyre stop lasts the fuelling plus the tyre change: about 12 s for "
+        "all four, 5 s for two. Press T when you will change them - the "
+        "third tile then reads TYRE CHANGE PLANNED - and the stop is charged "
+        "the tyre change on top of its fuelling. The fuel still covers a "
+        "stop without them, in case you leave them on. How long your tyre "
+        "changes take is remembered per class between races, so the next "
+        "race starts from your own crew's figure rather than the config's "
+        "12 s.")
 
     pdf.subheading("Every stop is counted")
     pdf.para(

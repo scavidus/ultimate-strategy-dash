@@ -25,7 +25,10 @@ KEEP = 8          # samples kept per track or class
 class LearnedStore:
     def __init__(self, path: Optional[str] = None) -> None:
         self.path = path
-        self.data: dict = {"lane_loss": {}, "tyre_service": {}}
+        # "tyre_change" replaced "tyre_service", which held whole stop times
+        # measured as if tyres and fuel ran together. Those are not tyre
+        # change times, so the old key is not read and drops out on next save.
+        self.data: dict = {"lane_loss": {}, "tyre_change": {}}
         if path and os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as fh:
@@ -71,11 +74,12 @@ class LearnedStore:
     def add_lane_loss(self, track: str, seconds: float) -> None:
         self._add("lane_loss", track, seconds)
 
-    def tyre_service(self, car_class: str) -> Optional[tuple[float, int]]:
-        return self._get("tyre_service", car_class)
+    def tyre_change(self, car_class: str) -> Optional[tuple[float, int]]:
+        """(median seconds, samples) the tyre change itself takes, per class."""
+        return self._get("tyre_change", car_class)
 
-    def add_tyre_service(self, car_class: str, seconds: float) -> None:
-        self._add("tyre_service", car_class, seconds)
+    def add_tyre_change(self, car_class: str, seconds: float) -> None:
+        self._add("tyre_change", car_class, seconds)
 
 
 def default_learned_path(config_path: str) -> str:

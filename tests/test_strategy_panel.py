@@ -121,7 +121,7 @@ class TestStrategyView(unittest.TestCase):
         v = strategy_view(plan(96.0, 7100.0), estimate(laps_done=4))
         self.assertEqual(v.stops, "2")
         self.assertEqual(v.save_state, "save")
-        self.assertEqual(v.save_title, "SAVE FUEL: 1 STOP")
+        self.assertEqual(v.save_title, "SAVE FUEL TO SKIP 1 STOP")
         self.assertIn("%/lap or less", v.save_line)
         self.assertIn("saves about", v.save_note)
         self.assertEqual(v.last_state, "projected")
@@ -250,13 +250,29 @@ class TestLearnedStore(unittest.TestCase):
         s.add_lane_loss("Watkins Glen", 30.2)
         self.assertEqual(s.lane_loss("Watkins Glen"), (29.8, 2))
         self.assertIsNone(s.lane_loss("Spa"))
-        self.assertIsNone(s.tyre_service("GT3"))
+        self.assertIsNone(s.tyre_change("GT3"))
 
     def test_kept_between_races(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "learned.json")
-            LearnedStore(path).add_tyre_service("GT3", 52.0)
-            self.assertEqual(LearnedStore(path).tyre_service("GT3"), (52.0, 1))
+            LearnedStore(path).add_tyre_change("GT3", 12.5)
+            self.assertEqual(LearnedStore(path).tyre_change("GT3"), (12.5, 1))
+
+    def test_old_whole_stop_tyre_times_are_not_read_as_tyre_changes(self):
+        # "tyre_service" held whole stops timed as if tyres and fuel ran
+        # together - 52 s is no tyre change. It is not read, and drops out.
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "learned.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"lane_loss": {"Spa": [36.0]},
+                           "tyre_service": {"GT3": [52.0, 49.0]}}, fh)
+            s = LearnedStore(path)
+            self.assertIsNone(s.tyre_change("GT3"))
+            self.assertEqual(s.lane_loss("Spa"), (36.0, 1))
+            s.add_lane_loss("Spa", 36.0)
+            with open(path, encoding="utf-8") as fh:
+                self.assertNotIn("tyre_service", json.load(fh))
 
     def test_only_the_last_few_are_kept(self):
         s = LearnedStore()
@@ -306,11 +322,11 @@ class TestRememberedInTheEngine(unittest.TestCase):
     def test_the_tyre_time_remembered_for_the_class(self):
         eng = Engine(Config(source="sim", log_races=False))
         eng._my_class = lambda: "GT3"
-        eng.learned.add_tyre_service("GT3", 51.0)
-        self.assertEqual(eng.tyre_time(), (51.0, "51s remembered x1"))
+        eng.learned.add_tyre_change("GT3", 13.0)
+        self.assertEqual(eng.tyre_time(), (13.0, "13s remembered x1"))
         # This race's own stops come first.
-        eng.estimator.service.samples.append(47.0)
-        self.assertEqual(eng.tyre_time()[1], "47s measured x1")
+        eng.estimator.service.samples.append(11.0)
+        self.assertEqual(eng.tyre_time()[1], "11s measured x1")
 
     def test_a_bare_engine_never_touches_the_folder(self):
         eng = Engine(Config(source="sim"))
@@ -405,7 +421,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(p, estimate(laps_done=4, burn_ratio=0.97,
                                     menu_ratio=0.99))
         self.assertEqual(app.lbl_stops.cget("text"), "2")
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "SAVE FUEL  >  1 STOP")
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "SAVE FUEL TO SKIP 1 STOP")
         self.assertEqual(app.lbl_burn_mode.cget("fg"), STRAT)
         self.assertEqual(app.lbl_burn_mode.cget("bg"), TINT[STRAT])
         # The target on the gauge, in %VE and in litres - at the ratio the

@@ -21,7 +21,7 @@ from .config import Config
 from .render import (advice, detail_lines, fill_percent, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
-                     stay_out_text,
+                     save_title, stay_out_text,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -315,6 +315,9 @@ class Overlay(tk.Tk):
         self.f_laps = font(num, 26)
         self.f_tag = font(num, 16)
         self.f_context = font(num, 26)
+        # The tyre tile's line: as big as "NO TYRE CHANGE PLANNED" allows in a
+        # third of the window.
+        self.f_tyre = font(num, 22)
         self.f_chance = font(num, 42)
         # For a four-character value such as "100%", which would not fit.
         self.f_chance_narrow = font(num, 34)
@@ -441,10 +444,6 @@ class Overlay(tk.Tk):
         self.lbl_ratio = Label(bar, text="", bg=PANEL, fg=FG,
                                   font=self.f_chip, padx=self._pad(8))
         self.lbl_ratio.pack(side="right", padx=self._pad(4))
-        # Tyres at the stops ahead, when planned (key T).
-        self.lbl_tyres = Label(bar, text="", bg=PANEL, fg=FG,
-                                  font=self.f_chip, padx=self._pad(8))
-        self.lbl_tyres.pack(side="right", padx=self._pad(4))
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
 
@@ -576,19 +575,40 @@ class Overlay(tk.Tk):
         self._strategy_args = None
 
     def _build_tiles(self) -> None:
-        """Two things worth a glance, in a row under the cards.
+        """Three things worth a glance, in a row under the cards.
 
         There were four. The leader-later and leader-earlier seconds are the
         two ends of the margin bar now, said in words there, and a figure
-        shown twice is a figure read twice.
+        shown twice is a figure read twice. The third is the tyres at the
+        stop, with the key that changes them.
         """
         tiles = tk.Frame(self.main, bg=BG)
         tiles.grid(row=1, column=0, columnspan=2, sticky="nsew",
                    pady=self._pad(4, 4))
-        for col in range(2):
+        for col in range(3):
             tiles.columnconfigure(col, weight=1, uniform="tile")
         self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
         self.tile_stay = self._tile(tiles, 1, "LAPS OF FUEL")
+        self.tile_tyres = self._tyre_tile(tiles, 2)
+
+    def _tyre_tile(self, parent, col):
+        """The call in words on top, the key that changes it underneath.
+
+        Stacked, not side by side like the others: "NO TYRE CHANGE PLANNED"
+        is wider than a third of the window at the number size.
+        """
+        box = tk.Frame(parent, bg=TILE, highlightthickness=1,
+                       highlightbackground=EDGE, highlightcolor=EDGE)
+        box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
+        inner = tk.Frame(box, bg=TILE)
+        inner.pack(expand=True, pady=self._pad(2))
+        val = Label(inner, text="NO TYRE CHANGE PLANNED", bg=TILE, fg=DIM,
+                    font=self.f_tyre)
+        val.pack()
+        cap = Label(inner, text="PRESS T TO SWITCH", bg=TILE, fg=DIM,
+                    font=self.f_tile_cap)
+        cap.pack()
+        return val, cap
 
     def _tile(self, parent, col, caption):
         """Number left, caption beside it: wide tiles, so no line spent on
@@ -795,6 +815,23 @@ class Overlay(tk.Tk):
             self._status_shown = False
         self.lbl_status.config(text=text[:200])
 
+    def _set_tyres(self, r: Readout) -> None:
+        """Whether a tyre change is planned at the stop, and what it adds.
+
+        Bright when tyres are on, since that is the choice that makes the stop
+        longer; dim when not. Stated either way - a choice only shown when it
+        is on reads the same as one that was never made. Set in every state,
+        waiting included: T works before there is a number.
+        """
+        val, cap = self.tile_tyres
+        if r.tyres:
+            val.config(text="TYRE CHANGE PLANNED", fg=FG)
+            cap.config(text=(f"+{r.tyre_text}  \u00b7  " if r.tyre_text else "")
+                       + "PRESS T TO SWITCH")
+        else:
+            val.config(text="NO TYRE CHANGE PLANNED", fg=DIM)
+            cap.config(text="PRESS T TO SWITCH")
+
     def _pill(self, label, text: str, colour: str) -> None:
         label.config(text=text, fg=colour,
                      bg=TINT.get(colour, PANEL) if text else PANEL)
@@ -816,7 +853,7 @@ class Overlay(tk.Tk):
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
         self._set_ratio(r.estimate)
-        self._pill(self.lbl_tyres, ("TYRES " + r.tyre_text) if r.tyres else "", FG)
+        self._set_tyres(r)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
             return
@@ -1004,9 +1041,9 @@ class Overlay(tk.Tk):
     def _set_burn(self, g, e) -> None:
         target, mode = g.target_per_lap
         if mode == "save":
-            n = g.save.stops
-            self._pill(self.lbl_burn_mode,
-                       f"SAVE FUEL  >  {n} STOP{'' if n == 1 else 'S'}", STRAT)
+            # The stops it takes away - not the stops left after it, which
+            # read as "save fuel, one stop" only by coincidence.
+            self._pill(self.lbl_burn_mode, save_title(g), STRAT)
         elif mode == "hold":
             self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
         elif mode == "plan":

@@ -190,7 +190,7 @@ class FuelSettings:
     refuel_rate: float = 2.5          # units per second while the hose is in
     refuel_overhead: float = 0.0      # seconds of crew work either side of the fill
     pit_lane_loss: float = 40.0       # seconds lost in the lane, service excluded
-    other_service_time: float = 0.0   # tyres / driver change, runs in parallel
+    other_service_time: float = 0.0   # tyres / other service, after the fuel
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
     pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
     # How far the lane time may be off, one sigma, in seconds. It goes into
@@ -360,12 +360,14 @@ def service_time(add: float, s: FuelSettings) -> tuple[float, float]:
     The crew overhead - placing the car, nozzle in and out - is charged once
     on any stop that takes fuel at all, and not at all on one that does not.
     It is a fixed cost, so it never changes what one more lap of fuel costs.
+    Tyres and other service come AFTER the fuelling in LMU, not alongside
+    it, so they add to it: more fuel costs its flow time with tyres too.
     """
     if add <= 0:
         return 0.0, s.other_service_time
     flow = add / s.refuel_rate if s.refuel_rate > 0 else 0.0
     fuelling = flow + s.refuel_overhead
-    return fuelling, max(fuelling, s.other_service_time)
+    return fuelling, fuelling + s.other_service_time
 
 
 def _fuel_at_stop(fuel_now: float, lap_fraction: float, laps_before_stop: int,
@@ -676,11 +678,9 @@ def plan_stop(
         add, needed, tank_limited = _add_for(
             laps_to_flag, laps_before_stop, fuel_at_stop, settings)
 
-    # Tyres or other service planned: the timeline charges it, because a stop
-    # held by tyres for fifty seconds is what moves the crossings. The FUEL
-    # also covers the stop being only as long as its fuelling, in case the
-    # tyres stay on after all - and with fuel going in while the wheels come
-    # off, the extra it takes for that is usually free.
+    # Tyres or other service planned: the timeline charges it, because a
+    # longer stop is what moves the crossings. The FUEL also covers the stop
+    # being only as long as its fuelling, in case the tyres stay on after all.
     cover_laps = laps_to_flag
     if stopping and settings.other_service_time > 0:
         bare = replace(settings, other_service_time=0.0)
@@ -838,8 +838,8 @@ def plan_stop(
         add_one_more_lap=add_more,
         add_one_less_lap=add_less,
         extra_lap_litres=add_more - add,
-        # What one more lap of fuel adds to the time standing still - which
-        # is nothing at all while it goes in under a tyre change.
+        # What one more lap of fuel adds to the time standing still: its flow
+        # time, tyres or not, since they are changed after the fuelling.
         extra_lap_seconds=max(0.0, service_time(add_more, settings)[1]
                               - service_time(add, settings)[1]),
         refuel_time=refuel_time,
