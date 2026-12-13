@@ -339,6 +339,7 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops) |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
+| `t` | Tyres at the stops ahead, on / off. Off by default and not saved. While on, the title bar reads `tyres 49s config` (or `52s measured x2`) |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -368,7 +369,8 @@ run.bat --write-config
 | `pit_lane_energy` | %VE used crawling through the lane |
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
-| `other_service_time` | Tyres/driver change; runs in parallel with fuelling |
+| `other_service_time` | Driver change or any other service on every stop; runs in parallel with fuelling. Default 0 |
+| `tyre_service_time` | How long a stop with tyres stands still, used while `t` is on until one of your own tyre stops has been measured. Default 49 (Road Atlanta, September) |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
@@ -447,10 +449,52 @@ averaged against the baseline rather than replacing it; the measurements take
 over as they accumulate. The display tells you which you are looking at
 (`0.40 s/% base` against `0.40 s/% x3`).
 
+Only a real stop counts. The garage handing the car back full reads as
+energy rising too — 12% to 100% between two frames once, which as a "rate"
+was seven times a real crew's and had the next race's stops planned at 13 s
+when they took 50. A visit with a jump no hose can make (more than three
+times the baseline rate) is thrown out whole, and so is one timed across a
+session restart.
+
 `refuel_overhead` is separate: the fixed crew seconds for placing the car and
-the nozzle, charged once on any stop that takes energy. Because it is fixed, it
-never distorts what one more lap of energy costs you — that stays pure flow
-time.
+the nozzle, charged once on any stop that takes energy.
+
+### Tyres
+
+Fuel goes in while the wheels come off, so a stop lasts as long as whichever
+takes longer. At Road Atlanta that was not the fuel: stops worth 13-18 s of
+fuel stood for 34-58 s, and every one of them was planned 20-45 s short — up
+to half a lap, every stop. Press **`t`** when you will be changing tyres.
+
+- The stop is then charged at the tyre time: `tyre_service_time` (49 s) until
+  one of your own tyre stops has been measured, then the median of those. A
+  stop counts as a tyre stop when the car stands still at least 3 s longer
+  than its fuelling and overhead; stops taking under 5 units (penalties) or
+  standing over 120 s (repairs) are ignored.
+- The **fuel** still covers the stop turning out short — if you change your
+  mind and skip the tyres, you rejoin earlier and may owe a lap more, and
+  SAFE already has it.
+- One more lap of fuel under a tyre change costs nothing — the extra lap
+  reads `+0.0s in the pits` — because it goes in while the crew are on the
+  wheels anyway.
+
+It is off by default and not saved, because it is your decision on the day,
+and a stop planned too short only ever makes the app ask for more fuel, never
+less.
+
+### Every stop is counted
+
+The lap count charges **every** stop between now and the flag, not just the
+next one. In a race the tank cannot cover in one more stint, the stops after
+this one go on the latest crossing the fuel allows, each costing its lane and
+its service. The small print says how many: `2 more stops needed (130s
+counted)`. Charging only the next one is what had a 2h24 race at Road
+Atlanta three laps long for its first forty laps.
+
+It never counts more stops than the race needs from the fuel aboard now. Early
+in a stint "stop on the next crossing" can force an extra stop behind it, but
+nobody makes that one, and a stop counted that never comes costs a lap of fuel
+you needed.
 
 `pit_lane_loss` is the one worth measuring, since it sets what the safety lap
 costs you in time. There is no fuel ratio setting by design — see above.
@@ -609,6 +653,13 @@ leader's next crossing` in the strip while it does.
   records what that needs.
 - The leader's remaining stops are a guess until two of their stops have
   been seen. Set `leader_stops` in the config or press `l` if you know.
+  A visit at lap 0 (leaving the garage) is not a stop, and one within three
+  laps of the last (a penalty) is not the end of a stint. When a new session
+  starts — a restart, practice into the race — the stops seen in the old one
+  are forgotten; the pace and burn measured there are kept.
+- An LMP2 leader can report `0.0` energy for a whole race through the REST
+  API. That is read as "not reported", not as a car about to run dry.
+- The app cannot see whether you will change tyres. Press `t`.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.

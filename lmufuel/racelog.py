@@ -91,6 +91,9 @@ class RaceLog:
             "ok": bool(r.ok),
             "status": r.status,
             "lane": getattr(r, "pit_lane_text", ""),
+            # Tyres planned (key T) and the time charged for them: whether a
+            # stop was planned long or short is unanswerable without it.
+            "tyres": getattr(r, "tyre_text", "") if getattr(r, "tyres", False) else "",
         }
         est = r.estimate
         if est is not None:
@@ -147,6 +150,7 @@ class RaceLog:
                 "fill_exact": round(p.fill_to_exact, 2),
                 "stop_s": round(p.stop_time, 1),
                 "pit_loss": round(p.pit_loss, 1),
+                "stops_after": p.stops_after,
                 "stop_on": p.laps_before_stop,
                 "dist": {str(k): round(v, 3) for k, v in p.lap_probabilities.items()},
             })

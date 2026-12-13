@@ -33,6 +33,22 @@ DEFAULT_REFUEL_RATE = 1.0 / DEFAULT_SECONDS_PER_PERCENT   # 2.5 %VE per second
 # Seconds of crew overhead on any stop where energy is taken on.
 DEFAULT_REFUEL_OVERHEAD = 3.0
 
+# Six real GT3 stops across four races all filled at 2.40-2.50 %VE/s - the
+# baseline above to within a few percent. A rate three times that is not a
+# faster crew, it is the garage handing the car back full: 12% to 100%
+# between two frames five seconds apart, which read as 17.6 %VE/s, carried
+# into the race and had the app plan 13 s for a stop that took 50.
+MAX_RATE_FACTOR = 3.0
+# A stop that took on less than this is a penalty or a splash; one that sat
+# longer than this is a repair. Neither says anything about a planned stop.
+MIN_STOP_ADD = 5.0
+MAX_SERVICE_SECONDS = 120.0
+# How much longer than its fuelling a stop must sit before something other
+# than fuel is taken to have held it there - tyres, mostly.
+SERVICE_MARGIN = 3.0
+# Metres a car may "move" between two frames and still be standing still.
+STILL_METRES = 0.5
+
 # Fuel ratios outside this are not something the garage will accept; a value
 # beyond it means we inferred it from something that was not a ratio.
 RATIO_MIN, RATIO_MAX = 0.20, 2.00
@@ -202,17 +218,37 @@ class RefuelRateLearner:
     rates: deque = field(default_factory=lambda: deque(maxlen=6))
     _low: Optional[tuple[float, float]] = None    # (session time, ve) fill start
     _high: Optional[tuple[float, float]] = None   # (session time, ve) fill end
+    _prev: Optional[tuple[float, float]] = None   # the frame before this one
+    _teleported: bool = False                     # a jump no hose can make
 
     def __post_init__(self) -> None:
         self.rates = deque(maxlen=self.window)
+
+    @property
+    def max_plausible(self) -> float:
+        return MAX_RATE_FACTOR * self.default_rate
+
+    def new_session(self) -> None:
+        """Abandon a visit in progress: its times belong to the old clock."""
+        self._low = self._high = self._prev = None
+        self._teleported = False
 
     def update(self, session_time: float, ve: Optional[float], in_pits: bool) -> None:
         if ve is None or session_time <= 0:
             return
         if not in_pits:
             self._flush()
-            self._low = self._high = None
+            self.new_session()
             return
+        if self._prev is not None:
+            dt = session_time - self._prev[0]
+            if dt < 0:
+                # The clock went backwards mid-visit: nothing timed across
+                # that is a measurement.
+                self.new_session()
+            elif ve - self._prev[1] > self.max_plausible * max(dt, 1.0) + 1.0:
+                self._teleported = True
+        self._prev = (session_time, ve)
         if self._low is None or ve <= self._low[1] + 1e-9:
             # A new low, or still sitting at the bottom: the fill has not
             # started yet, so keep moving the start forward. Without this the
@@ -222,14 +258,14 @@ class RefuelRateLearner:
             self._high = (session_time, ve)
 
     def _flush(self) -> None:
-        if self._low is None or self._high is None:
+        if self._low is None or self._high is None or self._teleported:
             return
         dt = self._high[0] - self._low[0]
         dve = self._high[1] - self._low[1]
         # A splash too small or too brief to time tells us nothing.
-        if dt >= 1.5 and dve >= 5.0:
+        if dt >= 1.5 and dve >= MIN_STOP_ADD:
             rate = dve / dt
-            if 0.3 <= rate <= 25.0:
+            if 0.3 <= rate <= self.max_plausible:
                 self.rates.append(rate)
 
     @property
@@ -263,3 +299,97 @@ class RefuelRateLearner:
         return (f"{self.seconds_per_percent:.2f} s per 1% VE "
                 f"(baseline refined by {len(self.rates)} stop(s), "
                 f"which alone showed {1.0 / self.observed:.2f})")
+
+
+@dataclass
+class StopRecord:
+    """What one of your real stops looked like."""
+
+    stationary: float     # seconds the car stood still
+    fuelling: float       # seconds the level was rising
+    added: float          # units put in
+    service_bound: bool   # held there by something other than the fuel
+
+
+@dataclass
+class ServiceLearner:
+    """How long your stops stand still when it is not the fuel holding them.
+
+    Fuelling runs in parallel with the rest of the service, so a stop lasts
+    as long as whichever takes longer. At Road Atlanta that was not the
+    fuel: one car sat on a full tank for another fifteen seconds, and stops
+    taking 18 s of fuel stood for 49. Planned on fuel alone, every one of
+    them came out 20 to 45 seconds short.
+
+    Only the stops held by something else are kept as samples. Whether the
+    next stop will be one of those is the driver's decision - tyres or not -
+    so this measures how long it takes, and the driver says whether it
+    happens.
+    """
+
+    window: int = 6
+    samples: deque = field(default_factory=lambda: deque(maxlen=6))
+    last_stop: Optional[StopRecord] = None
+    _prev: Optional[tuple] = None    # (time, lap, metres, level) last frame
+    _still_from: Optional[float] = None
+    _longest_still: float = 0.0
+    _low: Optional[tuple[float, float]] = None
+    _high: Optional[tuple[float, float]] = None
+    _teleported: bool = False
+
+    def __post_init__(self) -> None:
+        self.samples = deque(maxlen=self.window)
+
+    def new_session(self) -> None:
+        self._prev = self._still_from = self._low = self._high = None
+        self._longest_still = 0.0
+        self._teleported = False
+
+    def update(self, session_time: float, level: Optional[float], in_pits: bool,
+               lap: int, metres: float, max_rate: float,
+               overhead: float = DEFAULT_REFUEL_OVERHEAD) -> None:
+        if level is None or session_time <= 0:
+            return
+        if not in_pits:
+            self._flush(overhead)
+            self.new_session()
+            return
+        if self._prev is not None:
+            dt = session_time - self._prev[0]
+            if dt < 0:
+                self.new_session()
+            else:
+                still = (lap == self._prev[1]
+                         and abs(metres - self._prev[2]) < STILL_METRES)
+                if still:
+                    if self._still_from is None:
+                        self._still_from = self._prev[0]
+                    self._longest_still = max(self._longest_still,
+                                              session_time - self._still_from)
+                else:
+                    self._still_from = None
+                if level - self._prev[3] > max_rate * max(dt, 1.0) + 1.0:
+                    self._teleported = True
+        self._prev = (session_time, lap, metres, level)
+        if self._low is None or level <= self._low[1] + 1e-9:
+            self._low = self._high = (session_time, level)
+        elif level > self._high[1]:
+            self._high = (session_time, level)
+
+    def _flush(self, overhead: float) -> None:
+        if self._low is None or self._teleported:
+            return
+        added = self._high[1] - self._low[1]
+        stationary = self._longest_still
+        if added < MIN_STOP_ADD or not 0 < stationary <= MAX_SERVICE_SECONDS:
+            return
+        fuelling = self._high[0] - self._low[0]
+        bound = stationary > fuelling + overhead + SERVICE_MARGIN
+        self.last_stop = StopRecord(stationary, fuelling, added, bound)
+        if bound:
+            self.samples.append(stationary)
+
+    @property
+    def measured(self) -> Optional[float]:
+        """Typical stationary time of a stop held by its service, if seen."""
+        return statistics.median(self.samples) if self.samples else None

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Callable, ClassVar, Optional
 
 from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel,
-                     RefuelRateLearner)
+                     RefuelRateLearner, ServiceLearner, StopRecord)
 from .model import CarSnapshot, Snapshot
 
 # A lap this much slower than the car's own median is traffic, a yellow or an
@@ -35,6 +35,12 @@ LEADER_BURN_LAPS = 5
 # doubt - close enough that a safety car, a lift-and-coast or a tenth of
 # pace either way flips it. Outside it the answer is taken as known.
 STOP_MARGIN_IN_DOUBT = 0.6
+# The shortest gap between two pit visits that is a stint rather than a
+# penalty or a return to the lane straight after a stop.
+MIN_STINT_LAPS = 4
+# Session time running backwards by more than this is a new session - lap
+# numbers have restarted, and anything indexed by them is meaningless.
+NEW_SESSION_REWIND = 30.0
 
 # Classes that carry no virtual energy at all: the fuel tank is the limit,
 # the pit menu asks for litres, and there is no fuel ratio in the car to read.
@@ -261,6 +267,23 @@ class PaceTracker:
                     self.measured.append(gap)
             self._crossing_at = session_elapsed
 
+    def new_session(self) -> None:
+        """Forget everything indexed by lap number; keep the lap times.
+
+        Lap numbers restart with a session, so a pit visit at lap 7 of the
+        attempt before a restart, set against one at lap 0 of the race,
+        reads as a seven-lap stint - which is how an LMP2 leader was once
+        given six more stops in a one-hour race. A lap time, though, is still
+        a lap time: the pace is kept.
+        """
+        self._last_lap_count = None
+        self._lap_was_dirty = False
+        self._crossing_at = None
+        self.pit_visits = []
+        self.pit_visit_counts = []
+        self.stops_reported = -1
+        self._stops_seen = None
+
     def _note_visit(self, lap: int, stop_number: int) -> None:
         """Record a stop at `lap`, once, with which stop of theirs it was.
 
@@ -269,7 +292,13 @@ class PaceTracker:
         game has not finished counting it yet; the increment a moment later
         carries the right one. Take the later, or every stop is numbered as
         the one before it and every stint comes out a stint too long.
+
+        Lap 0 is not a stop: it is the car leaving the garage or the grid
+        before it has completed a lap, and counting it makes the first real
+        stop look like the end of a stint that began in the garage.
         """
+        if lap <= 0:
+            return
         if self.pit_visits and self.pit_visits[-1] == lap:
             self.pit_visit_counts[-1] = max(self.pit_visit_counts[-1], stop_number)
             return
@@ -342,7 +371,16 @@ class PaceTracker:
         and reading one as the first turns a car joining on lap 100 into a
         hundred-lap stint. Below that there is nothing honest to say.
         """
-        gaps = [b - a for a, b in zip(self.pit_visits, self.pit_visits[1:]) if b > a]
+        # A gap of a lap or three is a penalty or a second visit straight
+        # after the stop - seen at Road Atlanta, a 10-15 s stationary visit
+        # the lap after each real one. It is not a stint, and as one it
+        # would have the car stopping every other lap to the flag. Nor is it
+        # where the next stint starts: that runs from the real stop.
+        stops: list[int] = []
+        for lap in self.pit_visits:
+            if not stops or lap - stops[-1] >= MIN_STINT_LAPS:
+                stops.append(lap)
+        gaps = [b - a for a, b in zip(stops, stops[1:])]
         if gaps:
             return int(statistics.median(gaps))
         if len(self.pit_visits) == 1 and self.pit_visit_counts[0] >= 1:
@@ -373,6 +411,17 @@ class ConsumptionTracker:
 
     def __post_init__(self) -> None:
         self.burns = deque(maxlen=self.window)
+
+    def new_session(self) -> None:
+        """Forget the last crossing; keep the burns.
+
+        Otherwise the counter restarting at 0 stalls measurement until it
+        passes the old session's last lap - and the first "lap" after that
+        spans both sessions, practice's final level against a race lap.
+        """
+        self._last_lap_count = None
+        self._fuel_at_crossing = None
+        self._dirty_lap = False
 
     def update(self, car: CarSnapshot, level: float) -> None:
         self._latest_level = level
@@ -509,6 +558,11 @@ class Estimate:
     refuel_seconds_per_percent: float = 0.40
     refuel_observed: Optional[float] = None   # what your stops alone showed
     refuel_measured: bool = False
+    # Stationary time of your stops held by tyres or other service, measured
+    # from the ones you have made; None until one has been seen.
+    service_measured: Optional[float] = None
+    service_samples: int = 0
+    last_stop: Optional[StopRecord] = None
     refuel_stops_seen: int = 0
     clock_ok: Optional[bool] = None      # None = not yet verified
     clock_problem: str = ""
@@ -584,6 +638,7 @@ class Estimator:
         self.fuel = ConsumptionTracker()
         self.model = EnergyModel()
         self.refuel = RefuelRateLearner(default_rate=default_refuel_rate)
+        self.service = ServiceLearner()
         self.clock = ClockMonitor()
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
@@ -620,9 +675,36 @@ class Estimator:
             self.car_energy[slot] = ConsumptionTracker(window=LEADER_BURN_LAPS)
         return self.car_energy[slot]
 
+    def _new_session(self) -> None:
+        """Lap numbers have restarted: drop what was indexed by them.
+
+        Deliberately not a fresh Estimator. Lap times, burn per lap and the
+        refuel rate measured in practice are still true of this car in the
+        race, and they are what lets the first race lap already show a plan.
+        """
+        for tracker in self.pace.values():
+            tracker.new_session()
+        self.car_energy.clear()
+        for tracker in (self.energy, self.tank, self.fuel):
+            tracker.new_session()
+        self.refuel.new_session()
+        self.service.new_session()
+
     def update(self, snap: Snapshot) -> None:
+        # The session clock running backwards, and nothing less: a lap count
+        # that dips for one glitched frame must not wipe a race's history.
+        previous = self.last
+        if (previous is not None and
+                snap.session_elapsed + NEW_SESSION_REWIND < previous.session_elapsed):
+            self._new_session()
         self.last = snap
         for car in snap.cars:
+            # A reading of exactly nothing is no reading. The REST API gives
+            # an LMP2 a veFraction of 0.0 and, for other cars, often no fuel
+            # fraction to fall back on - and a leader "on 0.0%" for a whole
+            # race is a car nobody can measure, not one about to run dry.
+            if car.energy_pct is not None and car.energy_pct <= 0.0:
+                car.energy_pct = None
             self._tracker(car.slot_id).update(car, snap.session_elapsed)
             # Only the front of the field: one of them will be shown the
             # flag, and tracking a whole grid buys nothing.
@@ -691,6 +773,9 @@ class Estimator:
         else:
             level = me.energy_pct
         self.refuel.update(snap.session_elapsed, level, me.in_pits)
+        self.service.update(snap.session_elapsed, level, me.in_pits,
+                            me.laps_completed, me.lap_distance,
+                            self.refuel.max_plausible)
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
@@ -761,6 +846,9 @@ class Estimator:
             refuel_observed=self.refuel.observed,
             refuel_measured=self.refuel.measured,
             refuel_stops_seen=len(self.refuel.rates),
+            service_measured=self.service.measured,
+            service_samples=len(self.service.samples),
+            last_stop=self.service.last_stop,
             my_pace=my_pace,
             my_pace_estimated=my_pace_est,
             leader_pace_estimated=ld_pace_est,

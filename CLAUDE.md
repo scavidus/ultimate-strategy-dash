@@ -40,7 +40,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   297 tests. UI tests need a display and skip without one.
+tests/                   506 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -95,9 +95,15 @@ These were each arrived at the hard way. Do not relax them without asking.
      reads `mFuel` 100.0 and `mFuelCapacity` 100.0 for the first 1.2 s on a
      63 L car, then settles. Harmless there — no plan is made at lap 0 — so
      the estimator ignores a capacity change before the first lap and latches
-     a warning for one after it. The `Estimator` is **not** reset between
+     a warning for one after it. The `Estimator` is **not** rebuilt between
      sessions (it outlives a car swap), which is why the tank is re-read each
-     frame rather than latched.
+     frame rather than latched. It does notice a new session — session time
+     running back by more than `NEW_SESSION_REWIND` (30 s) — and then drops
+     only what is indexed by lap number: per-car pit visits and stop counts,
+     crossing baselines, the leader-pool burn trackers, and any refuel or
+     service visit in progress. Pace, our burn samples and measured refuel and
+     service figures are kept on purpose. Lap count going down alone is NOT a
+     trigger: one glitched frame must not wipe a race's pit history.
    - The resolved name rides along as `Snapshot.fuel_capacity_from` ->
      `Estimate.limit_capacity_from` so the strip reads `tank 75 L (LMP2 spec)`
      / `(LMP2)` / `(car)` / `(config)`. Landing on `(config)` means nobody
@@ -129,7 +135,19 @@ These were each arrived at the hard way. Do not relax them without asking.
    command-line only) and the window persists only `Config.UI_OWNED` on quit.
    Both were bugs that replayed a simulation instead of the real race.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
-   stops (`RefuelRateLearner`), never replaced outright by one sample.
+   stops (`RefuelRateLearner`), never replaced outright by one sample. A
+   visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
+   garage refill and is discarded whole - one at 17.6 %VE/s once planned a
+   50 s stop at 13 s. The cap is relative so it holds in litres too.
+   **Stop time = lane + max(fuelling + overhead, other service).** Tyres are
+   the driver's call, so they are a toggle (`t`, `Engine.tyres`, off by
+   default, never persisted), charged at `ServiceLearner.measured` or
+   `tyre_service_time`. With tyres planned, SAFE must still cover the lap
+   count of a stop WITHOUT them (`cover_laps` in `plan_stop`): a stop
+   planned too long under-counts laps. **Every stop to the flag is charged**
+   (`strategy.stop_delays`), capped at the fewest stops the fuel aboard now
+   needs - counting a stop that never comes under-fuels by a lap. Replayed
+   against the September logs, SAFE reached the true flag in every frame.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, neutral = prose. See `LEVEL_COLOUR`.
 10. **The app refuses to show a number it cannot stand behind** rather than

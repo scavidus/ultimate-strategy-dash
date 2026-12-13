@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 # Hard cap on lap iteration so bad telemetry can never hang the UI thread.
@@ -230,6 +230,13 @@ class StopPlan:
     stop_time: float               # total stationary time
     pit_loss: float                # total time lost vs staying out
     tank_limited: bool = False     # true if the tank cannot hold what you need
+    # Stops the tank forces AFTER this one, and the seconds they cost - all
+    # in the lap count, not just this stop.
+    stops_after: int = 0
+    later_stops_time: float = 0.0
+    # The recommended load also reaches the flag if this stop turns out to be
+    # fuel only, though tyres or other service were planned.
+    covers_without_service: bool = False
     finishes_before_stop: bool = False
     latest_possible_stop: int = 1  # last crossing you can pit on and still get there
     # Laps of DRIVING still to do, the part-lap in progress included: at 0.7
@@ -320,6 +327,63 @@ def _add_for(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
         if add > room + 1e-9:
             add, limited = room, True
     return add, needed, limited
+
+
+# Enough stops for a 24-hour race; a loop guard, not a strategy.
+_MAX_LATER_STOPS = 60
+
+
+def stop_delays(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
+                add: float, s: FuelSettings) -> dict[int, float]:
+    """Every stop between now and the flag: crossing -> seconds lost there.
+
+    The stop being planned first, then each one the tank forces after it,
+    placed on the latest crossing the fuel allows - which is how they are
+    actually made: at Road Atlanta the car came in on 2.1% and 1.4%.
+
+    Charging only the next stop is what made the lap count run long: with
+    two stops left in a 2h24 race it was three laps over the real flag for
+    the first forty laps, and lost a lap of that error at every stop made.
+    The stop after this one costs its lane and its service like any other.
+    """
+    _, stationary = service_time(add, s)
+    delays = {laps_before_stop: s.pit_lane_loss + stationary}
+    if s.tank_capacity <= 0:
+        return delays           # no tank size: nothing to say when it runs out
+    level = min(s.tank_capacity, max(fuel_at_stop, 0.0) + add)
+    at = laps_before_stop
+    # Never more stops than the race needs. Stopping early - "next crossing"
+    # is the default long before the window opens - can force one extra
+    # behind it, but nobody makes that stop: at Long Beach the car was told
+    # to expect two and made one, at lap 29, and the stop that never came
+    # cost the count a lap. One too few stops costs a lap of spare fuel; one
+    # too many costs a lap of fuel you needed.
+    # Counted from what is aboard now, a stop at a time each adding at most a
+    # tankful: the fewest stops that reach the flag, whenever they are made.
+    total = (_laps_of_fuel_needed(laps_to_flag, laps_before_stop, s)
+             * s.fuel_per_lap + s.reserve)
+    shortfall = total - max(fuel_at_stop, 0.0)
+    later_allowed = max(0, math.ceil(shortfall / s.tank_capacity - 1e-9) - 1)
+    for _ in range(min(later_allowed, _MAX_LATER_STOPS)):
+        need = _laps_of_fuel_needed(laps_to_flag, at, s) * s.fuel_per_lap
+        if need <= 0 or level >= need + s.reserve - 1e-9:
+            break
+        # From the pit exit after crossing `at`, as far as this level goes.
+        k = latest_stop_crossing(level, s.pit_exit_fraction, s)
+        nxt = at + k
+        if nxt >= laps_to_flag:
+            break               # reaches the line, just not with the reserve
+        arrival = max(0.0, _fuel_at_stop(level, s.pit_exit_fraction, k, s))
+        rest = _laps_of_fuel_needed(laps_to_flag, nxt, s) * s.fuel_per_lap + s.reserve
+        add_here = min(s.tank_capacity - arrival, max(0.0, rest - arrival))
+        _, stationary = service_time(add_here, s)
+        delays[nxt] = delays.get(nxt, 0.0) + s.pit_lane_loss + stationary
+        level, at = arrival + add_here, nxt
+    return delays
+
+
+def _same_delays(a: dict[int, float], b: dict[int, float]) -> bool:
+    return a.keys() == b.keys() and all(abs(a[k] - b[k]) < 0.25 for k in a)
 
 
 def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
@@ -453,22 +517,30 @@ def plan_stop(
     tank_limited = False
     fuel_at_stop = _fuel_at_stop(fuel_now, me.lap_fraction, laps_before_stop, settings)
 
-    for _ in range(4):
-        delays = {laps_before_stop: pit_loss}
-        race_end = predict_race_end(
-            now, time_remaining, leader, me,
-            my_stop_delays=delays, i_am_leader=i_am_leader,
-        )
+    def timeline(delays: dict[int, float]) -> RaceEnd:
+        return predict_race_end(now, time_remaining, leader, me,
+                                my_stop_delays=delays, i_am_leader=i_am_leader)
+
+    delays = {laps_before_stop: pit_loss}
+    for _ in range(6):
+        race_end = timeline(delays)
         laps_to_flag = race_end.my_laps_remaining
         add, needed, tank_limited = _add_for(
             laps_to_flag, laps_before_stop, fuel_at_stop, settings
         )
-        _, stop_time = service_time(add, settings)
-        new_loss = settings.pit_lane_loss + stop_time
-        if abs(new_loss - pit_loss) < 0.25:
-            pit_loss = new_loss
+        new_delays = stop_delays(laps_to_flag, laps_before_stop, fuel_at_stop,
+                                 add, settings)
+        if _same_delays(new_delays, delays):
             break
-        pit_loss = new_loss
+        delays = new_delays
+    else:
+        # Never settled - a stop count on the edge of a crossing. Take the
+        # last timeline as it stands, consistently, rather than mix two.
+        race_end = timeline(delays)
+        laps_to_flag = race_end.my_laps_remaining
+        add, needed, tank_limited = _add_for(
+            laps_to_flag, laps_before_stop, fuel_at_stop, settings)
+    pit_loss = delays[laps_before_stop]
 
     assert race_end is not None
     laps_to_flag = race_end.my_laps_remaining
@@ -498,9 +570,22 @@ def plan_stop(
     phantom = add <= 0 and no_stop.my_laps_remaining > laps_to_flag
     if not stopping or phantom:
         race_end, stopping, pit_loss = no_stop, False, 0.0
+        delays = {}
         laps_to_flag = no_stop.my_laps_remaining
         add, needed, tank_limited = _add_for(
             laps_to_flag, laps_before_stop, fuel_at_stop, settings)
+
+    # Tyres or other service planned: the timeline charges it, because a stop
+    # held by tyres for fifty seconds is what moves the crossings. The FUEL
+    # also covers the stop being only as long as its fuelling, in case the
+    # tyres stay on after all - and with fuel going in while the wheels come
+    # off, the extra it takes for that is usually free.
+    cover_laps = laps_to_flag
+    if stopping and settings.other_service_time > 0:
+        bare = replace(settings, other_service_time=0.0)
+        bare_end = timeline(stop_delays(laps_to_flag, laps_before_stop,
+                                        fuel_at_stop, add, bare))
+        cover_laps = max(laps_to_flag, bare_end.my_laps_remaining)
 
     refuel_time, stop_time = service_time(add, settings)
 
@@ -518,7 +603,7 @@ def plan_stop(
     elif distribution_available:
         dist = lap_count_distribution(
             now, time_remaining, leader, me, sigma_leader, sigma_me,
-            my_stop_delays={laps_before_stop: pit_loss},
+            my_stop_delays=delays,
             runs=mc_runs, seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
         )
@@ -536,6 +621,7 @@ def plan_stop(
         rec_laps = max(rec_laps, laps_at_confidence(dist, confidence))
     if p_extra > 0.0:
         rec_laps = max(rec_laps, laps_to_flag + 1)
+    rec_laps = max(rec_laps, cover_laps)
     rec_add, _, rec_limited = _add_for(rec_laps, laps_before_stop, fuel_at_stop, settings)
 
     # The stop will take as long as the RECOMMENDED load needs, not the exact
@@ -543,14 +629,15 @@ def plan_stop(
     # length: crossing later can only move the leader's flag ahead of one of
     # your crossings, so the lap count can drop but never rise, and the loads
     # already computed remain sufficient.
-    _, rec_stop_time = service_time(rec_add, settings)
-    rec_pit_loss = (settings.pit_lane_loss + rec_stop_time) if stopping else 0.0
-    if stopping and abs(rec_pit_loss - pit_loss) >= 0.25:
-        pit_loss = rec_pit_loss
-        race_end = predict_race_end(
-            now, time_remaining, leader, me,
-            my_stop_delays={laps_before_stop: pit_loss}, i_am_leader=i_am_leader,
-        )
+    #
+    # Later stops cannot move here: there are only any when this one fills
+    # the tank, and then the recommended load fills it too.
+    rec_delays = stop_delays(laps_to_flag, laps_before_stop, fuel_at_stop,
+                             rec_add, settings) if stopping else {}
+    if stopping and not _same_delays(rec_delays, delays):
+        delays = rec_delays
+        pit_loss = delays[laps_before_stop]
+        race_end = timeline(delays)
         if race_end.my_laps_remaining < laps_to_flag:
             laps_to_flag = race_end.my_laps_remaining
             add, needed, tank_limited = _add_for(
@@ -561,7 +648,8 @@ def plan_stop(
                                       laps_before_stop, fuel_at_stop, settings)
             p_extra = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
             rec_laps = max(laps_to_flag + (1 if p_extra > 0.0 else 0),
-                           laps_at_confidence(dist, confidence) if dist else 0)
+                           laps_at_confidence(dist, confidence) if dist else 0,
+                           cover_laps)
             rec_add, _, rec_limited = _add_for(
                 rec_laps, laps_before_stop, fuel_at_stop, settings)
     refuel_time, stop_time = service_time(add, settings)
@@ -591,8 +679,11 @@ def plan_stop(
     finishes_before_stop = laps_to_flag <= laps_before_stop
     if finishes_before_stop:
         notes.append("You take the flag before this stop - no need to come in.")
+    stops_after = max(0, len(delays) - 1)
     if tank_limited:
-        notes.append("Tank cannot hold enough: another stop is needed.")
+        notes.append("Tank cannot hold enough: another stop is needed."
+                     if stops_after <= 1 else
+                     f"Tank cannot hold enough: {stops_after} more stops after this one.")
     elif rec_limited:
         notes.append("Tank cannot hold the safety lap - save energy on track.")
     if fuel_at_stop < 0:
@@ -626,11 +717,16 @@ def plan_stop(
         add_one_more_lap=add_more,
         add_one_less_lap=add_less,
         extra_lap_litres=add_more - add,
-        extra_lap_seconds=(add_more - add) / settings.refuel_rate
-        if settings.refuel_rate > 0 else 0.0,
+        # What one more lap of fuel adds to the time standing still - which
+        # is nothing at all while it goes in under a tyre change.
+        extra_lap_seconds=max(0.0, service_time(add_more, settings)[1]
+                              - service_time(add, settings)[1]),
         refuel_time=refuel_time,
         stop_time=stop_time,
         pit_loss=pit_loss,
+        stops_after=stops_after,
+        later_stops_time=sum(t for k, t in delays.items() if k != laps_before_stop),
+        covers_without_service=rec_laps >= cover_laps > laps_to_flag,
         tank_limited=tank_limited or rec_limited,
         finishes_before_stop=finishes_before_stop,
         laps_of_driving_left=laps_of_driving_left,

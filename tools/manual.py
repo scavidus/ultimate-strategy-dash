@@ -314,6 +314,10 @@ def keys(pdf: Pdf) -> None:
         ("d", "Show / hide the small print."),
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
+        ("t", "Tyres at the stops ahead, on or off. Off by default and not "
+              "saved. While on, each stop is charged at the tyre time - 49 s "
+              "until one of your own has been measured - and the title bar "
+              "says so."),
         ("drag", "Move the window."),
         ("q  or Esc", "Quit. The window position is saved."),
     ]
@@ -483,7 +487,24 @@ def assumptions(pdf: Pdf) -> None:
         "A community baseline of 0.4 seconds per 1% of VE, refined by your own "
         "measured stops and never replaced outright by a single sample. It "
         "only affects how long the stop takes, which in turn nudges where you "
-        "rejoin - it does not change how much energy you need.")
+        "rejoin - it does not change how much energy you need. The garage "
+        "handing the car back full is not a stop: a jump faster than three "
+        "times the baseline throws the whole visit out.")
+
+    pdf.subheading("Tyres")
+    pdf.para(
+        "Fuel goes in while the wheels come off, so a stop lasts as long as "
+        "whichever takes longer - and with tyres that is usually the tyres. "
+        "Press T when you will change them: the stop is charged at the tyre "
+        "time, the fuel still covers a stop without them, and one more lap "
+        "of fuel then costs no time at all.")
+
+    pdf.subheading("Every stop is counted")
+    pdf.para(
+        "In a race one more stint cannot cover, the stops after this one are "
+        "charged too, each on the latest crossing the fuel allows. The small "
+        "print says how many. It never counts more stops than the race needs "
+        "from the fuel aboard now.")
 
     pdf.subheading("What a stop costs you, in laps")
     pdf.para(
@@ -504,7 +525,8 @@ def limits(pdf: Pdf) -> None:
                "affected either way.")
     pdf.bullet("It reads telemetry and does arithmetic. It does not know "
                "about damage, penalties, or a driver change you have not told "
-               "it about (other_service_time).")
+               "it about (other_service_time), and it cannot see whether you "
+               "will change tyres - press T.")
     pdf.bullet("Lap-limited races are not the target: everything here assumes "
                "a timed race ending on the leader's crossing.")
 

@@ -130,6 +130,21 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update_idletasks()
         self.app.update()
 
+    def test_t_toggles_tyres_and_the_title_bar_says_so(self):
+        self.assertFalse(self.app.engine.tyres)
+        # Key events need focus, which a test window may not get; the
+        # binding is checked and its handler called directly.
+        self.assertTrue(self.app.bind("<Key-t>"))
+        self.app._toggle_tyres()
+        self.assertTrue(self.app.engine.tyres)
+        r = self.app.engine.readout()
+        self.app._render(r)
+        self.app.update()
+        self.assertEqual(self.app.lbl_tyres.cget("text"), "tyres 49s config")
+        self.app._toggle_tyres()
+        self.app._render(self.app.engine.readout())
+        self.assertEqual(self.app.lbl_tyres.cget("text"), "")
+
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
         self.app.update()

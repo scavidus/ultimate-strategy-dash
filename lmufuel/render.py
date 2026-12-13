@@ -364,6 +364,14 @@ def leader_energy_text(est) -> str:
             f" x{getattr(est, 'leader_energy_laps', 0)}")
 
 
+def later_stops_text(plan) -> str:
+    """The stops the tank forces after this one, and what the count charges."""
+    n = getattr(plan, "stops_after", 0) or 1
+    later = getattr(plan, "later_stops_time", 0.0)
+    text = "another stop needed" if n == 1 else f"{n} more stops needed"
+    return text + (f" ({later:.0f}s counted)" if later > 0 else "")
+
+
 def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
     """The small print under the headline, as plain strings.
 
@@ -416,7 +424,7 @@ def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
         f"stop on {ordinal(plan.laps_before_stop)} crossing   "
         f"can stay out {stay_out_text(plan)} laps   "
         + ("no stop needed" if plan.finishes_on_this_tank
-           else "last stop" if plan.is_last_stop else "another stop needed"),
+           else "last stop" if plan.is_last_stop else later_stops_text(plan)),
         f"stop {plan.stop_time:.0f}s at {rate}"
         + (f"   lane {pit_lane}" if pit_lane else "")
         + f"   {ratio_txt}",
@@ -533,7 +541,7 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  Stop on your {ordinal(p.laps_before_stop)} crossing"
                f"   can stay out {stay_out_text(p)} more laps"
                f"   ({'no stop needed' if p.finishes_on_this_tank else
-                     'last stop' if p.is_last_stop else 'another stop needed'})")
+                     'last stop' if p.is_last_stop else later_stops_text(p)})")
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))

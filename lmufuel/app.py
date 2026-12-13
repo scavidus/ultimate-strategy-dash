@@ -33,6 +33,10 @@ class Readout:
     # recognised at all - the overlay colours it on that.
     pit_lane_text: str = ""
     pit_lane_known: bool = False
+    # Tyres planned at the stops ahead (key T), and the stationary time they
+    # are charged at with where that came from: "52s measured", "49s config".
+    tyres: bool = False
+    tyre_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -143,6 +147,10 @@ class Engine:
             default_litre_rate=max(0.1, cfg.refuel_litres_per_second),
         )
         self.laps_before_stop = 1
+        # Tyres at the stops ahead: the driver's call, so it is asked rather
+        # than guessed. Off is the safe side for fuel - a stop planned short
+        # can only overstate the laps, never leave you a lap light.
+        self.tyres = False
         self.warnings: list[str] = []
         self._last_read = 0.0
         self._last_snapshot: Optional[Snapshot] = None
@@ -219,8 +227,18 @@ class Engine:
             if self._unusable_frames > self.UNUSABLE_FRAMES_BEFORE_SWITCH:
                 self._try_other_source()
 
+    def tyre_time(self) -> tuple[float, str]:
+        """Seconds a stop with tyres stands still, and where that came from."""
+        service = self.estimator.service
+        if service.measured is not None:
+            return service.measured, (f"{service.measured:.0f}s measured "
+                                      f"x{len(service.samples)}")
+        return self.cfg.tyre_service_time, f"{self.cfg.tyre_service_time:.0f}s config"
+
     def readout(self) -> Readout:
         r = self._readout()
+        r.tyres = self.tyres
+        r.tyre_text = self.tyre_time()[1]
         # Nothing to log until a source is attached: an engine built bare,
         # as the tests do, must not leave files in the user's log folder.
         if self.log is not None and self.source is not None:
@@ -331,6 +349,7 @@ class Engine:
         # it is litres against the real tank. The maths does not care which -
         # every quantity fed in is in the same unit - but the pit menu does,
         # and it is the unit that comes back out in `fill_to`.
+        tyre_seconds, _ = self.tyre_time()
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
@@ -338,7 +357,8 @@ class Engine:
             refuel_rate=est.refuel_rate,
             refuel_overhead=cfg.refuel_overhead,
             pit_lane_loss=lane.seconds,
-            other_service_time=cfg.other_service_time,
+            other_service_time=max(cfg.other_service_time,
+                                   tyre_seconds if self.tyres else 0.0),
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),

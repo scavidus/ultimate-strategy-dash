@@ -137,6 +137,11 @@ class Config:
     # game reports; the time is worked out the same way as the table's.
     pit_lane_lengths: dict = field(default_factory=dict)
     other_service_time: float = 0.0   # tyres / driver change, parallel to fuelling
+    # How long a stop with tyres stands still, until one of yours has been
+    # measured. Stops held by their service at Road Atlanta in September
+    # stood for 49, 49 and 34 s; fuelling runs in parallel, so a stop takes
+    # whichever is longer. Only charged while tyres are planned (key T).
+    tyre_service_time: float = 49.0
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
     # How much margin you want on the lap count.

@@ -291,6 +291,11 @@ class Overlay(tk.Tk):
         self.lbl_lane = tk.Label(bar, text="", bg=PANEL, fg=DIM,
                                  font=self.f_small)
         self.lbl_lane.pack(side="right", padx=self._pad(10))
+        # Tyres at the stops ahead, when planned (key T). Shown only while on,
+        # beside the lane time: the two together are what a stop will cost.
+        self.lbl_tyres = tk.Label(bar, text="", bg=PANEL, fg=FG,
+                                  font=self.f_small)
+        self.lbl_tyres.pack(side="right")
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
 
@@ -479,6 +484,7 @@ class Overlay(tk.Tk):
         self.bind("<Key-bracketleft>", lambda e: self._bump_conf(-0.02))
         self.bind("<Key-d>", lambda e: self._toggle_details())
         self.bind("<Key-l>", lambda e: self._cycle_leader_stops())
+        self.bind("<Key-t>", lambda e: self._toggle_tyres())
         self.bind("<Key-q>", lambda e: self._quit())
         self.bind("<Escape>", lambda e: self._quit())
         self.protocol("WM_DELETE_WINDOW", self._quit)
@@ -516,6 +522,15 @@ class Overlay(tk.Tk):
         current = self.cfg.leader_stops
         index = cycle.index(current) if current in cycle else 0
         self.cfg.leader_stops = cycle[(index + 1) % len(cycle)]
+
+    def _toggle_tyres(self) -> None:
+        """Tyres at the stops ahead, or not. Your call, not the app's guess.
+
+        Not persisted, for the same reason as L: it is a decision about this
+        race, and a habit carried silently into the next one is how a stop
+        gets planned fifty seconds long when it will be twenty.
+        """
+        self.engine.tyres = not self.engine.tyres
 
     def _quit(self) -> None:
         self.cfg.window_x, self.cfg.window_y = self.winfo_x(), self.winfo_y()
@@ -569,6 +584,7 @@ class Overlay(tk.Tk):
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
+        self.lbl_tyres.config(text=("tyres " + r.tyre_text) if r.tyres else "")
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
             return
