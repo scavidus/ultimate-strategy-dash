@@ -51,7 +51,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   589 tests. UI tests need a display and skip without one.
+tests/                   594 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -166,7 +166,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    **Stop time = lane + fuelling + overhead + other service.** In LMU the
    crew refuels first and changes tyres after - never alongside - so tyres
    add to the fuelling and hide none of it (the owner confirmed, 13 Dec 2026;
-   published: ~12 s for four tyres, ~5 s for two). **Tyres come from the
+   four tyres timed in game at 13 s by the owner, 14 Dec 2026 - published
+   said ~12; ~5 s for two). **Tyres come from the
    game's pit menu** (`GET /rest/garage/PitMenu/receivePitMenu`,
    `rest.tyres_in_pit_menu` -> `Snapshot.pit_menu_tyres`, 0-4, None if
    unreadable; row names "TIRES:"/"FL TIRE:" with "No Change" are from
@@ -177,7 +178,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - with FROM PIT MENU or
    PRESS T TO SWITCH. One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or
-   `tyre_change_time` (12 s). `ServiceLearner` keeps the time standing still
+   `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still
    AFTER fuelling and overhead - the tyre change itself - not the whole
    stop. `tyre_service_time` and learned `tyre_service` were whole stops
    timed under the old parallel model; both are deliberately not read. With tyres planned, SAFE must still cover the lap
@@ -323,6 +324,14 @@ These were each arrived at the hard way. Do not relax them without asking.
     The store is persistent only after `connect()` with `log_races` on and
     a non-sim source; a bare `Engine` keeps it in memory, so tests never
     touch `%APPDATA%`. Never let the simulator write to it.
+    The lane is timed line to line, EXCEPT when the in-lap reached the pit
+    entry more than `SLOW_INLAP_SECONDS` (10) late against your pace - then
+    from the pit entry (`_finish`, timed="entry"), losing only the braking
+    before it. The owner chose this 14 Dec 2026 after Silverstone: an in-lap
+    96 s slow made a 116 s "lane", rejected, nothing learned. Each visit
+    leaves `ServiceLearner.last_visit` and `LaneLossLearner.last_attempt`
+    (kept + why), written once to the race log as `stop_note`/`lane_note`
+    - never as `lane`, which is the lane in force.
 
 ## The leader's stops
 

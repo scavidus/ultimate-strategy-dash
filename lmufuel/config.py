@@ -140,11 +140,12 @@ class Config:
     other_service_time: float = 0.0   # other service, after the fuelling
     # How long the tyre change itself takes, until one of yours has been
     # measured. In LMU the crew refuels first and changes tyres after, so it
-    # is added to the fuelling, never run alongside it. 12 s for four tyres
-    # (5 s for two) is the published figure. Only charged while tyres are
+    # is added to the fuelling, never run alongside it. 13 s for four tyres
+    # is what the owner timed in the game (14 Dec 2026; the published figure was
+    # 12 s); 5 s for two is the published one. Only charged while tyres are
     # planned (key T). It replaces `tyre_service_time`, which was a whole
     # tyre stop timed as if the two ran in parallel.
-    tyre_change_time: float = 12.0
+    tyre_change_time: float = 13.0
     # Changing one or two tyres, as the pit menu can ask for: about 5 s,
     # the published figure. Three take as long as four.
     tyre_change_time_two: float = 5.0

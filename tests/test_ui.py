@@ -171,7 +171,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.app.engine.readout())
         self.app.update()
         self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
-        self.assertEqual(cap.cget("text"), "+12s CONFIG  \u00b7  PRESS T TO SWITCH")
+        self.assertEqual(cap.cget("text"), "+13s CONFIG  \u00b7  PRESS T TO SWITCH")
         # Then two tyres, at the two-tyre time...
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())

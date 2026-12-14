@@ -34,6 +34,10 @@ class RaceLog:
         self._clock = clock
         self._last_write = float("-inf")
         self._last_in_pits: Optional[bool] = None
+        # The stop and lane notes already written - the objects themselves,
+        # not their ids, which a new note may reuse: each visit's goes in
+        # once, on the first line after it is made.
+        self._notes_written: dict[str, Any] = {}
         self._fh = None
         self.path: Optional[str] = None
         self.failed: Optional[str] = None    # why writing stopped, if it did
@@ -72,6 +76,11 @@ class RaceLog:
         line = self.row(r)
         if pit_edge:
             line["event"] = "pit in" if in_pits else "pit out"
+        for key in ("stop_note", "lane_note"):
+            note = getattr(r, key, None)
+            if note is not None and self._notes_written.get(key) is not note:
+                line[key] = note           # not "lane": that is the lane in force
+                self._notes_written[key] = note
         try:
             self._fh.write(json.dumps(line, separators=(",", ":")) + "\n")
             self._fh.flush()

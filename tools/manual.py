@@ -383,7 +383,7 @@ def keys(pdf: Pdf) -> None:
         ("t", "Only when the pit menu cannot be read: tyres at the stops "
               "ahead, cycling none, 4 tyres, 2 tyres, none. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
-              "own measured tyre changes, this race or earlier ones, or 12 s until "
+              "own measured tyre changes, this race or earlier ones, or 13 s until "
               "there are any. The third tile says which: TYRE CHANGE PLANNED or "
               "NO TYRE CHANGE PLANNED."),
         ("drag", "Move the window."),
@@ -569,7 +569,7 @@ def assumptions(pdf: Pdf) -> None:
     pdf.subheading("Tyres")
     pdf.para(
         "In LMU the crew refuels first and changes the tyres after, so a "
-        "tyre stop lasts the fuelling plus the tyre change: about 12 s for "
+        "tyre stop lasts the fuelling plus the tyre change: about 13 s for "
         "all four, 5 s for two. Whether tyres are changed is read from the "
         "game's pit menu, so set them there as you normally would: the third "
         "tile follows - TYRE CHANGE PLANNED, with 2 TYRES when only two - "
@@ -579,7 +579,7 @@ def assumptions(pdf: Pdf) -> None:
         "stop without them, in case you leave them on. How long your tyre "
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
-        "12 s.")
+        "13 s.")
 
     pdf.subheading("Every stop is counted")
     pdf.para(
@@ -638,9 +638,11 @@ def limits(pdf: Pdf) -> None:
         "%APPDATA%\\lmufuel\\logs, with what each plan was built from - "
         "positions, paces, the stop count assumed for the leader, the lane "
         "time, the odds - and an extra line the moment you enter or leave the "
-        "pits. If a race ends a lap longer or shorter than the app said, that "
-        "is what the reason is found in. Set log_races to false to switch it "
-        "off.")
+        "pits. After each stop it also notes what the stop and the lane "
+        "measured, and why a figure was not kept if it was not. If a race "
+        "ends a lap longer or shorter than the app said, or a stop was not "
+        "learned, that is where the reason is found. Set log_races to false "
+        "to switch it off.")
     pdf.space(10)
     pdf.rule()
     pdf.para("run.bat --help lists every command. README.md has the "

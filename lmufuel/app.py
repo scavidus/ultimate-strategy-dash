@@ -46,6 +46,11 @@ class Readout:
     # you - and `pit_level` is what is in the tank right now.
     pit_stop: bool = False
     pit_level: float = 0.0
+    # What the last pit visit measured, and why it was or was not learned:
+    # the stop (standing still, fuelling, the tyre part) and the lane. The
+    # same dict until the next visit, so the race log writes each once.
+    stop_note: Optional[dict] = None
+    lane_note: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -340,6 +345,8 @@ class Engine:
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
         r.tyre_text = (self.tyre_time_for(count)[1] if count
                        else self.tyre_time()[1])
+        r.stop_note = self.estimator.service.last_visit
+        r.lane_note = self.estimator.lane.last_attempt
         # Nothing to log until a source is attached: an engine built bare,
         # as the tests do, must not leave files in the user's log folder.
         if self.log is not None and self.source is not None:

@@ -119,6 +119,20 @@ class TestServiceTime(unittest.TestCase):
         stop(s, arrive=20.0, add=30.0, stand_after=200.0)     # repairs
         self.assertIsNone(s.measured)
 
+    def test_every_visit_says_what_it_measured_and_why_not_kept(self):
+        # For the race log: a tyre change not learned must be explicable.
+        s = ServiceLearner()
+        stop(s, arrive=2.0, add=98.0, stand_after=15.0)
+        self.assertTrue(s.last_visit["kept"])
+        self.assertAlmostEqual(s.last_visit["service"], 12.0, delta=1.5)
+        stop(s, arrive=50.0, add=0.0, stand_after=12.0)
+        self.assertFalse(s.last_visit["kept"])
+        self.assertIn("too little", s.last_visit["why"])
+        stop(s, arrive=40.0, add=40.0, stand_after=1.0)
+        self.assertIn("only by the fuel", s.last_visit["why"])
+        stop(s, arrive=20.0, add=30.0, stand_after=200.0)
+        self.assertIn("repair", s.last_visit["why"])
+
 
 class TestEveryStopIsCharged(unittest.TestCase):
     def setUp(self):
@@ -250,7 +264,7 @@ class TestTheTyreKey(unittest.TestCase):
     def test_tyres_are_off_until_asked_for(self):
         eng = Engine(Config(source="sim", log_races=False))
         self.assertEqual(eng.tyres, 0)
-        self.assertEqual(eng.tyre_time(), (12.0, "12s config"))
+        self.assertEqual(eng.tyre_time(), (13.0, "13s config"))
 
     def test_t_cycles_none_four_two_none(self):
         eng = Engine(Config(source="sim", log_races=False))
@@ -302,7 +316,7 @@ class TestThePitMenuDecidesTyres(unittest.TestCase):
     def test_two_tyres_take_the_two_tyre_time(self):
         eng = self.engine(2)
         self.assertEqual(eng.tyre_time_for(2), (5.0, "5s config"))
-        self.assertEqual(eng.tyre_time_for(3), (12.0, "12s config"))
+        self.assertEqual(eng.tyre_time_for(3), (13.0, "13s config"))
         self.assertEqual(eng.tyre_time_for(0), (0.0, ""))
 
     def test_a_partial_change_is_not_remembered_as_a_full_one(self):

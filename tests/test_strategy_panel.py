@@ -176,10 +176,15 @@ class TestLaneLossLearner(unittest.TestCase):
         """
         if seen_the_line:
             learner.update(-0.25, 0, 0.9975, 0.0, False, self.PACE)
+        lap_start = {}
         for t0, t1, lap, pits, still in events:
+            # A lap starts where it is first seen. Where on the lap, in the
+            # lane too: the entry frame's fraction says how far the in-lap
+            # had gone.
+            lap_start.setdefault(lap, t0)
             t = t0
             while t < t1 - 1e-9:
-                frac = ((t % self.PACE) / self.PACE) if not pits else 0.5
+                frac = ((t - lap_start[lap]) % self.PACE) / self.PACE
                 metres = 1000.0 if still else t * 50.0
                 learner.update(t, lap, frac, metres, pits, self.PACE)
                 t += 0.25
@@ -235,6 +240,56 @@ class TestLaneLossLearner(unittest.TestCase):
         self.drive(lane, [(200, 300, 2, False, False)], seen_the_line=False)
         lane.update(300.0, 3, 0.0, 0.0, False, self.PACE)
         self.assertEqual(lane.samples, [])
+
+    def slow_in_lap(self, lane, stopped_for):
+        """Lap 1 from 0; the car sits `stopped_for` s at mid-lap, then
+        reaches the pit entry at 0.85 of the lap. In the lane 15 s, standing
+        30 s, out 10 s more, then 15 s (0.15 lap) to the line: 25 s of lane."""
+        lane.update(-0.25, 0, 0.9975, 0.0, False, self.PACE)
+        t = 0.0
+        def step(t_to, frac_of, pits, metres_of):
+            nonlocal t
+            while t < t_to - 1e-9:
+                lane.update(t, 1, frac_of(t), metres_of(t), pits, self.PACE)
+                t += 0.25
+        step(50.0, lambda t: t / self.PACE, False, lambda t: t * 50)
+        step(50.0 + stopped_for, lambda t: 0.5, False, lambda t: 2500.0)
+        entry = 85.0 + stopped_for
+        step(entry, lambda t: (t - stopped_for) / self.PACE, False,
+             lambda t: (t - stopped_for) * 50)
+        step(entry + 15, lambda t: 0.85, True, lambda t: 4250 + (t - entry))
+        step(entry + 45, lambda t: 0.85, True, lambda t: 9000.0)
+        step(entry + 55, lambda t: 0.85, True, lambda t: 9100 + (t - entry))
+        step(entry + 70, lambda t: 0.85 + (t - entry - 55) / self.PACE, False,
+             lambda t: 9200 + (t - entry))
+        lane.update(entry + 70, 2, 0.0, 0.0, False, self.PACE)
+
+    def test_a_slow_in_lap_is_timed_from_the_pit_entry(self):
+        # Silverstone, 14 Dec 2026: an in-lap a minute and a half slow made
+        # the line-to-line time a 116 s "lane", and nothing was learned.
+        lane = LaneLossLearner()
+        self.slow_in_lap(lane, stopped_for=90.0)
+        self.assertEqual(len(lane.samples), 1)
+        self.assertAlmostEqual(lane.samples[0], 25.0, delta=0.6)
+        self.assertEqual(lane.last_attempt["timed"], "entry")
+        self.assertTrue(lane.last_attempt["kept"])
+
+    def test_a_normal_in_lap_is_still_timed_from_the_line(self):
+        # A few seconds lost before the entry is the braking for it, and
+        # part of the lane.
+        lane = LaneLossLearner()
+        self.slow_in_lap(lane, stopped_for=4.0)
+        self.assertEqual(lane.last_attempt["timed"], "line")
+        self.assertAlmostEqual(lane.samples[0], 29.0, delta=0.6)
+
+    def test_a_stop_not_kept_says_why(self):
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 85, 1, False, False), (85, 125, 1, True, True),
+                          (125, 140, 1, False, False), (140, 150, 1, True, False),
+                          (150, 200, 1, False, False)])
+        lane.update(200.0, 2, 0.0, 9999.0, False, self.PACE)
+        self.assertFalse(lane.last_attempt["kept"])
+        self.assertIn("back in the pits", lane.last_attempt["why"])
 
     def test_a_lap_without_a_stop_is_not_a_sample(self):
         lane = LaneLossLearner()

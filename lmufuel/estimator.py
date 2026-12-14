@@ -650,6 +650,11 @@ class Estimate:
 # A lane loss outside this is not a lane: a spin on the in-lap, a car
 # parked in the box for repairs, or a crossing missed altogether.
 LANE_LOSS_MIN, LANE_LOSS_MAX = 5.0, 90.0
+# Seconds the drive from the line to the pit entry may run over the same
+# distance at your pace before the in-lap is taken as not representative -
+# a pause, a spin, setting up the stop at walking pace. Braking for the
+# entry costs a few seconds and is part of the lane; ten is well past that.
+SLOW_INLAP_SECONDS = 10.0
 
 
 @dataclass
@@ -668,9 +673,21 @@ class LaneLossLearner:
     into the lane and the run back up to speed are counted too - and it
     works the same whether the line is before the box (Watkins Glen, where
     you cross it in the lane) or after the lane exit.
+
+    Unless the in-lap itself was slow: the drive from the line to the pit
+    entry more than SLOW_INLAP_SECONDS over its distance at your pace. Then
+    the clock starts at the pit entry instead, against the pace for the
+    distance left to the line - the braking before the entry is lost, a
+    second or two, but not the stop. Silverstone, 14 Dec 2026: an in-lap a
+    minute and a half slow made a 116 s "lane", thrown out, and nothing was
+    learned.
+
+    `last_attempt` says what the last stop came to and why it was or was
+    not kept - for the race log, so a stop not learned can be explained.
     """
 
     samples: list = field(default_factory=list)
+    last_attempt: Optional[dict] = None
     _last_lap: Optional[int] = None
     _cross: Optional[tuple] = None        # (time, lap) of the last crossing
     _visit: Optional[dict] = None
@@ -689,12 +706,7 @@ class LaneLossLearner:
             at = t - (fraction * pace if pace and not in_pits else 0.0)
             v = self._visit
             if v is not None and v["out"]:
-                n = lap - v["lap0"]
-                if (not v["void"] and pace and 1 <= n <= 2
-                        and v["still"] <= MAX_SERVICE_SECONDS):
-                    loss = (at - v["t0"]) - n * pace - v["still"]
-                    if LANE_LOSS_MIN <= loss <= LANE_LOSS_MAX:
-                        self.samples.append(loss)
+                self._finish(v, lap, at, pace)
                 self._visit = None
             self._cross = (at, lap)
         self._last_lap = lap
@@ -708,14 +720,16 @@ class LaneLossLearner:
                 t0, lap0 = self._cross if self._cross else (t, lap)
                 self._visit = {"t0": t0, "lap0": lap0, "still": 0.0,
                                "from": None, "prev": None, "out": False,
-                               "void": self._cross is None}
+                               "void": ("no line crossed before the stop"
+                                        if self._cross is None else None),
+                               "entry": (t, lap, fraction)}
             v = self._visit
             if v["out"]:
                 # In again before the line: a penalty on the way out, or the
                 # garage. Neither leaves a stop worth timing - and neither is
                 # a fresh stop to time from the crossing before the first.
                 v["out"] = False
-                v["void"] = True
+                v["void"] = "back in the pits before the line"
             if v["void"]:
                 return
             prev = v["prev"]
@@ -729,6 +743,42 @@ class LaneLossLearner:
             v["prev"] = (t, lap, metres)
         elif self._visit is not None:
             self._visit["out"] = True
+
+    def _finish(self, v: dict, lap: int, at: float,
+                pace: Optional[float]) -> None:
+        """Time the stop just completed at the line, keep it if it is a lane."""
+        n = lap - v["lap0"]
+        note: dict = {"still": round(v["still"], 1)}
+        self.last_attempt = note
+        if v["void"]:
+            note.update(kept=False, why=v["void"])
+            return
+        if not pace:
+            note.update(kept=False, why="no lap time yet")
+            return
+        if not 1 <= n <= 2:
+            note.update(kept=False, why=f"{n} laps from line to line")
+            return
+        if v["still"] > MAX_SERVICE_SECONDS:
+            note.update(kept=False, why="stood too long - a repair")
+            return
+        loss = (at - v["t0"]) - n * pace - v["still"]
+        note.update(lane=round(loss, 1), timed="line")
+        # How far the in-lap went before the entry, in laps, and how long
+        # that took against the same distance at your pace.
+        t_in, lap_in, frac_in = v["entry"]
+        gone = (lap_in - v["lap0"]) + frac_in
+        late = (t_in - v["t0"]) - gone * pace
+        if 0.0 < gone < n and late > SLOW_INLAP_SECONDS:
+            loss = (at - t_in) - (n - gone) * pace - v["still"]
+            note.update(lane=round(loss, 1), timed="entry",
+                        inlap_slow=round(late, 1))
+        if LANE_LOSS_MIN <= loss <= LANE_LOSS_MAX:
+            self.samples.append(loss)
+            note.update(kept=True, why="")
+        else:
+            note.update(kept=False, why=f"outside {LANE_LOSS_MIN:.0f}-"
+                                        f"{LANE_LOSS_MAX:.0f}s")
 
 
 class Estimator:

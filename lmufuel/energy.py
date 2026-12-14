@@ -362,6 +362,10 @@ class ServiceLearner:
     window: int = 6
     samples: deque = field(default_factory=lambda: deque(maxlen=6))
     last_stop: Optional[StopRecord] = None
+    # Every pit visit that took on anything, measured or not, and why not:
+    # for the race log. A tyre change at Silverstone was never learned and
+    # the log could not say why.
+    last_visit: Optional[dict] = None
     _prev: Optional[tuple] = None    # (time, lap, metres, level) last frame
     _still_from: Optional[float] = None
     _longest_still: float = 0.0
@@ -409,15 +413,28 @@ class ServiceLearner:
             self._high = (session_time, level)
 
     def _flush(self, overhead: float) -> None:
-        if self._low is None or self._teleported:
+        if self._low is None:
             return
         added = self._high[1] - self._low[1]
         stationary = self._longest_still
-        if added < MIN_STOP_ADD or not 0 < stationary <= MAX_SERVICE_SECONDS:
-            return
         fuelling = self._high[0] - self._low[0]
         service = stationary - fuelling - overhead
+        note = {"still": round(stationary, 1), "fuelling": round(fuelling, 1),
+                "added": round(added, 2), "service": round(service, 1)}
+        self.last_visit = note
+        if self._teleported:
+            note.update(kept=False, why="level jumped - the garage, not a stop")
+            return
+        if added < MIN_STOP_ADD:
+            note.update(kept=False, why="took on too little - a penalty or splash")
+            return
+        if not 0 < stationary <= MAX_SERVICE_SECONDS:
+            note.update(kept=False, why="never still" if stationary <= 0
+                        else "stood too long - a repair")
+            return
         bound = service > SERVICE_MARGIN
+        note.update(kept=bound, why="" if bound else
+                    f"held only by the fuel (service under {SERVICE_MARGIN:.0f}s)")
         self.last_stop = StopRecord(stationary, fuelling, added, bound,
                                     service=max(0.0, service))
         if bound:

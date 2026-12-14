@@ -92,6 +92,31 @@ class TestRaceLog(unittest.TestCase):
         self.assertEqual([r.get("event") for r in rows],
                          [None, "pit in", "pit out"])
 
+    def test_each_stop_and_lane_note_is_written_once(self):
+        # Silverstone, 14 Dec 2026: neither the tyre change nor the lane was
+        # learned, and the log could not say why.
+        stop = {"still": 19.2, "fuelling": 5.8, "service": 10.4, "kept": True,
+                "why": ""}
+        lane = {"lane": 116.0, "timed": "line", "kept": False,
+                "why": "outside 5-90s"}
+        r = live()
+        r.stop_note, r.lane_note = stop, lane
+        self.log.record(r)
+        self.clock.t += 2.5
+        self.log.record(r)
+        rows = self.lines()
+        self.assertEqual(rows[0]["stop_note"], stop)
+        self.assertEqual(rows[0]["lane_note"], lane)
+        # The lane in force is still there, untouched by the note.
+        self.assertEqual(rows[0]["lane"], "36s Spa-Francorchamps")
+        self.assertNotIn("stop_note", rows[1])
+        self.assertNotIn("lane_note", rows[1])
+        # The next visit's note is a new one, and is written.
+        r.stop_note = dict(stop, still=20.0)
+        self.clock.t += 2.5
+        self.log.record(r)
+        self.assertEqual(self.lines()[2]["stop_note"]["still"], 20.0)
+
     def test_a_waiting_readout_is_logged_too(self):
         r = Readout(ok=False, status="waiting for energy per lap", source="rest")
         self.assertTrue(self.log.record(r))

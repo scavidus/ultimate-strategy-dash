@@ -414,7 +414,7 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+12s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
+| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+13s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -445,7 +445,7 @@ run.bat --write-config
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
-| `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 12 (four tyres). Replaces `tyre_service_time`, which is ignored |
+| `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
 | `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
@@ -507,7 +507,10 @@ remembered per track between races (`learned.json`, next to the config), and
 from your first stop at a track it is the one in force — `LANE 29s MEASURED
 x2`. At Watkins Glen, which the table does not know, every stop was being
 charged 45 s for a lane that cost 29-30. It works whichever side of the box
-the line is on.
+the line is on. If the lap into the pits was slow before you reached the pit
+entry — a pause, a spin, crawling while you set up the stop — the clock starts
+at the pit entry instead, so the stop is still measured; only the braking
+into the lane, a second or two, is left out.
 
 **The figure in force is always on screen**, top right of the title bar:
 `LANE 36s SPA-FRANCORCHAMPS`. A track it does not recognise falls back to
@@ -551,7 +554,7 @@ the nozzle, charged once on any stop that takes energy.
 
 In LMU the crew refuels first and changes the tyres after, so a tyre stop
 lasts the fuelling **plus** the tyre change, one after the other. A change of
-all four takes about 12 s (two take about 5 s).
+all four takes about 13 s (two take about 5 s).
 
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
@@ -565,7 +568,7 @@ none.
 
 - The stop is then charged the fuelling plus the tyre change:
   `tyre_change_time_two` (5 s) for one or two tyres, and for three or four
-  `tyre_change_time` (12 s) until one of your own tyre changes has been
+  `tyre_change_time` (13 s) until one of your own tyre changes has been
   measured, then the median of those. A tyre change is measured as the time
   the car stands still after its fuelling and overhead; a stop counts as one
   when that is at least 3 s. Stops taking under 5 units (penalties) or
@@ -730,8 +733,11 @@ its own capacity, which answers the same question.
 Every session writes `%APPDATA%\lmufuel\logs\lmufuel-<source>-<date>.jsonl`:
 one JSON line every two seconds with what the plan was built from (positions,
 paces, the stop count assumed for the leader, the lane time, the odds) and a
-line the moment you enter or leave the pits. If a race ends a lap longer or
-shorter than the app said, this is what the reason is found in. Set
+line the moment you enter or leave the pits. After each stop it also writes
+what the stop measured — `stop_note`: time standing still, fuelling, the tyre
+part — and what the lane came to, `lane_note`, each with whether it was kept
+and, if not, why. If a race ends a lap longer or shorter than the app said,
+or a stop was not learned, this is where the reason is found. Set
 `log_races` to `false` to switch it off.
 
 ## When no stop is left
