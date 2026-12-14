@@ -89,8 +89,8 @@ def grab(hwnd: int, w: int, h: int) -> bytes:
     return bytes(out)
 
 
-def readout(my_fraction: float, fuel: float, remaining: float = 2100.0,
-            details: bool = False) -> Readout:
+def readout(my_fraction: float, fuel: float, remaining: float = 2100.0
+            ) -> Readout:
     plan = plan_stop(now=0.0, time_remaining=remaining,
                      leader=CarTiming(0.5, 210.0),
                      me=CarTiming(my_fraction, 210.0),
@@ -167,11 +167,11 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                    pit_lane_known=True, split_threshold=0.10, **kw)
 
 
-def shoot(name: str, r: Readout, details: bool = False) -> str:
+def shoot(name: str, r: Readout) -> str:
+    # As it is seen: fullscreen on the 1024x600 dash screen, type grown.
     cfg = Config(source="rest", log_races=False)
-    cfg.window_w, cfg.window_h = ui.window_for_screen(2560, 1440)
-    cfg.show_details = details
-    app = ui.Overlay(cfg, stop_in=1, autostart=False)
+    cfg.window_w, cfg.window_h = 1024, 600
+    app = ui.Overlay(cfg, stop_in=1, autostart=False, fullscreen=True)
     try:
         app.geometry(f"{cfg.window_w}x{cfg.window_h}+120+120")
         app.update()
@@ -211,8 +211,6 @@ def main() -> int:
     shoot("manual-safe.png", readout(0.75, 25.0))
     # Enough in the tank to reach the line: no stop left to plan.
     shoot("manual-finish.png", readout(0.35, 60.0, remaining=500.0))
-    # The small print, which `d` toggles.
-    shoot("manual-details.png", readout(0.65, 25.0), details=True)
     # A class with no virtual energy: the whole plan is in litres.
     shoot("manual-litres.png", litres_readout())
     # The strategy panel's three states, in a two-hour GT3 race.

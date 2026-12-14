@@ -153,6 +153,11 @@ class Config:
     # before "save a stop" is offered. Two laps is lift-and-coast; beyond it
     # a stint stops being a race.
     fuel_save_max_laps: float = 2.0
+    # Lap time saving fuel costs: seconds a lap per 1% less burn (5% less =
+    # 0.4 s a lap). From published lift-and-coast guidance, not measured -
+    # see strategy.SAVE_COST_PER_PERCENT. Decides which strategy is called
+    # fastest. Time a lap of lift-and-coast against a normal one.
+    fuel_save_cost: float = 0.08
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
     # How much margin you want on the lap count.
@@ -186,7 +191,6 @@ class Config:
     manual_leader_pace: Optional[float] = None
 
     # Window.
-    show_details: bool = False        # the small print; `d` toggles it
     always_on_top: bool = True
     # Opaque: it has a monitor to itself, so there is nothing behind it worth
     # seeing through, and translucency only costs contrast. Lower it if you
@@ -205,6 +209,13 @@ class Config:
     # how a window reads on a desk. 0.125 is 905x509 on a 1440p screen; 0.25
     # is twice the area, 1280x720. The type scales with it.
     window_fraction: float = 0.125
+    # Which display the overlay opens on: "smallest" - the smallest one by
+    # area, the owner's 1024x600 dash screen - or "saved", wherever the window
+    # was left last time. With a single display it is always "saved".
+    screen: str = "smallest"
+    # Fill that display edge to edge, over its taskbar, with no title bar.
+    # Only on a display other than the only one: a laptop is never covered.
+    fullscreen: bool = True
 
     # One JSON line every couple of seconds with what each plan was built
     # from, plus a line on entering and leaving the pits. What a surprise at
@@ -270,7 +281,7 @@ class Config:
 
     # Settings the overlay window itself owns and may write back. Everything
     # else in the file belongs to the user and must be left alone.
-    UI_OWNED = ("window_x", "window_y", "confidence", "show_details")
+    UI_OWNED = ("window_x", "window_y", "confidence")
 
     def persist_ui_state(self, path: Optional[str] = None) -> str:
         """Save window position and the like, without touching anything else.

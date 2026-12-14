@@ -667,9 +667,9 @@ class TestTheOddsIncludeTheStops(unittest.TestCase):
         unknown = CarTiming(0.5, 210.0, pit_stops_remaining=0, pit_loss=50.0,
                             pit_stops_uncertain=True)
         notes = " ".join(self.plan(leader=unknown).notes)
-        self.assertIn("leader's remaining stops in doubt", notes)
-        self.assertIn("coin flip", notes)
-        self.assertNotIn("in doubt", " ".join(self.plan().notes))
+        self.assertIn("leader's stops unsure", notes)
+        self.assertIn("press L", notes)
+        self.assertNotIn("unsure", " ".join(self.plan().notes))
 
     def test_the_guess_does_not_apply_when_i_lead(self):
         me_leading = CarTiming(0.70, 210.0, pit_stops_uncertain=True)

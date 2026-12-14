@@ -8,6 +8,11 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
+**Version 3.0.0.** What changed in each version:
+[docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
+[a PDF](docs/LMU-Fuel-Changelog.pdf) beside the manual). `run.bat --version`
+says which one you are running.
+
 ## The problem it solves
 
 A timed race does not end when the clock hits zero. It ends when the **overall
@@ -53,9 +58,9 @@ class name:
 fifth of a tank — and this app briefly shipped believing both were 75, which
 is the regulation figure and wrong for one of them. The game's own
 `mFuelCapacity` settled it. If you race a car in the bottom two rows, check
-the small print says the right number before trusting a stint.
+the console (`run.bat --console`) says the right number before trusting a stint.
 
-The small print under the headline says which tank the plan was built on:
+The console's `Tank` line says which tank the plan was built on:
 
 | | |
 |---|---|
@@ -150,14 +155,14 @@ The window is laid out for a glance on a straight, top to bottom:
 1. **The number** (left card) — the %VE to fill *to* at your next stop,
    exactly as the pit menu asks for it: the level you leave the stall with,
    not the amount added. Litres beneath it are what will be in the tank. Its
-   headline says which stop that is: **LAST STOP**, **NEXT STOP - NOT THE
-   LAST** (a full tank), **NO STOP LEFT**, or **IN THE PITS - FILL TO THIS**.
+   headline says which stop that is: **LAST STOP**, **NEXT STOP** (a full
+   tank, `FULL TANK + 1 MORE`), **NO STOP LEFT**, or **IN THE PITS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
 3. **Three tiles** — laps to the flag (coloured by how sure that is), laps
-   of fuel: how many more laps you can stay out, and **TYRE CHANGE PLANNED** or
-   **NO TYRE CHANGE PLANNED** at the stop, read from the game's pit menu
-   (`FROM PIT MENU`), or set with `t` when the menu cannot be read.
+   of fuel: how many more laps you can stay out, and **TYRE CHANGE** or
+   **NO TYRE CHANGE** at the stop, read from the game's pit menu
+   (`PIT MENU`), or set with `t` when the menu cannot be read (`T TO SWITCH`).
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
 5. **The bar** — where your finish sits between one lap more and one lap
@@ -166,8 +171,10 @@ The window is laid out for a glance on a straight, top to bottom:
 
 All text on the overlay is in capitals, units excepted (`29s`, `84 L`, `x2`).
 
-Everything else — pace, fuel ratio, refuel rate, which crossing you are
-stopping on — is small print, hidden until you press `d`.
+Labels are kept short so the type can be big. Everything else — pace, fuel
+ratio, refuel rate, where the lane and tyre times came from, which crossing
+you are stopping on — is in the console (`run.bat --console`). The details
+view (`d`) was removed when the overlay moved to the dash screen.
 
 ## The strategy card
 
@@ -177,16 +184,34 @@ Three questions, answered all race long, drawn rather than written:
   the flag, and a line from `NOW` to the chequered flag with a **P** pin at
   the latest lap each stop can come. The line is green as far as your fuel
   already reaches.
+- **Flat out, save 1 lap, save 2 laps** — three cells under it with the stops
+  each way of driving needs: `FLAT OUT 2 STOPS`, `SAVE 1 LAP 2 STOPS`,
+  `SAVE 2 LAPS 1 STOP`.
+  "Save 1 lap" means stretching every stint by a lap of fuel saving. A cell
+  where saving takes a stop away has blue text. **The fastest of the three is
+  the solid blue cell**: the lap time the saving costs over the rest of the
+  race, against the stops it takes away. On a tie the one with less saving
+  wins, so with nothing to gain it is `FLAT OUT`. The console prints each
+  option's burn and net time (`save 2 laps 1 stop (2.95/lap, -30s)`).
+
+  What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
+  less burn. The default, **0.08** (5% less burn = 0.4 s a lap), comes from
+  published lift-and-coast guidance — about 0.1–0.3 s per lifted corner —
+  not from your car: one LMU test at Spa found less (0.7 s for 42% less
+  fuel), and heavy saving costs more. Time a lap of lift-and-coast against a
+  normal one at the burn the gauge asks for, and set your own.
 - **The burn gauge** — the white line is the burn per lap to drive to,
   labelled in %VE and in litres at the actual ratio (`2.96 %VE · 2.93 L`).
   The triangle is your **last clean lap**: left of the line, in the green
   `UNDER` zone, is good; right, in the red `OVER` zone, is too much. The
   arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
   marks your average. The pill above it says what the target is:
-  - `SAVE FUEL TO SKIP 1 STOP` (blue) — burn at or under the line and you need
-    one stop fewer. Only offered
-    when every stint has to stretch by **at most two laps** — lift-and-coast,
-    not crawling (`fuel_save_max_laps`).
+  - `FASTEST: SAVE 2 LAPS -30s` (blue) — saving is the fastest way to the
+    flag, by that much against flat out: burn at or under the line and you
+    need one stop fewer. Only offered when every stint has to stretch by **at
+    most two laps** — lift-and-coast, not crawling (`fuel_save_max_laps`).
+  - `FLAT OUT IS FASTEST` (white) — saving could take a stop away, but would
+    cost more lap time than the stop. Race flat out.
   - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
     a lap and you need a stop more.
   - `BURN / LAP` — burning as now is fine; the line is your present burn.
@@ -223,9 +248,9 @@ SAFE number read as a contradiction.
 
 | | when | reads |
 | --- | --- | --- |
-| cell green | no extra lap is possible | `LAST STOP - LAP COUNT SETTLED` |
-| cell yellow | an extra lap is possible; SAFE covers it | `LAST STOP - CHANCE OF ONE MORE LAP` - *SAFE covers it (+7.4%, +3.0s in the pits). RISKY runs dry if it happens.* |
-| cell red | an extra lap is possible and the **tank cannot hold** enough for it | `LAST STOP - CHANCE OF ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
+| cell green | no extra lap is possible | `LAP COUNT SETTLED` |
+| cell yellow | an extra lap is possible; SAFE covers it | `MAYBE ONE MORE LAP` - *SAFE covers it (+7.4%, +3.0s in the pits). RISKY runs dry if it happens.* |
+| cell red | an extra lap is possible and the **tank cannot hold** enough for it | `MAYBE ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
 
 **The rule is simple: any chance of an extra lap above zero, and the number
 on screen includes it.** A 1% chance is still a chance of running dry on the
@@ -254,13 +279,13 @@ either way.
 the last waits until about 25 laps from the flag (`mc_max_laps`) before
 judging the lap count, because nothing earlier can change it. The last one
 cannot wait: at Watkins Glen the final stop came 26 laps from the end and the
-band read `TOO EARLY TO CALL THE LAP COUNT` right up to the pit entry - the
+band read `TOO EARLY TO CALL` right up to the pit entry - the
 one moment the call mattered.
 
 ## What it shows
 
 ```
-  ADD  41.4 % VE  (34.4 L)      [SETTLED]
+  ADD  41.4 % VE  (34.4 L)      [LAP COUNT SURE]
 
   Covers 9 more laps (90% confidence). the lap count is not in doubt.
 
@@ -401,8 +426,8 @@ Nothing is shown before that, deliberately - a fuel number invented from an
 incomplete lap is worse than no number.
 
 Lap times are the one exception: until someone has turned a clean lap the app
-falls back to the game's own estimate for the circuit, marked with a `~` in
-the small print and named in the status strip. It is replaced by the real
+falls back to the game's own estimate for the circuit, named in the status
+strip. It is replaced by the real
 thing on the first clean lap. Where the game reports one figure for the whole
 session rather than one per car, it is used for your car only — on the grid
 this was checked against, that shared figure was your pace, and handing it to
@@ -412,9 +437,8 @@ a Hypercar leader would move their flag by a minute over a stint.
 | --- | --- |
 | `+` / `-` | Pit on a later / earlier crossing of the line |
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
-| `d` | Show / hide the small print (pace, ratio, refuel rate, lane time, leader's stops). The window grows to fit it |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE PLANNED` with what it adds (`+13s CONFIG`, or `+13s MEASURED x2`), or `NO TYRE CHANGE PLANNED` |
+| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE` with what it adds (`+13s`), or `NO TYRE CHANGE` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -448,6 +472,7 @@ run.bat --write-config
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
 | `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
+| `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. Default 0.08 - from published guidance, time your own |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
@@ -459,13 +484,24 @@ run.bat --write-config
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
 | `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — see the table above for what is known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
+| `screen` | Which display to open on: `"smallest"` (default) — the smallest by area, the dash screen — or `"saved"`, where the window was last left. With a single display it is always `"saved"` |
+| `fullscreen` | Fill that display edge to edge, over its taskbar, with no title bar. Default `true`. Not with `"saved"` or a single display |
 | `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
 | `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |
 | `scale` | Type size on top of whatever the window size implies. Default 1.0 |
 
 ### The window and the display
 
-Left to itself the overlay takes **an eighth of the monitor it opens on** —
+**By default the overlay fills your smallest display** — on this rig the
+1024x600 dash screen — edge to edge, over its taskbar, with no title bar. The
+layout scales to it (0.8 of the size it was drawn at), and the text is
+grown back by 15%, no caption under 12 pt, with tighter gaps to make room. It is still an ordinary window underneath: it takes the keys when
+clicked, and `q` or `Esc` closes it. Anything else on that screen, such as
+TinyPedal widgets, is covered while it is open. Set `"fullscreen": false` for a
+normal window on that display instead, or `"screen": "saved"` for the
+behaviour below.
+
+With `"screen": "saved"` the overlay takes **an eighth of the monitor it opens on** —
 905x509 on a 2560x1440 screen — and scales the type to match. It picks that
 monitor from the position it was last quit at, so drag it where you want it
 once and it will size itself correctly from then on. Before it has ever been
@@ -497,15 +533,15 @@ the circuit. `lmufuel/tracks.py` knows it for Sebring, Spa, Le Mans, Imola,
 Sao Paulo, Fuji, Bahrain and Portimao, worked out from the lane length at a
 60 km/h limit plus 6.6 s to slow and 8.8 s to accelerate: 36 s at Spa, 51 s at
 Le Mans. The track is recognised from the name the game reports, however it
-is spelled; the small print (`d`) shows which figure is in force and where it
-came from, e.g. `LANE 36s SPA-FRANCORCHAMPS`.
+is spelled; the title bar shows the figure in force (`PITLANE 36s`) and the
+console where it came from (`Pit lane 36s Spa-Francorchamps`).
 
 **Your own stops beat the table.** Each stop is timed from the line before
 it to the line after it, against the same laps at your pace, less the time
 standing still: what is left is the lane, as you drive it. The figure is
 remembered per track between races (`learned.json`, next to the config), and
-from your first stop at a track it is the one in force — `LANE 29s MEASURED
-x2`. At Watkins Glen, which the table does not know, every stop was being
+from your first stop at a track it is the one in force — `PITLANE 29s` on
+screen, `29s measured x2` in the console. At Watkins Glen, which the table does not know, every stop was being
 charged 45 s for a lane that cost 29-30. It works whichever side of the box
 the line is on. If the lap into the pits was slow before you reached the pit
 entry — a pause, a spin, crawling while you set up the stop — the clock starts
@@ -513,9 +549,8 @@ at the pit entry instead, so the stop is still measured; only the braking
 into the lane, a second or two, is left out.
 
 **The figure in force is always on screen**, top right of the title bar:
-`LANE 36s SPA-FRANCORCHAMPS`. A track it does not recognise falls back to
-`pit_lane_loss` and says so there in yellow — `LANE 45s CONFIG - TRACK NOT
-RECOGNISED` — as well as in the status strip, until your first stop there
+`PITLANE 36s`. A track it does not recognise falls back to `pit_lane_loss` and
+says so there in yellow — `PITLANE 45s - UNKNOWN TRACK` — as well as in the status strip, until your first stop there
 measures it. Adding the lane length under `pit_lane_lengths`, keyed by any
 fragment of the reported name, fixes it from the start.
 
@@ -559,11 +594,11 @@ all four takes about 13 s (two take about 5 s).
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
 while you are in the pits. Set tyres in the pit menu as you normally would and
-the third tile follows: **TYRE CHANGE PLANNED** (`2 TYRES · +5s CONFIG · FROM
-PIT MENU` when only two) or **NO TYRE CHANGE PLANNED**. The menu is only ever
+the third tile follows: **TYRE CHANGE** (`2 TYRES · +5s · PIT MENU` when only
+two) or **NO TYRE CHANGE**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
-or a game build that names its rows differently — the tile says `PRESS T TO
-SWITCH` and **`t`** decides instead, cycling none → four tyres → two tyres →
+or a game build that names its rows differently — the tile says `T TO SWITCH`
+and **`t`** decides instead, cycling none → four tyres → two tyres →
 none.
 
 - The stop is then charged the fuelling plus the tyre change:
@@ -590,7 +625,7 @@ not read.
 ### Held in the pits
 
 From pit entry to pit exit the plan made on the way in stays on screen:
-**IN THE PITS - FILL TO THIS**, with what is in the tank right now beneath
+**IN THE PITS**, with what is in the tank right now beneath
 it. Nothing learnt while stationary changes what to fill to, but at Watkins
 Glen the call changed four times with the car in the box — the line is
 crossed in the lane there, and once enough was in, the stop still being
@@ -602,7 +637,7 @@ hose is in is worse than no number.
 The lap count charges **every** stop between now and the flag, not just the
 next one. In a race the tank cannot cover in one more stint, the stops after
 this one go on the latest crossing the fuel allows, each costing its lane and
-its service. The small print says how many: `2 more stops needed (130s
+its service. The console says how many: `2 more stops needed (130s
 counted)`. Charging only the next one is what had a 2h24 race at Road
 Atlanta three laps long for its first forty laps.
 
@@ -620,7 +655,7 @@ costs you in time. There is no fuel ratio setting by design — see above.
 run.bat --source sim
 ```
 
-The window is marked **PRACTICE - SIMULATED RACE** while it runs, and nothing
+The window is marked **PRACTICE** in red while it runs, and nothing
 about a practice session is written back to your config - `run.bat` afterwards
 reads the game as usual. Quitting saves only the window position and the
 settings you change in the window; anything you have not set yourself stays
@@ -721,7 +756,7 @@ for every car on the grid (36 of 36 at Spa), and it is a genuinely separate
 number from `fuelFraction` — across one grid the two differ by a factor of
 1.06 to 1.27, car by car, so reading energy really does mean energy.
 
-**If a future build stops serving it**, the small print says `leader energy
+**If a future build stops serving it**, the console says `leader energy
 not reported` and it falls back to the old route — their observed stint
 length, which needs to have seen them pit twice, and a coin flip until then.
 `discover.bat` reports `cars_reporting_energy` if you ever need to check.
@@ -782,7 +817,7 @@ leader's next crossing` in the strip while it does.
 - Tyres come from the pit menu as the game's REST API serves it. Its row
   names ("TIRES:", "FL TIRE:" ...) are taken from another open-source LMU
   tool and have not been checked against a live game here yet; if the tile
-  says `PRESS T TO SWITCH` with the game running, they differ — run
+  says `T TO SWITCH` with the game running, they differ — run
   `discover.bat` and the pit menu pages it saves will show how.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting

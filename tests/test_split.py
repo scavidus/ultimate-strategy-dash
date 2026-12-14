@@ -24,7 +24,7 @@ class TestSplitAdvice(unittest.TestCase):
         self.assertAlmostEqual(tip.safe, p.fill_to)
         self.assertAlmostEqual(tip.risky, p.fill_to_exact)
         self.assertGreater(tip.safe, tip.risky)
-        self.assertIn("CHANCE OF ONE MORE LAP", tip.headline)
+        self.assertIn("MAYBE ONE MORE LAP", tip.headline)
         self.assertIn("SAFE covers it", tip.detail)
         self.assertIn("RISKY runs dry", tip.detail)
         # Each load's meaning on its own line.
@@ -42,7 +42,7 @@ class TestSplitAdvice(unittest.TestCase):
         self.assertGreater(p.extra_lap_probability, 0.10)
         tip = advice(p)
         self.assertFalse(tip.split)
-        self.assertIn("CHANCE OF ONE MORE LAP", tip.headline)
+        self.assertIn("MAYBE ONE MORE LAP", tip.headline)
         self.assertIn("gamble", tip.detail)
 
     def test_the_threshold_is_inclusive_and_configurable(self):

@@ -281,7 +281,7 @@ class TestTheTyreKey(unittest.TestCase):
         self.assertAlmostEqual(seconds, 52.0)
         self.assertIn("measured", text)
 
-    def test_the_details_say_how_many_stops_are_counted(self):
+    def test_the_console_says_how_many_stops_are_counted(self):
         class P:
             stops_after = 2
             later_stops_time = 130.0

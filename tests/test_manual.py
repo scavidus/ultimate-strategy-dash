@@ -228,3 +228,51 @@ class TestTheManualItself(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTheChangelog(unittest.TestCase):
+    """docs/CHANGELOG.md is the one source; the PDF is built from it."""
+
+    MD = os.path.join(ROOT, "docs", "CHANGELOG.md")
+    PDF = os.path.join(ROOT, "docs", "LMU-Fuel-Changelog.pdf")
+
+    def versions(self):
+        with open(self.MD, encoding="utf-8") as fh:
+            return re.findall(r"(?m)^## (\d+\.\d+\.\d+) \S+ (\d{4}-\d{2}-\d{2})$",
+                              fh.read())
+
+    def test_the_app_is_the_newest_version_in_the_changelog(self):
+        # The rule: every change that reaches the app bumps __version__ and
+        # adds its entry in the same commit. This is what catches one half.
+        sys.path.insert(0, ROOT)
+        from lmufuel import __version__
+        self.assertEqual(self.versions()[0][0], __version__)
+
+    def test_versions_run_newest_first_without_repeats(self):
+        nums = [tuple(map(int, v.split("."))) for v, _ in self.versions()]
+        self.assertEqual(nums, sorted(nums, reverse=True))
+        self.assertEqual(len(nums), len(set(nums)))
+        self.assertEqual(nums[-1], (1, 0, 0))
+
+    def test_the_pdf_is_built_from_it_and_says_the_same(self):
+        import changelog
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "c.pdf")
+            changelog.build(self.MD, out)
+            with open(out, "rb") as fh:
+                data = fh.read()
+        self.assertTrue(data.startswith(b"%PDF-"))
+        text = ""
+        for m in re.finditer(rb"(?ms)^\d+ 0 obj\n(<<.*?>>)\nstream\n", data):
+            n = int(re.search(rb"/Length (\d+)", m.group(1)).group(1))
+            ops = zlib.decompress(data[m.end():m.end() + n]).decode("latin-1")
+            text += " ".join(re.findall(r"\((.*?)\) Tj", ops)) + " "
+        for version, _ in self.versions():
+            self.assertIn(version, text)
+        # Nothing outside Latin-1 reached the page as a "?".
+        self.assertNotIn("?", text.replace("?)", ""))
+
+    def test_markdown_marks_do_not_reach_the_page(self):
+        import changelog
+        self.assertEqual(changelog.plain("**Bold** and `code` \u2014 x \u2192 y"),
+                         "Bold and code - x -> y")

@@ -18,6 +18,23 @@ This file is about how to work on it without undoing decisions already made.
 - Commit only when the owner asks, and push only when the owner asks - committing
   does not imply pushing. Commit messages end with the Co-Authored-By line.
 
+## Versions and the changelog (the owner, 14 Dec 2026)
+
+- `lmufuel.__version__` is MAJOR.MINOR.PATCH: major = what the owner sees or how
+  he uses it changes (redesign, a key or view removed); minor = something
+  added; patch = a fix. Docs-only or CLAUDE.md-only commits: no bump.
+- EVERY commit that changes the app bumps `__version__` AND adds its entry at
+  the top of `docs/CHANGELOG.md` (`## X.Y.Z — YYYY-MM-DD`, bullets in the owner's
+  terms: what he sees and why), in the same commit. Then rebuild the PDF
+  (`python tools/changelog.py`) and the manual (its cover shows the version).
+  `test_manual.TestTheChangelog` fails if the two disagree.
+- Tag the commit `vX.Y.Z` (annotated). Pushing: `git push origin main --tags`,
+  only when the owner asks.
+- 1.0.0-2.6.1 were numbered afterwards from the history (tags on the old
+  commits); the app reported 1.0.0 throughout that time.
+- The version shows in `--version`, the window title, the console header,
+  the race log (`"app"` on every line) and the manual cover.
+
 ## Run things
 
 ```bat
@@ -51,7 +68,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   598 tests. UI tests need a display and skip without one.
+tests/                   611 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -161,6 +178,16 @@ These were each arrived at the hard way. Do not relax them without asking.
    `persist_ui_state` edits the raw JSON - it never writes defaults into the
    file (that froze the owner's tyre time at 12 s after the default became 13),
    and leaves an unreadable file alone. Only `--write-config` writes the lot.
+7b. **The overlay opens fullscreen on the SMALLEST display** (`screen`,
+   `fullscreen`; the owner asked 14 Dec 2026 - the 1024x600 dash screen, which
+   Windows calls DISPLAY5; Surround counts as one display). Never Tk's
+   `-fullscreen`: on Windows it fills the PRIMARY display - the three racing
+   screens - and did, on the first try. `ui.fill_display` strips the caption
+   and frame and SetWindowPos-es the window over the display, then checks
+   the rect; if it is not exact it falls back to a plain window there.
+   Fullscreen, quitting does not save the position (`window_x/y` keep the
+   windowed one) and dragging is off. Single display: never fullscreen.
+   At 1024x600 the layout needs 565 px, 589 with details.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -178,8 +205,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    GET `loadPitMenu` - it writes the menu. Only when the menu is None does
    the `t` key decide (`Engine.tyres`: 0 -> 4 -> 2 -> 0 via
    `cycle_key_tyres`, off by default, never persisted); `Engine.tyre_plan` picks. The third tile states it -
-   TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - with FROM PIT MENU or
-   PRESS T TO SWITCH. One or two tyres cost `tyre_change_time_two` (5 s)
+   TYRE CHANGE or NO TYRE CHANGE - with PIT MENU or T TO SWITCH (shortened
+   from "...PLANNED"/"PRESS T"/"FROM" on 14 Dec 2026 for bigger type). One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still
    AFTER fuelling and overhead - the tyre change itself - not the whole
@@ -194,6 +221,12 @@ These were each arrived at the hard way. Do not relax them without asking.
    exists, red = the tank cannot hold it, blue = strategy (a stop that
    saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
    `SAVE_COLOUR`. Blue is never used for anything else.
+   **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
+   on which grey text and dark tints vanish. Text is white or near-white
+   (`DIM` is a light grey, `FAINT` = `DIM`), pills are solid colour with
+   dark text (`ON_COLOUR`), gauge zones are saturated (`ZONE_*`) with white
+   text on them. No coloured stripes on card edges - the owner found them
+   confusing; colour goes on the number, never on a border.
    **One case, too: everything on screen is in capitals** (`ui.caps`),
    units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
@@ -297,8 +330,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     marker carries `laps_to_flag`, the captions `n+1 LAPS IF LEADER Xs LATER`
     and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
     the leader-later/earlier tiles were dropped so a figure is shown once.
-    The `d` details grow the window (`_fit_details`) rather than take height
-    from the cards, and give it back when hidden.
+    There is NO details view: `d`, `_fit_details` and `render.detail_lines`
+    were removed 14 Dec 2026 (the owner: "forget the details view") when the
+    overlay went fullscreen on the 1024x600 dash. The diagnostics live in
+    `--console` (`format_readout`, which gained the no-VE `Tank` line).
+    Labels are kept SHORT so the type can be big ("NEXT STOP", "IN THE
+    PITS", "FULL TANK + 1 MORE", "MAYBE ONE MORE LAP", "LAP COUNT SETTLED",
+    "PITLANE 29s" - source in the console, "+13s" on the tyre tile). Fullscreen
+    on a display below BASE size, `text_boost` grows type 15%, floors
+    captions at 12 pt, gaps 0.6 (586/600 px with a warning). The status
+    strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **The strategy card answers three questions and nothing else, in
     pictures**: stops left (a now-to-flag timeline of `Strategy.stop_laps`),
@@ -306,8 +347,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     `Estimate.limit_last_lap`, None after a pit lap - as a needle; ▲/▼ delta
     above it), and the LAST stop's fill (`Strategy.last_stop`). A fuel save
     is offered only within `fuel_save_max_laps` = 2 laps of stretch a stint.
+    Under the stops: FLAT OUT / SAVE 1 LAP / SAVE 2 LAPS (`Strategy.options`,
+    stops each), the fastest (`Strategy.best`) solid blue and named in the
+    pill; the gauge targets a save only if saving is fastest. Fastest = lap
+    time lost saving (`fuel_save_cost` s/lap per 1% less burn x laps left)
+    less the stops dropped. **`fuel_save_cost` = 0.08 is from published
+    guidance (0.1-0.3 s per lifted corner), NOT measured on the owner's car** -
+    sources in `strategy.SAVE_COST_PER_PERCENT`; replace it when the owner times
+    a lift-and-coast lap.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
-    line to a sentence, and keep explanations behind `d`. The last stop is `is_next` only when the
+    line to a sentence, and keep explanations in the console. The last stop is `is_next` only when the
     planned stop really is the last (`not tank_limited`); one stop left but
     planned too early is *projected* from `stop_chain`, or the panel shows
     the full tank the premature stop needs. All text in
@@ -371,7 +420,7 @@ tank against distance into (stops, margin in laps), and only a margin inside
   served it, and it is genuinely separate from `fuelFraction` (the two differ
   by a factor of 1.06 to 1.27 across one grid, per car). `tests/test_rest_fields.py`
   locks it against a verbatim row. `discover` reports `cars_reporting_energy`,
-  and the small print says `leader energy not reported` if a build ever stops
+  and the console says `leader energy not reported` if a build ever stops
   serving it.
 
 ## The display it runs on

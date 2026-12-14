@@ -195,22 +195,6 @@ class TestItReachesTheReadout(unittest.TestCase):
                         r.warnings)
         self.assertTrue(r.estimate.my_pace_estimated)
 
-    def test_the_small_print_marks_an_estimated_pace(self):
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import detail_lines
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-        p = plan_stop(now=0.0, time_remaining=1800.0,
-                      leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
-                      fuel_now=25.0,
-                      settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
-                      mc_runs=100, seed=3)
-        base = dict(ok=True, energy=26.7, energy_per_lap=7.5, my_pace=232.0,
-                    leader_pace=208.0, time_remaining=1800.0)
-        plain = " ".join(detail_lines(p, Estimate(**base)))
-        marked = " ".join(detail_lines(p, Estimate(my_pace_estimated=True, **base)))
-        self.assertNotIn("~3:52", plain)
-        self.assertIn("~3:52", marked)
-
     def test_the_leaders_completed_stops_are_shown(self):
         from lmufuel.estimator import Estimate
         from lmufuel.render import leader_stops_text

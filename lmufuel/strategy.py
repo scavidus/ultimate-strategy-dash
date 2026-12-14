@@ -297,6 +297,19 @@ class LastStop:
     projected: bool            # worked out from further away: will move
 
 
+@dataclass(frozen=True)
+class SaveOption:
+    """One way to run the rest of the race: flat out, or each stint
+    stretched by a lap or two of fuel saving."""
+
+    save_laps: int             # 0 = flat out; else laps each stint stretches
+    stops: int                 # the stops left driving that way
+    target_per_lap: float      # the burn that gets there (flat out: today's)
+    # Race time against flat out: the lap time the saving costs, less the
+    # stops it takes away. Negative is faster.
+    net_seconds: float = 0.0
+
+
 @dataclass
 class Strategy:
     """The race from here: how many stops, can one be saved, the last fill."""
@@ -317,6 +330,17 @@ class Strategy:
     # the crossings to the flag, for the timeline.
     stop_laps: tuple = ()
     flag_laps: int = 0
+    # Flat out, save 1 lap, save 2 laps a stint: the stops each one needs.
+    options: tuple = ()
+    best: int = 0              # the fastest of them, by index
+
+    @property
+    def saving_is_fastest(self) -> bool:
+        """The fastest way to the flag saves fuel to take a stop away."""
+        if not self.options:
+            return self.save is not None and self.save.feasible
+        o = self.options[self.best]
+        return o.save_laps > 0 and o.stops < self.stops_left
 
     @property
     def target_per_lap(self) -> tuple[float, str]:
@@ -329,12 +353,28 @@ class Strategy:
         "free": no stop left and laps of fuel to spare - nothing to drive
         to; the reference is just your average.
         """
-        if self.save is not None and self.save.feasible:
-            return self.save.target_per_lap, "save"
+        if self.saving_is_fastest:
+            o = self.options[self.best] if self.options else self.save
+            return o.target_per_lap, "save"
         if self.hold_per_lap is not None:
             return self.hold_per_lap, "hold"
         return self.now_per_lap, ("plan" if self.stops_left else "free")
 
+
+# What saving fuel costs in lap time: seconds a lap for each 1% less burn.
+# From published guidance, not measured on the owner's car (researched 14 Dec 2026):
+#  - lift-and-coast costs 0.1-0.3 s per lifted corner (iRacing guidance);
+#    lifting into the 3 or so big stops of a lap for 5-10% less burn gives
+#    0.03-0.18 s a lap per 1%;
+#  - one LMU test (Coach Dave, Spa): 3.45 -> 2.0 L a lap for 0.7 s, about
+#    0.02 s per 1% - a single pair of laps;
+#  - heavy saving costs more than linearly (F1: up to 0.3 s a lap).
+# 0.08 is the middle of the per-corner range: 5% less burn = 0.4 s a lap.
+# Saves asked for here are small (at most 2 laps a stint, a few percent),
+# which is where the linear figure holds best. Replace it with a timed
+# lift-and-coast lap (config fuel_save_cost). It only decides which of flat
+# out / save 1 lap / save 2 laps is called fastest.
+SAVE_COST_PER_PERCENT = 0.08
 
 # The most laps of saving a stint is ever asked for. Beyond it a stint is
 # coasting, not racing - and a target nobody can hold is not a strategy.
@@ -600,6 +640,7 @@ def plan_stop(
     mc_max_laps: int = 25,
     seed: Optional[int] = None,
     max_save_laps: float = MAX_SAVE_LAPS_PER_STINT,
+    save_cost: float = SAVE_COST_PER_PERCENT,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -810,9 +851,8 @@ def plan_stop(
         # happens to sit on the boundary, which is not the same as no
         # information at all - but costs the same lap either way.
         notes.append(
-            f"leader's remaining stops in doubt (assuming "
-            f"{leader.pit_stops_remaining}) - the odds count one more as a "
-            f"coin flip; press L to set them if you know"
+            f"leader's stops unsure (assuming "
+            f"{leader.pit_stops_remaining}) - press L to set"
         )
 
     strategy = _strategy(
@@ -821,7 +861,7 @@ def plan_stop(
         rec_laps=rec_laps, laps_before_stop=laps_before_stop, latest=latest,
         fill_safe=fill_level(rec_add), fill_exact=fill_level(add),
         this_is_last=stopping and not tank_limited,
-        max_save_laps=max_save_laps)
+        max_save_laps=max_save_laps, save_cost=save_cost)
 
     return StopPlan(
         strategy=strategy,
@@ -872,7 +912,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
               me: CarTiming, s: FuelSettings, laps_to_flag: int, rec_laps: int,
               laps_before_stop: int, latest: int, fill_safe: float,
               fill_exact: float, this_is_last: bool,
-              max_save_laps: float) -> Strategy:
+              max_save_laps: float,
+              save_cost: float = 0.0) -> Strategy:
     """How many stops are left, whether saving fuel drops one, the last fill.
 
     One sum answers both questions. With k stops still to make, the fuel
@@ -896,6 +937,47 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     spare = max(0.0, budget(stops_left) / b - distance(rec_laps))
     limit = budget(stops_left) / distance(rec_laps)
     hold = limit if spare < 1.0 else None
+
+    def stretch_for(k: int) -> tuple[float, float]:
+        """(laps each stint must stretch, burn per lap) to make it on k
+        stops. The same sum the "save a stop" offer is built on."""
+        if k >= stops_left:
+            return 0.0, b
+        kept = {c: delays[c] for c in ordered[:k]}
+        laps_k = timeline(kept).my_laps_remaining + margin
+        target = budget(k) / distance(laps_k)
+        if target >= b:
+            return 0.0, target
+        if target <= 0:
+            return float("inf"), 0.0
+        if k == 0:
+            return distance(laps_k) - budget(0) / b, target
+        return s.tank_capacity / target - s.tank_capacity / b, target
+
+    options: tuple = ()
+    best = 0
+    if s.tank_capacity > 0 and b > 0:
+        need = [stretch_for(k) for k in range(stops_left + 1)]
+
+        def net(k: int, target: float) -> float:
+            # Lap time lost saving, over every lap left, against the time
+            # the stops not made would have cost. Flat out is the zero.
+            if k >= stops_left:
+                return 0.0
+            saved_pct = max(0.0, 1.0 - target / b) * 100.0
+            laps = distance(rec_laps)
+            gain = sum(delays.values()) - sum(delays[c] for c in ordered[:k])
+            return saved_pct * save_cost * laps - gain
+
+        opts = []
+        for laps_saved in (0, 1, 2):
+            k = next(k for k in range(stops_left + 1)
+                     if need[k][0] <= laps_saved + 1e-9)
+            target = b if k == stops_left else need[k][1]
+            opts.append(SaveOption(laps_saved, k, target, net(k, target)))
+        options = tuple(opts)
+        # The fastest; on a tie the one with the least saving in it.
+        best = min(range(len(opts)), key=lambda i: (round(opts[i].net_seconds, 3), i))
 
     save = None
     if stops_left >= 1 and s.tank_capacity > 0:
@@ -950,4 +1032,4 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
-                    flag_laps=rec_laps)
+                    flag_laps=rec_laps, options=options, best=best)

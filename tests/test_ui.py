@@ -119,6 +119,38 @@ class TestWindowSizing(unittest.TestCase):
 
 
 @unittest.skipUnless(has_display(), "needs a display")
+class TestChooseDisplay(unittest.TestCase):
+    """Which display the overlay opens on. Pure: no window needed."""
+
+    RIG = [(2535, -1440, 2560, 1440),      # the monitor above
+           (4346, 1440, 1024, 600),        # the dash screen
+           (0, 0, 7680, 1440)]             # Surround, one display to Windows
+
+    def test_the_smallest_is_the_dash_screen(self):
+        from lmufuel.ui import choose_display
+        self.assertEqual(choose_display(self.RIG, "smallest"),
+                         (4346, 1440, 1024, 600))
+
+    def test_saved_goes_where_the_window_was_left(self):
+        from lmufuel.ui import choose_display
+        self.assertIsNone(choose_display(self.RIG, "saved"))
+
+    def test_a_single_display_is_never_taken_over(self):
+        from lmufuel.ui import choose_display
+        self.assertIsNone(choose_display([(0, 0, 1920, 1080)], "smallest"))
+        self.assertIsNone(choose_display([], "smallest"))
+
+    def test_the_defaults_open_fullscreen_on_the_smallest(self):
+        from lmufuel.config import Config
+        self.assertEqual(Config().screen, "smallest")
+        self.assertTrue(Config().fullscreen)
+
+    def test_the_layout_scales_to_fill_the_dash_screen(self):
+        from lmufuel.ui import MIN_SCALE, fit_scale
+        self.assertAlmostEqual(fit_scale(1024, 600), 0.8)
+        self.assertGreater(fit_scale(1024, 600), MIN_SCALE)
+
+
 class TestOverlayRenders(unittest.TestCase):
     def setUp(self):
         from lmufuel.config import Config
@@ -161,8 +193,8 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.app.engine.readout())
         self.app.update()
         val, cap = self.app.tile_tyres
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
-        self.assertEqual(cap.cget("text"), "PRESS T TO SWITCH")
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
+        self.assertEqual(cap.cget("text"), "T TO SWITCH")
         # Key events need focus, which a test window may not get; the
         # binding is checked and its handler called directly.
         self.assertTrue(self.app.bind("<Key-t>"))
@@ -170,18 +202,18 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.engine.tyres, 4)
         self.app._render(self.app.engine.readout())
         self.app.update()
-        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
-        self.assertEqual(cap.cget("text"), "+13s CONFIG  \u00b7  PRESS T TO SWITCH")
+        self.assertEqual(val.cget("text"), "TYRE CHANGE")
+        self.assertEqual(cap.cget("text"), "+13s  \u00b7  T TO SWITCH")
         # Then two tyres, at the two-tyre time...
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
+        self.assertEqual(val.cget("text"), "TYRE CHANGE")
         self.assertEqual(cap.cget("text"),
-                         "2 TYRES  \u00b7  +5s CONFIG  \u00b7  PRESS T TO SWITCH")
+                         "2 TYRES  \u00b7  +5s  \u00b7  T TO SWITCH")
         # ...then none again.
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
         # And it is no longer in the title bar.
         self.assertFalse(hasattr(self.app, "lbl_tyres"))
 
@@ -191,15 +223,15 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.app.engine.readout())
         self.app.update()
         val, cap = self.app.tile_tyres
-        self.assertEqual(val.cget("text"), "TYRE CHANGE PLANNED")
+        self.assertEqual(val.cget("text"), "TYRE CHANGE")
         self.assertEqual(cap.cget("text"),
-                         "2 TYRES  \u00b7  +5s CONFIG  \u00b7  FROM PIT MENU")
+                         "2 TYRES  \u00b7  +5s  \u00b7  PIT MENU")
         self.app._toggle_tyres()
         self.assertEqual(self.app.engine.tyres, 0)
         self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=0)
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE PLANNED")
-        self.assertEqual(cap.cget("text"), "FROM PIT MENU")
+        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
+        self.assertEqual(cap.cget("text"), "PIT MENU")
 
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
@@ -247,14 +279,9 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertIn("LAPS", self.app.lbl_laps.cget("text"))
         self.assertFalse(self.app.col_risky.winfo_manager())      # no gamble shown
         self.assertTrue(self.app.lbl_advice.cget("text"))
-        # The why is small print, shown with `d`.
+        # The why is not shown: there is no small print any more.
         self.assertEqual(self.app.lbl_advice_why.cget("text"), "")
-        self.app._toggle_details()
-        self.app._render(self.live())
-        self.assertTrue(self.app.lbl_advice_why.cget("text"))
-        self.app._toggle_details()
         self.assertGreaterEqual(int(self.app.lbl_advice.cget("wraplength")), 260)
-        self.assertTrue(self.app.lbl_detail.cget("text"))
         self.assertIn("L", self.app.lbl_litres.cget("text"))
 
     def test_switching_between_states_keeps_the_wrapping_sane(self):
@@ -347,24 +374,6 @@ class TestOverlayRenders(unittest.TestCase):
         tiles = self.app.tile_laps[0].master.master.master
         self.assertEqual(len(tiles.grid_slaves()), 3)
 
-    def test_details_grow_the_window_rather_than_squeeze_the_cards(self):
-        self.app.geometry("905x509")
-        self.app._render(self.live())
-        self.settle()
-        self.app.update()
-        before = self.app.winfo_height()
-        self.app._toggle_details()
-        self.app._render(self.live())
-        self.app.update()
-        # Everything asked for fits: nothing is clipped off the cards.
-        self.assertGreater(self.app.winfo_height(), before)
-        self.assertGreaterEqual(self.app.winfo_height(),
-                                self.app.winfo_reqheight())
-        # And the height comes back when they are hidden again.
-        self.app._toggle_details()
-        self.app.update()
-        self.assertEqual(self.app.winfo_height(), before)
-
     def test_the_status_strip_appears_only_for_warnings(self):
         clean = self.live()
         self.app._render(clean)
@@ -447,7 +456,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_chance.cget("fg"), RISKY)
         self.assertEqual(self.app.lbl_add_risky.cget("fg"), RISKY)
         self.assertEqual(self.app.lbl_add.cget("fg"), SAFE)
-        self.assertEqual(self.app.lbl_risk.cget("fg"), RISKY)          # chip too
+        self.assertEqual(self.app.lbl_risk.cget("bg"), RISKY)          # chip too
         self.assertEqual(self.app.tile_laps[0].cget("fg"), RISKY)      # and the tile
         self.assertEqual(self.app.advice_text_col.cget("bg"), PANEL)
         self.assertEqual(self.app.lbl_advice.cget("fg"), FG)          # neutral prose
@@ -460,7 +469,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update()
         self.assertEqual(self.app.lbl_chance.cget("fg"), SAFE)
         self.assertEqual(self.app.lbl_add.cget("fg"), SAFE)
-        self.assertEqual(self.app.lbl_risk.cget("fg"), SAFE)
+        self.assertEqual(self.app.lbl_risk.cget("bg"), SAFE)
 
     def test_a_tank_that_cannot_hold_the_safe_load_reads_red_and_max(self):
         from lmufuel.ui import BAD
@@ -563,7 +572,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
     """
 
     @contextlib.contextmanager
-    def window(self, w, h):
+    def window(self, w, h, fullscreen=False):
         """One overlay at a time.
 
         Overlay is a `tk.Tk`, and with two roots alive at once geometry
@@ -576,7 +585,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         from lmufuel.ui import Overlay
         cfg = Config(source="sim")
         cfg.window_w, cfg.window_h = w, h
-        app = Overlay(cfg, stop_in=1, autostart=False)
+        app = Overlay(cfg, stop_in=1, autostart=False, fullscreen=fullscreen)
         try:
             app.geometry(f"{w}x{h}+0+0")
             app.update()
@@ -600,6 +609,57 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             # sliding under the status strip.
             self.assertLessEqual(app.winfo_reqheight(), h)
             self.assertLessEqual(app.winfo_reqwidth(), w)
+
+    def test_the_extra_lap_number_stays_inside_its_cell(self):
+        # On the dash it ran over the cell's bottom border.
+        for w, h, full in ((1024, 600, True), (1280, 720, False), (832, 468, False)):
+            with self.subTest(size=(w, h)), self.window(w, h, fullscreen=full) as app:
+                app.lbl_chance.config(text="100%")
+                app.update_idletasks()
+                self.assertLessEqual(app.chance_group.winfo_reqheight() + 2,
+                                     int(app.chance_cell.cget("height")))
+
+    def test_the_dash_screen_fits_with_bigger_text(self):
+        # Fullscreen on the 1024x600 dash, the text grows by 15% and no
+        # caption is under 12 pt - and every live state still fits.
+        from lmufuel.app import Readout
+        from lmufuel.estimator import Estimate
+        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        with self.window(1024, 600, fullscreen=True) as app:
+            self.assertGreaterEqual(app.f_small.cget("size"), 12)
+            for frac, fuel, remaining in ((0.6, 30.0, 1800.0), (0.65, 25.0, 2100.0),
+                                          (0.75, 25.0, 2100.0), (0.35, 60.0, 500.0)):
+                plan = plan_stop(now=0.0, time_remaining=remaining,
+                                 leader=CarTiming(0.4, 208.0),
+                                 me=CarTiming(frac, 232.0), fuel_now=fuel,
+                                 settings=FuelSettings(fuel_per_lap=7.4,
+                                                       tank_capacity=100.0),
+                                 mc_runs=200, seed=3)
+                est = Estimate(ok=True, energy=fuel, energy_per_lap=7.4,
+                               fuel_ratio=0.84, ratio_source="telemetry",
+                               my_pace=232.0, leader_pace=208.0,
+                               leader_class="Hypercar", my_fraction=frac,
+                               time_remaining=remaining)
+                app._render(Readout(ok=True, status="live", plan=plan,
+                                    estimate=est, source="test",
+                                    pit_lane_text="29s Spa-Francorchamps",
+                                    pit_lane_known=True,
+                                    warnings=["pit lane time for 'Some Very Long "
+                                              "Track Name - Grand Prix Circuit' "
+                                              "not known - using 45s from config "
+                                              "until your first stop here measures "
+                                              "it, and then some more words"]))
+                app.update_idletasks()
+                self.assertLessEqual(app.winfo_reqheight(), 600, frac)
+                self.assertLessEqual(app.winfo_reqwidth(), 1024, frac)
+                # A long warning is cut to the line, not run off the edge.
+                self.assertTrue(app.lbl_status.cget("text").endswith("\u2026"))
+
+    def test_a_window_that_is_not_fullscreen_keeps_its_text(self):
+        from lmufuel.ui import text_boost
+        self.assertEqual(text_boost(1024, 600, False), (1.0, 0.0, 1.0))
+        self.assertEqual(text_boost(1280, 720, True), (1.0, 0.0, 1.0))
+        self.assertEqual(text_boost(1024, 600, True)[0], 1.15)
 
     def test_the_chance_cell_still_holds_its_number_at_the_floor(self):
         # What actually sets MIN_SCALE: a font rounded down to whole points

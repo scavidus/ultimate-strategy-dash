@@ -109,10 +109,10 @@ class TestLeaderStopsText(unittest.TestCase):
         from lmufuel.render import leader_stops_text
         self.assertIn("you lead", leader_stops_text(SimpleNamespace(i_am_leader=True)))
 
-    def test_it_reaches_the_small_print_and_the_console(self):
+    def test_it_reaches_the_console(self):
         from lmufuel.app import Readout
         from lmufuel.estimator import Estimate
-        from lmufuel.render import detail_lines, format_readout
+        from lmufuel.render import format_readout
         from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
         p = plan_stop(now=0.0, time_remaining=1800.0,
                       leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
@@ -122,7 +122,6 @@ class TestLeaderStopsText(unittest.TestCase):
         e = Estimate(ok=True, energy=26.7, energy_per_lap=7.5, my_pace=232.0,
                      leader_pace=208.0, time_remaining=1800.0,
                      leader_stops_estimated=0, leader_stops_basis="guess")
-        self.assertIn("stops 0? guess", " ".join(detail_lines(p, e)))
         text = format_readout(Readout(ok=True, plan=p, estimate=e))
         self.assertIn("stops 0? guess", text)
         self.assertIn("coin flip", text)
@@ -177,28 +176,28 @@ class TestRiskLabel(unittest.TestCase):
 
     def test_a_clear_cut_case_reads_as_settled(self):
         word, _ = risk_label(self.plan_with(0.5, 0.5))
-        self.assertIn(word, {"SETTLED", "LIKELY"})
+        self.assertIn(word, {"LAP COUNT SURE", "EXTRA LAP UNLIKELY"})
 
     def test_label_tracks_the_chance_of_an_extra_lap(self):
         p = self.plan_with(0.5, 0.5)
         word, _ = risk_label(p)
         px = p.extra_lap_probability
-        expected = ("SETTLED" if px <= 0 else
-                    "LIKELY" if px < 0.05 else
-                    "MARGINAL" if px < 0.35 else "COIN FLIP")
+        expected = ("LAP COUNT SURE" if px <= 0 else
+                    "EXTRA LAP UNLIKELY" if px < 0.05 else
+                    "EXTRA LAP POSSIBLE" if px < 0.35 else "EXTRA LAP 50/50")
         self.assertEqual(word, expected)
 
     def test_a_chance_of_one_fewer_lap_does_not_unsettle_it(self):
         p = self.plan_with(0.5, 0.5)
         p.lap_probabilities = {p.laps_to_flag - 1: 0.3, p.laps_to_flag: 0.7}
         p.extra_lap_probability = 0.0
-        self.assertEqual(risk_label(p)[0], "SETTLED")
+        self.assertEqual(risk_label(p)[0], "LAP COUNT SURE")
 
     def test_any_extra_lap_chance_is_never_called_settled(self):
         p = self.plan_with(0.5, 0.5)
         p.extra_lap_probability = 0.01
         word, why = risk_label(p)
-        self.assertNotEqual(word, "SETTLED")
+        self.assertNotEqual(word, "LAP COUNT SURE")
         self.assertNotIn("not in doubt", why)
 
 
@@ -217,7 +216,7 @@ class TestEarlyLabel(unittest.TestCase):
             mc_runs=200, seed=5,
         )
         word, _ = risk_label(p)
-        self.assertEqual(word, "EARLY")
+        self.assertEqual(word, "TOO EARLY TO TELL")
 
 
 class TestTankLimitedHonesty(unittest.TestCase):
@@ -241,66 +240,3 @@ class TestTankLimitedHonesty(unittest.TestCase):
             my_pace=232.0, leader_pace=208.0, time_remaining=6 * 3600.0)))
         self.assertNotIn("exactly enough", text)
         self.assertIn("not enough to finish", text)
-
-
-class TestDetailLines(unittest.TestCase):
-    """The overlay's small print, tested without needing a display.
-
-    These exist because a field renamed in the estimator once reached the
-    window untested and crashed the render mid-session.
-    """
-
-    def build(self, **kw):
-        from lmufuel.estimator import Estimate
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-        plan = plan_stop(
-            now=0.0, time_remaining=1800.0,
-            leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
-            fuel_now=25.0,
-            settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
-            mc_runs=200, seed=3,
-        )
-        base = dict(ok=True, energy=26.7, energy_per_lap=7.5, fuel_ratio=0.84,
-                    ratio_source="telemetry", my_pace=232.0, leader_pace=208.0,
-                    leader_class="Hypercar", time_remaining=1800.0,
-                    refuel_seconds_per_percent=0.40, refuel_stops_seen=0)
-        base.update(kw)
-        return plan, Estimate(**base)
-
-    def lines(self, **kw):
-        from lmufuel.render import detail_lines
-        plan, est = self.build(**kw)
-        return detail_lines(plan, est)
-
-    def test_every_field_renders(self):
-        for line in self.lines():
-            self.assertIsInstance(line, str)
-            self.assertTrue(line.strip())
-
-    def test_energy_and_litres_are_both_shown(self):
-        text = " ".join(self.lines())
-        self.assertIn("26.7 %", text)
-        self.assertIn("22.4", text)          # 26.7 * 0.84
-
-    def test_without_a_ratio_it_says_percent_only(self):
-        text = " ".join(self.lines(fuel_ratio=None, ratio_source="unset"))
-        self.assertIn("ratio unknown", text)
-        self.assertIn("%VE only", text)
-
-    def test_a_disagreement_is_shown(self):
-        text = " ".join(self.lines(ratio_disagreement=(0.84, 0.92)))
-        self.assertIn("0.840", text)
-        self.assertIn("!= 0.920", text)
-
-    def test_a_stale_ratio_is_marked(self):
-        self.assertIn("(stale)", " ".join(self.lines(ratio_stale=True)))
-
-    def test_the_refuel_rate_shows_whether_it_was_measured(self):
-        self.assertIn("base", " ".join(self.lines()))
-        self.assertIn("x3", " ".join(self.lines(refuel_measured=True,
-                                                refuel_stops_seen=3)))
-
-    def test_it_survives_a_half_learnt_estimate(self):
-        for line in self.lines(energy_per_lap=None, my_pace=None,
-                               leader_pace=None, leader_class=""):
-            self.assertIsInstance(line, str)

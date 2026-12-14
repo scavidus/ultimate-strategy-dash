@@ -63,6 +63,8 @@ class TestRaceLog(unittest.TestCase):
                     "lane", "dist", "warn"):
             self.assertIn(key, row, key)
         self.assertEqual(row["ld_stops_basis"], "guess")
+        from lmufuel import __version__
+        self.assertEqual(row["app"], __version__)
         self.assertEqual(row["lane"], "36s Spa-Francorchamps")
 
     def test_it_records_which_car_and_whose_tank_it_planned_on(self):

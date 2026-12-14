@@ -1,0 +1,241 @@
+# LMU Fuel — changelog
+
+Versions follow `MAJOR.MINOR.PATCH`: a **major** version changes what you see
+or how you use it (a redesign, a removed key or view), a **minor** one adds
+something, and a **patch** fixes something. The version in use is shown by
+`run.bat --version`, in the window title, at the top of the console and on
+every line of the race log.
+
+Versions before 3.0.0 were numbered afterwards, from the commit history
+(each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
+throughout that time.
+
+## 3.0.0 — 2026-12-14
+
+**The overlay fills the dash screen.**
+
+- Opens fullscreen on the smallest display — the 1024x600 dash screen —
+  edge to edge, over its taskbar, with no title bar. `"screen": "saved"`
+  opens where you last left it instead, and `"fullscreen": false` gives a
+  normal window. With a single display it never goes fullscreen.
+- Bigger text there: 15% larger, no caption under 12 pt (it was 9), with
+  tighter gaps to make the room.
+- Shorter labels, so the type can be big: `NEXT STOP` and `FULL TANK + 1
+  MORE`, `IN THE PITS` and `IN TANK 63%`, `NEED TO FINISH`, `MAYBE ONE MORE
+  LAP`, `LAP COUNT SETTLED`, `TOO EARLY TO CALL`, `TYRE CHANGE` / `NO TYRE
+  CHANGE` with `+13s` and `T TO SWITCH` or `PIT MENU`, `PRACTICE`, and
+  `LANE 29s` (where it came from is in the console).
+- Bright colours only, for the dash screen's cheap panel: white and
+  light-grey text instead of muted grey, pills in solid colour with dark
+  text, and stronger red / green / yellow in the gauges.
+- The coloured bars along the left edge of the fill card, the last-stop
+  fill and the title bar are gone.
+- The strategy card shows the stops for three ways of driving -
+  `FLAT OUT 2 STOPS`, `SAVE 1 LAP 2 STOPS`, `SAVE 2 LAPS 1 STOP` (a stint), lit blue where saving takes a
+  stop away. The console adds the burn per lap for each.
+- The fastest of the three is the solid blue cell, and the pill above the
+  burn gauge names it: `FASTEST: SAVE 2 LAPS -30s` or `FLAT OUT IS FASTEST`.
+  It weighs the lap time saving costs against the stops it takes away; the
+  burn gauge only asks you to save when saving is fastest. What saving
+  costs is the new setting `fuel_save_cost`: 0.08 s a lap per 1% less
+  burn (5% = 0.4 s a lap), from published lift-and-coast guidance until
+  you time your own.
+- The finishing lap number at the end of the timeline no longer runs off
+  the screen, and the EXTRA LAP percentage no longer runs over the bottom
+  of its cell.
+- The title bar says `PITLANE 29s` (was `LANE 29s`).
+- The lap-count pill in the title bar says what it is about:
+  `LAP COUNT SURE`, `EXTRA LAP UNLIKELY`, `EXTRA LAP POSSIBLE`,
+  `EXTRA LAP 50/50` and `TOO EARLY TO TELL` (were `SETTLED`, `LIKELY`,
+  `MARGINAL`, `COIN FLIP` and `EARLY`).
+- A warning too long for the status strip is cut with "…" instead of
+  running off the edge. The leader warning reads "leader's stops unsure
+  (assuming 0) - press L to set".
+- **Removed: the details view (`d`).** What it showed — pace, fuel ratio,
+  refuel rate, where the lane and tyre times came from, the leader's stops —
+  is in `run.bat --console`, which now also names the tank a car without
+  virtual energy is planned on (`Tank 63 L (car)`).
+- The version is shown (`--version`, window title, console, race log, manual).
+- This changelog.
+
+## 2.6.1 — 2026-12-14
+
+- Quitting saves only the window position and confidence level to your
+  settings file. It used to write every setting, freezing the defaults of
+  the day into it — the tyre time stayed at 12 s after the default became 13.
+- A settings file that cannot be read (a typo mid-edit) is left alone rather
+  than replaced.
+
+## 2.6.0 — 2026-12-14
+
+- A tyre change of four tyres is charged 13 s, as timed in the game (was the
+  published 12 s).
+- The pit lane is timed from the pit entry when the lap into the pits was
+  more than 10 s slow — a pause, a spin, crawling while setting up the stop.
+  At Silverstone such an in-lap made a 116 s "lane" that was thrown away.
+- The race log notes what each stop measured (standing still, fuelling, the
+  tyre part) and what the lane came to, with why a figure was not kept.
+
+## 2.5.0 — 2026-12-14
+
+- The title bar shows only a measured fuel ratio (`RATIO 0.99`, or `RATIO
+  0.99 BURN`). The pit menu's figure is no longer shown beside it in yellow:
+  nobody sets the ratio, it follows the driving.
+
+## 2.4.0 — 2026-12-13
+
+- When the pit menu cannot be read, `t` steps none → 4 tyres → 2 tyres →
+  none. Two tyres are charged 5 s and are not learned as a full change.
+
+## 2.3.0 — 2026-12-13
+
+- Tyres at the next stop are read from the game's pit menu; the tile says
+  where the call came from and `t` only stands in when the menu cannot be
+  read. One or two tyres cost 5 s. The menu is only ever read, never changed.
+- `discover` prints the pit menu pages in full, with any repair or damage
+  fields, and saves a copy under `dump/`.
+
+## 2.2.0 — 2026-12-13
+
+- Tyre stops are planned as the fuelling first, then the tyre change
+  (12 s for four), not the longer of the two. The learner keeps the tyre
+  change itself, not the whole stop; old whole-stop figures are ignored.
+- A third tile always states the tyre plan, with how to change it.
+- The fuel-save pill reads `SAVE FUEL TO SKIP 1 STOP`.
+- The docs no longer call the fuel ratio a setting.
+
+## 2.1.0 — 2026-12-13
+
+**Glanceable redesign.**
+
+- The strategy card is drawn: a now-to-flag timeline with a pin per stop,
+  and a burn gauge — target per lap, last lap as a needle, UNDER / OVER.
+- The title bar shows the fuel ratio the car actually runs at.
+- The bottom bar is a taller three-zone gauge with absolute lap counts:
+  `n LAPS IF LEADER Xs LATER / EARLIER`. The leader-later/earlier tiles are
+  gone; `COIN FLIP` replaces `KNIFE EDGE`.
+- All overlay text in capitals, units excepted. Bigger type throughout.
+
+## 2.0.0 — 2026-12-13
+
+**Strategy card and redesign, from the Watkins Glen race.**
+
+- The strategy card: pit stops left, whether a fuel save of at most two laps
+  a stint takes a stop away (lit blue, with the burn to drive to), and what
+  to fill to at the last stop.
+- The last stop always gets its odds, however far out.
+- From pit entry to pit exit the plan made on the way in is held.
+- Lane and tyre times are learned from your own stops and remembered per
+  track and class in `learned.json`: measured beats the table beats config.
+- New look: a fill card naming the stop, the strategy card, tiles, the
+  advice band and the bar; Bahnschrift for numbers.
+
+## 1.14.0 — 2026-12-13
+
+- Every stop to the flag is charged, not just the next one.
+- `t` plans tyres at the stops ahead, learned from your own tyre stops.
+- A garage refill is no longer learned as a refuel rate.
+- Leader stops: a zero energy reading is no reading; a new session clears
+  the old one's stops; leaving the garage and penalties are not stints.
+
+## 1.13.2 — 2026-09-18
+
+- LMP2 (non-ELMS) tank corrected to 63 L, as the car itself reports.
+- A tank that changes size once the car has been round raises a warning.
+
+## 1.13.1 — 2026-09-18
+
+- The race log records the car class and which tank each plan used.
+
+## 1.13.0 — 2026-09-18
+
+- LMP2 and LMP3 tank sizes are known from the class; nothing to configure.
+
+## 1.12.0 — 2026-09-18
+
+- Tank sizes per class (`tank_capacities`), and the tank used is named.
+
+## 1.11.1 — 2026-09-18
+
+- LMP2 checked against a real Monza session. Without a known tank size the
+  plan is in percent of the tank (`% TANK`), never mislabelled as litres.
+
+## 1.11.0 — 2026-09-18
+
+- LMP2 and LMP3 run too, planned in litres instead of virtual energy.
+
+## 1.10.1 — 2026-09-18
+
+- LAPS TO FLAG shows the lap count the fuel is taken for, matching the
+  headline, with the likely count named beside it.
+
+## 1.10.0 — 2026-09-18
+
+- A PDF manual, built from the real overlay's screenshots.
+
+## 1.9.2 — 2026-09-18
+
+- After the last stop, no pit lane is charged any more: LAPS TO FLAG read
+  one short for the whole final stint.
+
+## 1.9.1 — 2026-09-18
+
+- Three biases that predicted the flag early are fixed: the lap fraction
+  over the median pace, no lane charged when no stop is made, and the lane
+  as time lost rather than time spent.
+
+## 1.9.0 — 2026-09-18
+
+- The game's own pit stop counts and lap estimate are used.
+
+## 1.8.1 — 2026-09-18
+
+- REST field names pinned to what a real 36-car session serves.
+
+## 1.8.0 — 2026-09-18
+
+- The leader's remaining stops are read from their own energy, so the
+  odds no longer carry a blanket coin flip.
+
+## 1.7.0 — 2026-09-18
+
+- Keeps planning once the race clock has run out.
+- The laps tiles count crossings; `TO FINISH - NEED` once the tank reaches
+  the flag; the lane time is always on screen.
+
+## 1.6.0 — 2026-09-18
+
+- The window takes an eighth of its monitor (905x509 on 1440p), and the
+  gaps scale with the text.
+
+## 1.5.0 — 2026-09-18
+
+- Pit lane times and the leader's unknown stops are in the odds.
+- The race log: one line every two seconds of what each plan was built from.
+- `L` pins the leader's remaining stops.
+
+## 1.4.0 — 2026-09-18
+
+- The pit lane time comes from the track's lane length, not one config
+  figure.
+
+## 1.3.0 — 2026-09-18
+
+- Fill levels are whole numbers, rounded up; laps to the flag to a tenth.
+
+## 1.2.0 — 2026-09-18
+
+- Two-column layout for a monitor of its own; no translucency.
+
+## 1.1.0 — 2026-09-18
+
+- The window is sized from its display and drawn in real pixels.
+
+## 1.0.1 — 2026-09-18
+
+- Two resource leaks fixed (a test's config file, the REST probe's HTTP errors).
+
+## 1.0.0 — 2026-09-18
+
+- First version: the level to fill to at the next stop in a timed,
+  multi-class Le Mans Ultimate race, covering any chance of an extra lap.

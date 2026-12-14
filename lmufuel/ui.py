@@ -4,8 +4,10 @@ Built to be read in the fraction of a second you can spare on a straight.
 Three questions get the big type, because they are what a race is decided
 on: what to fill to at THIS stop (left), and - on the right - how many stops
 are left, whether saving fuel takes one away, and what the LAST stop will
-need. Everything else is a row of tiles, one line of advice, and a bar. The
-small print exists but is hidden until you ask for it with `d`.
+need. Everything else is a row of tiles, one line of advice, and a bar.
+There is no small print: the details view (`d`) was removed on 14 Dec 2026,
+when the window moved to the 1024x600 dash screen and the room it needed
+went to bigger type. `run.bat --console` prints the same diagnostics.
 """
 from __future__ import annotations
 
@@ -16,12 +18,13 @@ import tkinter as tk
 from tkinter import font as tkfont
 from typing import Optional
 
+from . import __version__
 from .app import Engine, Readout
 from .config import Config
-from .render import (advice, detail_lines, fill_percent, fill_second_line,
+from .render import (advice, fill_percent, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
-                     save_title, stay_out_text,
+                     fastest_title, save_title, stay_out_text,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -85,6 +88,25 @@ def fit_scale(w: int, h: int) -> float:
     what keeps the window from going below what the layout needs.
     """
     return max(MIN_SCALE, min(w / BASE_W, h / BASE_H))
+
+
+# On a display smaller than the layout was drawn for - the 1024x600 dash
+# screen, at 0.8 - shrinking everything left captions at 9 pt, too small to
+# read at a glance from the seat. Filling such a display, the text grows by
+# 15%, no caption goes below 12 pt, and the gaps between cards give up the
+# room for it. Measured at 1024x600: 586 of 600 px high with a warning in the
+# status strip, within the width. A fifth was tried and left 2 px. Labels were shortened to make the
+# room (14 Dec 2026). Windows of any other size are drawn exactly as before.
+SMALL_TEXT_BOOST = 1.15
+SMALL_TEXT_FLOOR_PT = 12.0
+SMALL_GAPS = 0.6
+
+
+def text_boost(w: int, h: int, fullscreen: bool) -> tuple[float, float, float]:
+    """(text factor, smallest point size, gap factor) for this window."""
+    if fullscreen and fit_scale(w, h) < 1.0:
+        return SMALL_TEXT_BOOST, SMALL_TEXT_FLOOR_PT, SMALL_GAPS
+    return 1.0, 0.0, 1.0
 
 
 def make_process_dpi_aware() -> bool:
@@ -167,18 +189,97 @@ def screen_size(at: Optional[tuple[int, int]] = None) -> tuple[int, int]:
         return BASE_W, BASE_H
 
 
+def displays() -> list[tuple[int, int, int, int]]:
+    """Every display as (x, y, w, h) in real pixels; [] where not Windows.
+
+    NVIDIA Surround's three panels are one display here, as Windows sees
+    them. Call after `make_process_dpi_aware`.
+    """
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    found: list[tuple[int, int, int, int]] = []
+    callback = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                  ctypes.POINTER(wintypes.RECT), ctypes.c_void_p)
+
+    def each(_monitor, _hdc, rect, _data):
+        r = rect.contents
+        found.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
+        return 1
+
+    try:
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, callback(each), None)
+    except (AttributeError, OSError):
+        return []
+    return found
+
+
+def fill_display(window, x: int, y: int, w: int, h: int,
+                 topmost: bool = True) -> bool:
+    """Make a shown Tk window borderless and exactly cover x,y,w,h. True if so.
+
+    Not Tk's -fullscreen: on Windows that always fills the PRIMARY display,
+    which on the owner's rig is the three racing screens - the first try covered
+    them. Instead the title bar and frame come off the window's style and it
+    is placed over the display, still a normal window: it keeps keyboard
+    focus and its taskbar button, where an overrideredirect one would not.
+    Windows only; False anywhere else and on any failure.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetParent.restype = ctypes.c_void_p
+        user32.GetWindowLongW.restype = ctypes.c_long
+        hwnd = ctypes.c_void_p(user32.GetParent(ctypes.c_void_p(window.winfo_id())))
+        gwl_style, ws_caption, ws_thickframe = -16, 0x00C00000, 0x00040000
+        style = user32.GetWindowLongW(hwnd, gwl_style)
+        user32.SetWindowLongW(hwnd, gwl_style, style & ~(ws_caption | ws_thickframe))
+        # HWND_TOPMOST (-1), or just the top of the ordinary windows (0).
+        after = ctypes.c_void_p(-1 if topmost else 0)
+        frame_changed, show = 0x0020, 0x0040
+        user32.SetWindowPos(hwnd, after, x, y, w, h, frame_changed | show)
+        window.update()
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        return (rect.left, rect.top, rect.right - rect.left,
+                rect.bottom - rect.top) == (x, y, w, h)
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def choose_display(screens: list[tuple[int, int, int, int]], how: str
+                   ) -> Optional[tuple[int, int, int, int]]:
+    """The display to open on, or None to go where the window was left.
+
+    "smallest" picks the smallest by area - the dash screen on the owner's rig,
+    the one the overlay has to itself. Never with a single display: that
+    is the only screen there is, and the overlay is not to take it over.
+    """
+    if how != "smallest" or len(screens) < 2:
+        return None
+    return min(screens, key=lambda s: (s[2] * s[3], s[0], s[1]))
+
+
 BG = "#0a0d12"          # the window
 PANEL = "#121721"       # cards: the fill, the strategy, the advice band
 TILE = "#151b26"        # the stat tiles
-EDGE = "#232c3a"        # a card's hairline border
-FG = "#e9eef4"          # numbers and prose
-DIM = "#8592a3"         # captions
-FAINT = "#566275"       # what is there but not to be read at speed
-ACCENT = "#ffc53d"
-GOOD = "#3ddc84"
-WARN = "#fbbf24"
-BAD = "#ff5c5c"
-STRAT = "#5aa9ff"       # strategy: a stop that saving fuel can take away
+# Bright throughout (the owner, 14 Dec 2026): on the cheap 1024x600 dash panel a
+# muted grey or a dark tint simply disappears. Only the backgrounds are dark.
+EDGE = "#5a6b82"        # a card's hairline border
+FG = "#ffffff"          # numbers and prose
+DIM = "#d2dbe6"         # captions: lighter than the numbers' white only just
+FAINT = DIM             # nothing is drawn too faint to read any more
+ACCENT = "#ffd23f"
+GOOD = "#33ff88"
+WARN = "#ffd23f"
+BAD = "#ff4d4d"
+STRAT = "#4db8ff"       # strategy: a stop that saving fuel can take away
+ON_COLOUR = "#05080c"   # text on a solid coloured pill
 
 # One meaning per colour, wherever it appears:
 #   green  = safe         the SAFE load; the chance cell at 0%; a settled chip
@@ -199,13 +300,17 @@ LEVEL_COLOUR = {
     "info": FG,
 }
 
-# Tinted backgrounds for the pills and the highlighted strategy section: the
-# colour at about an eighth of its strength over the card.
-TINT = {GOOD: "#132a20", RISKY: "#2e2614", WARN: "#2e2513", BAD: "#2f1618",
-        STRAT: "#11233a",
-        DIM: "#1a202b", FG: "#1a202b"}
+# The pills are solid colour with dark text: a dark tint with coloured text
+# was unreadable on the dash screen.
+# Zones of the burn gauge and the lap-count bar: dark enough for white text
+# and the marker to stand out, bright enough to be seen as colour at all.
+ZONE_GOOD = "#1c8a4a"
+ZONE_BAD = "#b0232f"
+ZONE_RISK = "#a07a0c"
 
-SAVE_COLOUR = {"save": STRAT, "hold": RISKY, "impossible": DIM,
+OPTION_CAPTIONS = ("FLAT OUT", "SAVE 1 LAP", "SAVE 2 LAPS")
+
+SAVE_COLOUR = {"save": STRAT, "flat": FG, "hold": RISKY, "impossible": DIM,
                "none": DIM, "done": DIM}
 
 
@@ -271,16 +376,20 @@ def pick_family(preferred: tuple[str, ...], fallback: str = "Segoe UI") -> str:
 
 class Overlay(tk.Tk):
     def __init__(self, cfg: Config, stop_in: int = 1,
-                 config_path: Optional[str] = None, autostart: bool = True) -> None:
+                 config_path: Optional[str] = None, autostart: bool = True,
+                 fullscreen: bool = False) -> None:
         super().__init__()
         self.cfg = cfg
+        # Filling a display of its own: set before anything is sized, since
+        # the text grows for a small one (`text_boost`).
+        self.fullscreen = fullscreen
         self.config_path = config_path
         self.engine = Engine(cfg)
         self.engine.laps_before_stop = stop_in
         self.connected = False
         self._drag = (0, 0)
 
-        self.title("LMU Fuel")
+        self.title(f"LMU Fuel {__version__}")
         self.configure(bg=BG)
         self.attributes("-topmost", cfg.always_on_top)
         try:
@@ -304,8 +413,13 @@ class Overlay(tk.Tk):
         num = pick_family(("Bahnschrift SemiBold", "Bahnschrift"))
         txt = pick_family(("Segoe UI",))
 
+        boost, floor_pt, self.gaps = text_boost(self.win_w, self.win_h,
+                                                self.fullscreen)
+
         def font(family, size, bold=False):
-            return tkfont.Font(family=family, size=max(6, int(size * s)),
+            # The floor lifts the smallest captions, but never past 1.6x.
+            pts = max(size * s * boost, min(floor_pt, size * s * 1.6))
+            return tkfont.Font(family=family, size=max(6, int(pts)),
                                weight="bold" if bold and family == txt else "normal")
 
         self.f_huge = font(num, 104)
@@ -330,6 +444,12 @@ class Overlay(tk.Tk):
         self.f_chip = font(num, 14)
         self.f_brand = font(num, 15)
         self.f_section = font(num, 13)
+        # The three strategy cells: the same size in Bahnschrift's
+        # semi-condensed cut, so "SAVE 2 LAPS 1 STOP" fits a third of the card.
+        narrow = pick_family(("Bahnschrift SemiBold SemiConden",
+                              "Bahnschrift SemiCondensed"), fallback=num)
+        self.f_option = font(narrow, 13)
+        self.f_option_val = font(narrow, 14)
         self.f_strat_big = font(num, 40)
         self.f_strat_title = font(num, 16)
         self.f_strat_line = font(txt, 12)
@@ -353,7 +473,8 @@ class Overlay(tk.Tk):
         about seven tenths, because the gaps stayed the size they were while
         the type around them did not. A non-zero gap never rounds to nothing.
         """
-        out = tuple(max(1, round(v * self.ui_scale)) if v else 0 for v in values)
+        gaps = getattr(self, "gaps", 1.0)
+        out = tuple(max(1, round(v * self.ui_scale * gaps)) if v else 0 for v in values)
         return out[0] if len(out) == 1 else out
 
     def _card(self, parent, bg=PANEL) -> tk.Frame:
@@ -389,16 +510,9 @@ class Overlay(tk.Tk):
         self._last_bar = None
         self.canvas.bind("<Configure>", lambda e: self._redraw_bar())
 
-        # The small print, off by default. `d` toggles it.
-        self.details = tk.Frame(self, bg=BG)
-        self.lbl_detail = Label(self.details, text="", bg=BG, fg=DIM,
-                                   font=self.f_small, anchor="w", justify="left")
-        self.lbl_detail.pack(fill="x", padx=self._pad(16), pady=self._pad(0, 4))
-
         self._build_advice()
         self.advice_box.pack(fill="x", side="bottom",
                              padx=self._pad(12), pady=self._pad(0, 8))
-        self._apply_details_visibility()
 
         # The two cards and the tile row. Packed last, so it is handed what
         # the fixed strips did not take rather than being allowed to squeeze
@@ -420,12 +534,11 @@ class Overlay(tk.Tk):
         bar = tk.Frame(self, bg=PANEL)
         bar.pack(fill="x")
         self.title_bar = bar
-        tk.Frame(bar, bg=STRAT, width=self._pad(4)).pack(side="left", fill="y")
         self._label(bar, "LMU FUEL", self.f_brand, FG).pack(
             side="left", padx=self._pad(12, 8), pady=self._pad(7))
         if cfg_source_is_sim(self.cfg):
-            Label(bar, text="  PRACTICE - SIMULATED RACE  ", bg=BAD,
-                     fg="#1a0d0f", font=self.f_chip).pack(
+            Label(bar, text="  PRACTICE  ", bg=BAD,
+                     fg=ON_COLOUR, font=self.f_chip).pack(
                 side="left", padx=self._pad(4), pady=self._pad(6))
         # How settled the lap count is, as a pill: tinted to its colour.
         self.lbl_risk = Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip,
@@ -452,9 +565,6 @@ class Overlay(tk.Tk):
         card.grid(row=0, column=0, sticky="nsew",
                   padx=self._pad(4), pady=self._pad(8, 4))
         self.fill_card = card
-        # A stripe down the left edge in the colour of the call.
-        self.fill_stripe = tk.Frame(card, bg=DIM, width=self._pad(5))
-        self.fill_stripe.pack(side="left", fill="y")
         body = tk.Frame(card, bg=PANEL)
         body.pack(side="left", fill="both", expand=True,
                   padx=self._pad(18, 12), pady=self._pad(8, 6))
@@ -489,14 +599,14 @@ class Overlay(tk.Tk):
             return col, tag, num, unit, litres, laps
 
         (self.col_safe, self.lbl_tag, self.lbl_add, self.lbl_unit,
-         self.lbl_litres, self.lbl_laps) = column("SAFE  -  FILL TO", SAFE)
+         self.lbl_litres, self.lbl_laps) = column("SAFE - FILL TO", SAFE)
         self.col_safe.pack(side="left", fill="x", expand=True, anchor="n")
         # The second column appears only when the extra-lap odds are low
         # enough that the gamble is a real option: SAFE and RISKY side by
         # side, each with its litres and the laps it covers.
         (self.col_risky, self.lbl_tag_risky, self.lbl_add_risky,
          self.lbl_unit_risky, self.lbl_litres_risky,
-         self.lbl_laps_risky) = column("RISKY  -  FILL TO", RISKY)
+         self.lbl_laps_risky) = column("RISKY - FILL TO", RISKY)
         self._split_shown = False
 
     def _build_strategy_card(self) -> None:
@@ -533,6 +643,31 @@ class Overlay(tk.Tk):
 
         tk.Frame(body, bg=EDGE, height=1).pack(fill="x", pady=self._pad(3))
 
+        # 1b. The ways to run it: flat out, or saving a lap or two a stint,
+        # and the stops each needs. One that takes a stop away is lit blue.
+        opts = tk.Frame(body, bg=PANEL)
+        opts.pack(fill="x", pady=self._pad(0, 2))
+        self.option_cells = []
+        for i, caption in enumerate(OPTION_CAPTIONS):
+            opts.columnconfigure(i, weight=1, uniform="opt")
+            cell = tk.Frame(opts, bg=PANEL, highlightthickness=1,
+                            highlightbackground=EDGE)
+            cell.grid(row=0, column=i, sticky="nsew",
+                      padx=(0 if i == 0 else self._pad(3),
+                            0 if i == 2 else self._pad(3)))
+            # One line - caption, then the stop count - to keep the card's
+            # height: the count sits right under the big "N STOPS".
+            inner = tk.Frame(cell, bg=PANEL)
+            inner.pack(pady=self._pad(1))
+            cap = Label(inner, text=caption, bg=PANEL, fg=DIM,
+                        font=self.f_option, pady=0)
+            cap.pack(side="left")
+            val = Label(inner, text="--", bg=PANEL, fg=DIM,
+                        font=self.f_option_val, pady=0)
+            val.pack(side="left", padx=self._pad(4, 0))
+            cell.inner = inner
+            self.option_cells.append((cell, cap, val))
+
         # 2. The burn: target line, last lap against it.
         head = tk.Frame(body, bg=PANEL)
         head.pack(fill="x")
@@ -542,7 +677,7 @@ class Overlay(tk.Tk):
         self.lbl_burn_mode.pack(side="left", anchor="w")
         self.lbl_burn_delta = self._label(head, "", self.f_gauge_delta, DIM)
         self.lbl_burn_delta.pack(side="right")
-        self.gauge = Canvas(body, height=int(58 * self.ui_scale), width=1, bg=PANEL,
+        self.gauge = Canvas(body, height=int(36 * self.ui_scale), width=1, bg=PANEL,
                                highlightthickness=0)
         # Takes whatever height the card has spare, and is drawn to it.
         self.gauge.pack(fill="both", expand=True, pady=self._pad(2, 0))
@@ -553,11 +688,9 @@ class Overlay(tk.Tk):
         # 3. The last stop's fill: the number the race is decided on.
         last = tk.Frame(body, bg=PANEL)
         last.pack(fill="x")
-        self.last_stripe = tk.Frame(last, bg=FAINT, width=self._pad(4))
-        self.last_stripe.pack(side="left", fill="y")
         lbody = tk.Frame(last, bg=PANEL)
         lbody.pack(side="left", fill="x", expand=True, padx=self._pad(10, 0))
-        self.lbl_last_tag = self._label(lbody, "LAST STOP  -  FILL TO",
+        self.lbl_last_tag = self._label(lbody, "LAST STOP - FILL TO",
                                         self.f_section, DIM, anchor="w")
         self.lbl_last_tag.pack(anchor="w", fill="x")
         lrow = tk.Frame(lbody, bg=PANEL)
@@ -601,7 +734,7 @@ class Overlay(tk.Tk):
         box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
         inner = tk.Frame(box, bg=TILE)
         inner.pack(expand=True, pady=self._pad(2))
-        val = Label(inner, text="NO TYRE CHANGE PLANNED", bg=TILE, fg=DIM,
+        val = Label(inner, text="NO TYRE CHANGE", bg=TILE, fg=DIM,
                     font=self.f_tyre)
         val.pack()
         cap = Label(inner, text="PRESS T TO SWITCH", bg=TILE, fg=DIM,
@@ -648,6 +781,16 @@ class Overlay(tk.Tk):
         self.lbl_chance = Label(group, text="--", bg=PANEL, fg=FG,
                                    font=self.f_chance, pady=0)
         self.lbl_chance.pack()
+        # Tall enough for what is in it: at the dash screen's bigger type a
+        # fixed 112 left the number over the cell's bottom border. Measured
+        # with the widest-tallest text the cell ever shows.
+        self.lbl_chance.config(text="100%")
+        group.update_idletasks()
+        need = group.winfo_reqheight() + 2 + 2 * self._pad(3)
+        self.lbl_chance.config(text="--")
+        if need > self.cell_h:
+            self.cell_h = need
+            self.chance_cell.config(height=need)
 
         text_col = tk.Frame(self.advice_box, bg=PANEL, highlightthickness=1,
                             highlightbackground=EDGE)
@@ -676,45 +819,12 @@ class Overlay(tk.Tk):
         else:
             self.col_risky.pack_forget()
 
-    def _apply_details_visibility(self) -> None:
-        if self.cfg.show_details:
-            # Bottom-packed, listed before the canvas: that puts it below the
-            # bar and above the status strip.
-            self.details.pack(fill="x", side="bottom", before=self.canvas)
-        else:
-            self.details.pack_forget()
-        self._fit_details()
-
-    def _fit_details(self) -> None:
-        """Grow the window by what the details need, and give it back after.
-
-        The details are diagnostics stacked under everything else. Left to
-        share the window's set height they took it from the cards, which
-        then clipped their own bottom lines.
-        """
-        if not hasattr(self, "_h_before_details"):
-            self._h_before_details = None
-        if not self.winfo_ismapped():
-            return
-        self.update_idletasks()
-        w, h = self.winfo_width(), self.winfo_height()
-        if self.cfg.show_details:
-            need = self.winfo_reqheight()
-            if need > h:
-                if self._h_before_details is None:
-                    self._h_before_details = h
-                self.geometry(f"{w}x{need}")
-        elif self._h_before_details is not None:
-            self.geometry(f"{w}x{self._h_before_details}")
-            self._h_before_details = None
-
     def _bind_keys(self) -> None:
         self.bind("<Key-plus>", lambda e: self._bump_stop(1))
         self.bind("<Key-equal>", lambda e: self._bump_stop(1))
         self.bind("<Key-minus>", lambda e: self._bump_stop(-1))
         self.bind("<Key-bracketright>", lambda e: self._bump_conf(0.02))
         self.bind("<Key-bracketleft>", lambda e: self._bump_conf(-0.02))
-        self.bind("<Key-d>", lambda e: self._toggle_details())
         self.bind("<Key-l>", lambda e: self._cycle_leader_stops())
         self.bind("<Key-t>", lambda e: self._toggle_tyres())
         self.bind("<Key-q>", lambda e: self._quit())
@@ -728,6 +838,8 @@ class Overlay(tk.Tk):
         self._drag = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
 
     def _drag_move(self, event) -> None:
+        if getattr(self, "fullscreen", False):
+            return          # it fills its display; there is nowhere to drag
         self.geometry(f"+{event.x_root - self._drag[0]}+{event.y_root - self._drag[1]}")
 
     def _bump_stop(self, delta: int) -> None:
@@ -735,10 +847,6 @@ class Overlay(tk.Tk):
 
     def _bump_conf(self, delta: float) -> None:
         self.cfg.confidence = min(0.99, max(0.50, self.cfg.confidence + delta))
-
-    def _toggle_details(self) -> None:
-        self.cfg.show_details = not self.cfg.show_details
-        self._apply_details_visibility()
 
     # What L steps through: auto (estimate, coin flip while unknown), then
     # the counts you might actually know, then back to auto.
@@ -768,7 +876,10 @@ class Overlay(tk.Tk):
         self.engine.cycle_key_tyres()
 
     def _quit(self) -> None:
-        self.cfg.window_x, self.cfg.window_y = self.winfo_x(), self.winfo_y()
+        # Fullscreen, the position is the display's corner, not a place the
+        # window was left: the windowed one is kept for "saved".
+        if not getattr(self, "fullscreen", False):
+            self.cfg.window_x, self.cfg.window_y = self.winfo_x(), self.winfo_y()
         try:
             # Only the window's own settings: never the source, which may be a
             # one-off command-line override such as --source sim.
@@ -815,7 +926,22 @@ class Overlay(tk.Tk):
         elif not text and self._status_shown:
             self.foot.pack_forget()
             self._status_shown = False
-        self.lbl_status.config(text=text[:200])
+        self.lbl_status.config(text=self._fit_line(text, self.lbl_status))
+
+    def _fit_line(self, text: str, label) -> str:
+        """`text` cut with an ellipsis to fit one line of `label`'s width.
+
+        The strip is one line; on the dash screen a long warning ran off the
+        right edge instead. Measured in the label's own (capitalised) font.
+        """
+        text = caps(text[:200])
+        width = max(self.winfo_width(), self.win_w) - 2 * self._pad(14) - 4
+        font = tkfont.Font(font=label.cget("font"))
+        if font.measure(text) <= width:
+            return text
+        while text and font.measure(text + "…") > width:
+            text = text[:-1]
+        return text.rstrip(" -;,") + "…"
 
     def _set_tyres(self, r: Readout) -> None:
         """Whether a tyre change is planned at the stop, and what it adds.
@@ -830,20 +956,21 @@ class Overlay(tk.Tk):
         self._tyres_from_menu = from_menu
         # Where the call comes from: the pit menu when it can be read - set
         # it there, T does nothing - and the T key when it cannot.
-        how = "FROM PIT MENU" if from_menu else "PRESS T TO SWITCH"
+        how = "PIT MENU" if from_menu else "T TO SWITCH"
         if r.tyres:
             count = getattr(r, "tyre_count", 4)
             parts = ([f"{count} TYRES"] if 0 < count < 4 else []) + (
-                [f"+{r.tyre_text}"] if r.tyre_text else []) + [how]
-            val.config(text="TYRE CHANGE PLANNED", fg=FG)
+                # The seconds only ("+13s"); measured or config is in the console.
+                [f"+{r.tyre_text.split(' ')[0]}"] if r.tyre_text else []) + [how]
+            val.config(text="TYRE CHANGE", fg=FG)
             cap.config(text="  \u00b7  ".join(parts))
         else:
-            val.config(text="NO TYRE CHANGE PLANNED", fg=DIM)
+            val.config(text="NO TYRE CHANGE", fg=DIM)
             cap.config(text=how)
 
     def _pill(self, label, text: str, colour: str) -> None:
-        label.config(text=text, fg=colour,
-                     bg=TINT.get(colour, PANEL) if text else PANEL)
+        label.config(text=text, fg=ON_COLOUR if text else colour,
+                     bg=colour if text else PANEL)
 
     def _set_ratio(self, e) -> None:
         """RATIO 0.99, measured; nothing until there is a measurement."""
@@ -863,8 +990,9 @@ class Overlay(tk.Tk):
             self.lbl_lane.config(text="")
             return
         self.lbl_lane.config(
-            text=("lane " + r.pit_lane_text) if r.pit_lane_known
-            else ("lane " + r.pit_lane_text + " - track not recognised"),
+            # The seconds only; where they came from is in the console.
+            text=("pitlane " + r.pit_lane_text.split(" ")[0]) if r.pit_lane_known
+            else ("pitlane " + r.pit_lane_text.split(" ")[0] + " - unknown track"),
             fg=DIM if r.pit_lane_known else WARN,
         )
 
@@ -879,18 +1007,16 @@ class Overlay(tk.Tk):
     def _blank(self, status: str) -> None:
         """Nothing worth showing yet: dashes everywhere, and why."""
         self._show_split(False)
-        self.fill_stripe.config(bg=FAINT)
         self.lbl_context.config(text="WAITING", fg=DIM)
         self.lbl_add.config(text="--", fg=DIM)
         self.lbl_litres.config(text="")
         self.lbl_laps.config(text="")
-        self.lbl_tag.config(text="SAFE  -  FILL TO", fg=DIM)
+        self.lbl_tag.config(text="SAFE - FILL TO", fg=DIM)
         self._pill(self.lbl_risk, "", DIM)
         self._set_advice(None, status)
         self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
         self._set_tile(self.tile_stay, "--", "LAPS OF FUEL", DIM)
         self._set_strategy(None, None)
-        self.lbl_detail.config(text="")
         self._last_bar = None
         self.canvas.delete("all")
 
@@ -917,11 +1043,11 @@ class Overlay(tk.Tk):
         # costs, labelled so it is not read as a level to set in a menu.
         headline = tip.take if tip.take is not None else p.fill_to
         if tip.to_finish:
-            col, tag = SAFE, "TO FINISH  -  NEED"
+            col, tag = SAFE, "NEED TO FINISH"
         elif tip.level == "risk":
-            col, tag = BAD, "MAX  -  FILL TO"
+            col, tag = BAD, "MAX - FILL TO"
         else:
-            col, tag = SAFE, "SAFE  -  FILL TO"
+            col, tag = SAFE, "SAFE - FILL TO"
         unit = fill_unit(e)
         self.lbl_unit.config(text=unit)
         self.lbl_unit_risky.config(text=unit)
@@ -936,7 +1062,6 @@ class Overlay(tk.Tk):
             self.lbl_litres_risky.config(
                 text=fill_second_line(p.fill_to_exact, e) or "", fg=RISKY)
             self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)
-        self.fill_stripe.config(bg=col)
         self._set_context(r, p, tip)
         self._pill(self.lbl_risk, word, risk_colour)
 
@@ -964,29 +1089,27 @@ class Overlay(tk.Tk):
                            RISKY if stay < 1.0 else FG)
 
         self._draw_bar(p, e)
-        self.lbl_detail.config(text="\n".join(detail_lines(p, e, r.pit_lane_text)))
         # Warnings only: a clean run shows no strip at all.
         self._set_status(r.warnings[0] if r.warnings else "")
-        self._fit_details()
 
     def _set_context(self, r: Readout, p, tip) -> None:
         """Which stop the number is for, in the card's own headline."""
         g = getattr(p, "strategy", None)
         if r.pit_stop:
             # Held from pit entry: fill to this, whatever else moves.
-            self.lbl_context.config(text="IN THE PITS  -  FILL TO THIS", fg=FG)
+            self.lbl_context.config(text="IN THE PITS", fg=FG)
             unit = fill_unit(r.estimate).replace(" VE", "").replace(" TANK", "%")
             self.lbl_laps.config(
-                text=f"in the tank now {r.pit_level:.0f}{'' if unit == '%' else ' '}{unit}",
+                text=f"in tank {r.pit_level:.0f}{'' if unit == '%' else ' '}{unit}",
                 fg=FG)
         elif tip.to_finish:
             self.lbl_context.config(text="NO STOP LEFT", fg=SAFE)
         elif not p.is_last_stop:
-            self.lbl_context.config(text="NEXT STOP  -  NOT THE LAST", fg=FG)
+            self.lbl_context.config(text="NEXT STOP", fg=FG)
             left = g.stops_left if g else 2
             self.lbl_laps.config(
-                text=("too early - stop later and it is the last"
-                      if left <= 1 else f"full tank - {left - 1} more after it"),
+                text=("too early to be the last"
+                      if left <= 1 else f"full tank + {left - 1} more"),
                 fg=DIM)
         else:
             self.lbl_context.config(text="LAST STOP", fg=SAFE
@@ -1004,8 +1127,8 @@ class Overlay(tk.Tk):
             self.lbl_last_value.config(text="--", fg=DIM)
             self.lbl_last_unit.config(text="")
             self._pill(self.lbl_last_note, "", DIM)
-            self.last_stripe.config(bg=FAINT)
             self.lbl_last_tag.config(fg=DIM)
+            self._set_options(None)
             self.timeline.delete("all")
             self.gauge.delete("all")
             return
@@ -1013,6 +1136,7 @@ class Overlay(tk.Tk):
                               fg=GOOD if g.stops_left == 0 else FG)
         self.lbl_stops_cap.config(text="STOP" if g.stops_left == 1 else "STOPS")
         self._set_burn(g, e)
+        self._set_options(g)
         self._set_last_stop(g, e)
         self._redraw_strategy()
 
@@ -1023,20 +1147,45 @@ class Overlay(tk.Tk):
         self._draw_timeline(p, e)
         self._draw_gauge(p.strategy, e)
 
+    def _set_options(self, g) -> None:
+        """Stops flat out, saving a lap a stint, saving two: blue where
+        saving takes a stop away."""
+        opts = getattr(g, "options", ()) if g is not None else ()
+        if not opts:
+            for cell, cap, val in self.option_cells:
+                for w in (cell, cell.inner, cap, val):
+                    w.config(bg=PANEL)
+                cap.config(fg=DIM)
+                val.config(text="--", fg=DIM)
+            return
+        # The fastest is the one solid cell. Another that also takes a stop
+        # away, but slower, keeps blue text.
+        flat = opts[0].stops
+        for i, ((cell, cap, val), o) in enumerate(zip(self.option_cells, opts)):
+            if i == g.best:
+                bg, fg, cfg = STRAT, ON_COLOUR, ON_COLOUR
+            elif o.save_laps and o.stops < flat:
+                bg, fg, cfg = PANEL, STRAT, STRAT
+            else:
+                bg, fg, cfg = PANEL, FG, DIM
+            for w in (cell, cell.inner, cap, val):
+                w.config(bg=bg)
+            cell.config(highlightbackground=STRAT if i == g.best else EDGE)
+            cap.config(fg=cfg)
+            val.config(text=f"{o.stops} STOP" if o.stops == 1 else f"{o.stops} STOPS", fg=fg)
+
     def _set_last_stop(self, g, e) -> None:
         ls = g.last_stop
         if ls is None:
             self.lbl_last_value.config(text="--", fg=DIM)
             self.lbl_last_unit.config(text="")
             self._pill(self.lbl_last_note, "NONE LEFT", DIM)
-            self.last_stripe.config(bg=FAINT)
             self.lbl_last_tag.config(fg=DIM)
             return
         colour = SAFE if ls.is_next else FG
         self.lbl_last_value.config(text=fill_percent(ls.fill_to), fg=colour)
         self.lbl_last_unit.config(text=fill_unit(e))
         self.lbl_last_tag.config(fg=SAFE if ls.is_next else DIM)
-        self.last_stripe.config(bg=SAFE if ls.is_next else FAINT)
         if ls.is_next:
             self._pill(self.lbl_last_note, "THIS STOP", SAFE)
         else:
@@ -1046,9 +1195,10 @@ class Overlay(tk.Tk):
     def _set_burn(self, g, e) -> None:
         target, mode = g.target_per_lap
         if mode == "save":
-            # The stops it takes away - not the stops left after it, which
-            # read as "save fuel, one stop" only by coincidence.
-            self._pill(self.lbl_burn_mode, save_title(g), STRAT)
+            self._pill(self.lbl_burn_mode, fastest_title(g), STRAT)
+        elif g.options and g.options[-1].stops < g.stops_left:
+            # Saving could take a stop away, but costs more than it gains.
+            self._pill(self.lbl_burn_mode, fastest_title(g), FG)
         elif mode == "hold":
             self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
         elif mode == "plan":
@@ -1089,7 +1239,12 @@ class Overlay(tk.Tk):
         flag = max(g.flag_laps - frac, 0.5)
 
         # Room on the right for the chequer and the flag's lap number.
-        right = int(46 * s)
+        # Measured, not guessed: a fixed 46 px let a three-digit lap, in the
+        # dash screen's bigger type, run off the edge.
+        flag_text = str(lap_number(e, g.flag_laps))
+        sq = max(3, int(5 * s))
+        right = (int(4 * s) + 3 * sq + int(4 * s)
+                 + self.f_gauge_lbl.measure(flag_text) + int(4 * s))
 
         def x_at(dist: float) -> float:
             return pad + (w - pad - right) * min(max(dist / flag, 0.0), 1.0)
@@ -1102,7 +1257,7 @@ class Overlay(tk.Tk):
         # How far the fuel aboard goes: to the flag (green), or to a stop.
         reach = (1.0 - frac) + max(getattr(p, "laps_can_stay_out", 0.0), 0.0)
         c.create_rectangle(x0, mid - bar / 2, x_at(reach), mid + bar / 2,
-                           fill=GOOD if reach >= flag else "#3c4a5e", outline="")
+                           fill=GOOD if reach >= flag else DIM, outline="")
         c.create_oval(x0 - bar, mid - bar, x0 + bar, mid + bar, fill=FG,
                       outline="")
         stops = list(g.stop_laps)
@@ -1111,7 +1266,6 @@ class Overlay(tk.Tk):
             c.create_text(x0, mid + int(18 * s), text="NOW", fill=FAINT,
                           font=self.f_section, anchor="w")
         # The flag: a small chequer.
-        sq = max(3, int(5 * s))
         fx, fy = x1 + int(4 * s), mid - int(1.5 * sq)
         for i in range(3):
             for j in range(3):
@@ -1120,7 +1274,7 @@ class Overlay(tk.Tk):
                                    fill=FG if (i + j) % 2 == 0 else TILE,
                                    outline="")
         c.create_text(fx + 3 * sq + int(4 * s), mid,
-                      text=str(lap_number(e, g.flag_laps)), fill=DIM,
+                      text=flag_text, fill=DIM,
                       font=self.f_gauge_lbl, anchor="w")
         last_is_next = g.last_stop is not None and g.last_stop.is_next
         r = max(6, int(12 * s))
@@ -1177,12 +1331,12 @@ class Overlay(tk.Tk):
         block = label_h + bar + int(3 * s) + int(1.3 * tri)
         top = max(label_h, (h - block) // 2 + label_h)
         xt = x_at(target)
-        c.create_rectangle(pad, top, xt, top + bar, fill="#163524", outline="")
-        c.create_rectangle(xt, top, w - pad, top + bar, fill="#3a1d22",
+        c.create_rectangle(pad, top, xt, top + bar, fill=ZONE_GOOD, outline="")
+        c.create_rectangle(xt, top, w - pad, top + bar, fill=ZONE_BAD,
                            outline="")
-        c.create_text(pad, top + bar / 2, text="UNDER", fill=GOOD, anchor="w",
+        c.create_text(pad, top + bar / 2, text="UNDER", fill=FG, anchor="w",
                       font=self.f_section)
-        c.create_text(w - pad, top + bar / 2, text="OVER", fill=BAD, anchor="e",
+        c.create_text(w - pad, top + bar / 2, text="OVER", fill=FG, anchor="e",
                       font=self.f_section)
         # The average the plan is built on: a small hollow tick.
         if mode != "plan" and avg:
@@ -1235,10 +1389,9 @@ class Overlay(tk.Tk):
         if tip is None:
             self._paint_advice(DIM, waiting_text, "", "--", width)
             return
-        # The why is small print: the headline and the number say what to
-        # do, and a paragraph is not read at a glance.
-        self._paint_advice(LEVEL_COLOUR[tip.level], tip.headline,
-                           tip.detail if self.cfg.show_details else "",
+        # The why is not shown: the headline and the number say what to do,
+        # and a paragraph is not read at a glance.
+        self._paint_advice(LEVEL_COLOUR[tip.level], tip.headline, "",
                            tip.chance_text, width)
 
     def _paint_advice(self, level_colour, headline, detail, chance,
@@ -1311,11 +1464,11 @@ class Overlay(tk.Tk):
         # Three zones: a flag landing left sends you round again, right
         # saves you a lap (and the fuel for it is carried for nothing),
         # between is a margin either way.
-        c.create_rectangle(x0, top, x0 + edge, top + h, fill="#3a1d22",
+        c.create_rectangle(x0, top, x0 + edge, top + h, fill=ZONE_BAD,
                            outline="")
-        c.create_rectangle(x0 + edge, top, x1 - edge, top + h, fill="#163524",
+        c.create_rectangle(x0 + edge, top, x1 - edge, top + h, fill=ZONE_GOOD,
                            outline="")
-        c.create_rectangle(x1 - edge, top, x1, top + h, fill="#2e2614",
+        c.create_rectangle(x1 - edge, top, x1, top + h, fill=ZONE_RISK,
                            outline="")
         # You: a marker through the bar, in the colour of the zone.
         colour = BAD if frac < 0.18 else (WARN if frac > 0.82 else GOOD)
@@ -1354,19 +1507,45 @@ def run_window(cfg: Config, stop_in: int = 1,
     # Before any window exists, and before anything asks how big the screen
     # is: both answers are wrong once Tk has started.
     make_process_dpi_aware()
+    target = choose_display(displays(), cfg.screen)
+    saved_xy = (cfg.window_x, cfg.window_y)
+    if target is not None:
+        x, y, w, h = target
+        cfg.window_x, cfg.window_y = x, y
+        if cfg.fullscreen:
+            # The layout scales to the display: 1024x600 is 0.8 of the size
+            # it was drawn at. Not saved - window_w/h are not the window's.
+            cfg.window_w, cfg.window_h = w, h
     if cfg.window_w is None or cfg.window_h is None:
         at = ((cfg.window_x, cfg.window_y)
               if cfg.window_x is not None and cfg.window_y is not None else None)
         cfg.window_w, cfg.window_h = window_for_screen(
             *screen_size(at), fraction=cfg.window_fraction)
 
-    app = Overlay(cfg, stop_in=stop_in, config_path=config_path)
+    app = Overlay(cfg, stop_in=stop_in, config_path=config_path,
+                  fullscreen=target is not None and cfg.fullscreen)
+    # What quitting saves is where the window was left windowed, not the
+    # corner of the display it was put on.
+    cfg.window_x, cfg.window_y = saved_xy if target is not None else (
+        cfg.window_x, cfg.window_y)
+    if app.fullscreen:
+        x, y, w, h = target
+        # Shown on that display first, then made to cover it exactly.
+        app.geometry(f"{w}x{h}+{x}+{y}")
+        app.update()
+        if not fill_display(app, x, y, w, h, topmost=cfg.always_on_top):
+            # Not where it was sent: a plain window on that display instead,
+            # never one covering the wrong screen.
+            app.fullscreen = False
+            app.geometry(f"{w}x{h}+{x}+{y}")
+        app.mainloop()
+        return 0
     # Tall enough for everything without pushing the bar under the status
     # strip - asked of the layout rather than derived from a constant.
     app.update_idletasks()
     app.minsize(app.winfo_reqwidth(), app.winfo_reqheight())
+    x, y = (target[0], target[1]) if target is not None else saved_xy
     app.geometry(f"{app.win_w}x{app.win_h}"
-                 + (f"+{cfg.window_x}+{cfg.window_y}"
-                    if cfg.window_x is not None and cfg.window_y is not None else ""))
+                 + (f"+{x}+{y}" if x is not None and y is not None else ""))
     app.mainloop()
     return 0

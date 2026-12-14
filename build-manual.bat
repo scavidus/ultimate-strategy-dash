@@ -1,6 +1,6 @@
 @echo off
-REM Rebuild docs\LMU-Fuel-Manual.pdf. Screenshots first - those need a
-REM display and only run on Windows - then the PDF, which needs neither.
+REM Rebuild docs\LMU-Fuel-Manual.pdf and docs\LMU-Fuel-Changelog.pdf.
+REM Screenshots first - those need a display and only run on Windows - then the PDF, which needs neither.
 REM No libraries are involved: see tools\minipdf.py.
 setlocal
 cd /d "%~dp0"
@@ -22,6 +22,15 @@ echo == manual ==
 if errorlevel 1 (
     echo.
     echo   Could not build the manual.
+    pause
+    exit /b 1
+)
+echo.
+echo == changelog ==
+%PYCMD% tools\changelog.py
+if errorlevel 1 (
+    echo.
+    echo   Could not build the changelog.
     pause
     exit /b 1
 )

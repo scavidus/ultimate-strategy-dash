@@ -15,6 +15,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from minipdf import Pdf                                           # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lmufuel import __version__                                   # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
 OUT = os.path.join(DOCS, "LMU-Fuel-Manual.pdf")
@@ -52,7 +55,9 @@ def cover(pdf: Pdf) -> None:
     pdf.para("For timed, multi-class endurance racing in Le Mans Ultimate. "
              "Reads the game, does the arithmetic, and tells you the one "
              "number the pit menu asks for.", "F1", 11)
-    pdf.para(f"Built {time.strftime('%d %B %Y')}.", "F3", 9, QUIET)
+    pdf.para(f"Version {__version__}, built {time.strftime('%d %B %Y')}. "
+             "What changed in each version: LMU-Fuel-Changelog.pdf, beside "
+             "this manual.", "F3", 9, QUIET)
 
 
 def what_it_does(pdf: Pdf) -> None:
@@ -129,7 +134,8 @@ def installing(pdf: Pdf) -> None:
         "0.99 BURN when worked out from your burn. Only a measured ratio is "
         "shown, never the pit menu's figure, and every litre figure on the "
         "overlay uses it. Until one is measured, no ratio is shown. The "
-        "small print (d) says where the energy model's ratio came from:")
+        "console (run.bat --console) says where the energy model's ratio "
+        "came from:")
     pdf.bullet("ratio 0.840 telemetry - the car told us. Good.")
     pdf.bullet("ratio 0.840 observed - worked out exactly from VE and litres "
                "seen together. Good.")
@@ -146,7 +152,7 @@ def installing(pdf: Pdf) -> None:
         "Runs a simulated 6-hour Le Mans at 120x, joining about 30 minutes "
         "from the end with roughly five laps of energy left, so the last stop "
         "is a live decision from the first frame. No game required. The window "
-        "is marked PRACTICE - SIMULATED RACE in red while it runs, so it "
+        "is marked PRACTICE in red while it runs, so it "
         "cannot be mistaken for a live session, and practice settings are "
         "never written to your config.")
 
@@ -176,8 +182,11 @@ def installing(pdf: Pdf) -> None:
          "Before it has learnt enough. It names what is missing rather than "
          "inventing a number.")
     pdf.para(
-        "The overlay opens on its own monitor at an eighth of that screen's "
-        "area, and remembers where you put it. If you would rather run it over "
+        "The overlay opens fullscreen on your smallest display - the dash "
+        "screen - covering its taskbar, with the layout scaled to fit. With "
+        "\"fullscreen\": false it is a normal window there instead, and with "
+        "\"screen\": \"saved\" it opens where you last left it, at an eighth "
+        "of that monitor's area. If you would rather run it over "
         "the game, use windowed or borderless mode - an always-on-top window "
         "cannot draw over exclusive fullscreen.")
 
@@ -198,8 +207,8 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.para(
         "Its headline says which stop the number is for. LAST STOP is the one "
-        "the race is decided on. NEXT STOP - NOT THE LAST means a full tank "
-        "and another stop after it. IN THE PITS - FILL TO THIS is the plan "
+        "the race is decided on. NEXT STOP means a full tank and another "
+        "stop after it (FULL TANK + 1 MORE). IN THE PITS is the plan "
         "made on the way in, held until you leave.")
 
     pdf.subheading("SAFE and RISKY")
@@ -225,17 +234,26 @@ def reading_it(pdf: Pdf) -> None:
                "and a line from NOW to the chequered flag with a P at the "
                "latest lap each stop can come. The bar is green where your "
                "fuel already reaches the flag.")
+    pdf.bullet("FLAT OUT, SAVE 1 LAP, SAVE 2 LAPS - the stops each way of "
+               "driving needs, where saving a lap means stretching every "
+               "stint by a lap of fuel saving. The solid blue cell is the "
+               "FASTEST of the three: the lap time the saving costs against "
+               "the stops it takes away. What saving costs is fuel_save_cost, "
+               "seconds a lap per 1% less burn - 0.08 by default (5% less burn "
+               "costs 0.4 s a lap), from published lift-and-coast guidance "
+               "rather than your car, until you time your own.")
     pdf.bullet("The burn gauge - the white line is the burn per lap to "
                "drive to, in %VE and in litres at the actual ratio. The "
                "triangle is your last clean lap: left of the line, in the "
                "green UNDER zone, is good; right, in the red OVER zone, is "
                "too much. The arrow and figure at the top right say by how "
                "much. A dashed tick marks your average.")
-    pdf.bullet("What the target is, in the pill above the gauge: SAVE FUEL "
-               "TO SKIP 1 STOP (blue) when burning at or under the line means "
-               "one stop fewer - only "
+    pdf.bullet("What the target is, in the pill above the gauge: FASTEST: "
+               "SAVE 2 LAPS -30s (blue) when saving to the line is fastest, "
+               "by that much - only "
                "offered when no stint has to stretch by more than two laps "
-               "(fuel_save_max_laps); HOLD THE BURN (yellow) when the plan "
+               "(fuel_save_max_laps); FLAT OUT IS FASTEST when a save would "
+               "cost more than the stop it saves; HOLD THE BURN (yellow) when the plan "
                "you are on only just works; BURN / LAP while burning as now "
                "is fine; FUEL TO SPARE (green) once the tank reaches the flag.")
     pdf.bullet("LAST STOP - FILL TO - the level for the stop that takes you "
@@ -251,7 +269,7 @@ def reading_it(pdf: Pdf) -> None:
         "with what is in the tank now underneath it. At Watkins Glen the "
         "call changed four times with the car in the box; it no longer can.")
     shot(pdf, "manual-pits.png",
-         "IN THE PITS - FILL TO THIS: held from pit entry to pit exit.")
+         "IN THE PITS: held from pit entry to pit exit.")
 
     pdf.subheading("The three tiles")
     pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
@@ -262,11 +280,11 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round. "
                "It reads > FLAG once the tank reaches the line.")
-    pdf.bullet("TYRE CHANGE PLANNED or NO TYRE CHANGE PLANNED - whether the stop is "
-               "planned with a tyre change, and what that adds to it "
-               "(+13s MEASURED x2). Read from the game's pit menu - FROM "
-               "PIT MENU - so set tyres there as usual. Only when the menu "
-               "cannot be read does it say PRESS T TO SWITCH, and T decides.")
+    pdf.bullet("TYRE CHANGE or NO TYRE CHANGE - whether the stop is planned "
+               "with a tyre change, and what that adds to it (+13s). Read "
+               "from the game's pit menu - PIT MENU - so set tyres there as "
+               "usual. Only when the menu cannot be read does it say T TO "
+               "SWITCH, and T decides.")
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
@@ -299,14 +317,14 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.subheading("The title bar")
     pdf.para(
-        "Top right is the pit lane time in force, e.g. \"LANE 29s "
-        "SPA-FRANCORCHAMPS\" or \"LANE 30s MEASURED x2\", next to the "
-        "actual fuel ratio. If it turns yellow and says \"TRACK NOT "
-        "RECOGNISED\", the app fell back to the generic figure from your "
+        "Top right is the pit lane time in force, e.g. \"PITLANE 29s\", next "
+        "to the actual fuel ratio; the console says where it came from. If "
+        "it turns yellow and says \"UNKNOWN TRACK\", the app fell back to the generic figure from your "
         "config and the stop is costed with a number that is not this "
         "circuit's - until your first stop there measures it. Top left, next "
-        "to the name, is how exposed the lap count is: SETTLED, LIKELY, "
-        "MARGINAL or COIN FLIP.")
+        "to the name, is how exposed the lap count is: LAP COUNT SURE, EXTRA LAP "
+        "UNLIKELY (under 5%), EXTRA LAP POSSIBLE (under 35%) or EXTRA LAP "
+        "50/50 - and TOO EARLY TO TELL while the flag is still far off.")
 
     pdf.subheading("When there is no stop left")
     pdf.para(
@@ -316,7 +334,7 @@ def reading_it(pdf: Pdf) -> None:
         "and the RISKY column disappears - there is no load left to gamble "
         "on.")
     shot(pdf, "manual-finish.png",
-         "TO FINISH - NEED: the energy the run to the line costs, not a level "
+         "NEED TO FINISH: the energy the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")
     pdf.para(
         "The last lap or two are run on a clock reading zero, which is normal "
@@ -342,9 +360,9 @@ def reading_it(pdf: Pdf) -> None:
         "\"The LMP2 tank\" is not one number: the two types differ by 12 "
         "litres, a fifth of a tank, and only the 63 has been confirmed by the "
         "game itself. The other two are believed rather than measured, so "
-        "check the small print before trusting a stint.")
+        "check the console (run.bat --console) before trusting a stint.")
     pdf.para(
-        "The small print says which tank the plan was built on: \"(LMP2 spec)\" "
+        "The console's Tank line says which tank the plan was built on: \"(LMP2 spec)\" "
         "is the figure for that class, \"(car)\" came from the game itself "
         "and is the one to trust, \"(LMP2)\" matched an entry of your own, and "
         "\"(config)\" means nothing could size this car - the app warns you "
@@ -362,11 +380,11 @@ def reading_it(pdf: Pdf) -> None:
         "L, which tells you everything except the number to type into the pit "
         "menu.")
 
-    pdf.subheading("The small print")
-    pdf.para("Press d for everything the numbers were worked out from, and "
-             "why the call was made. The window grows taller to fit it and "
-             "shrinks back when you press d again.")
-    shot(pdf, "manual-details.png", "")
+    pdf.subheading("Everything behind the numbers")
+    pdf.para("The overlay keeps its labels short so the type can be big. "
+             "What the numbers were worked out from - pace, ratio, refuel "
+             "rate, where the lane and tyre times came from, the leader's "
+             "stops - is printed by run.bat --console.")
 
 
 def keys(pdf: Pdf) -> None:
@@ -377,17 +395,16 @@ def keys(pdf: Pdf) -> None:
                     "will actually use."),
         ("[  /  ]", "Lower / raise the confidence level. It can only ever ADD "
                     "laps beyond the extra one, never argue one away."),
-        ("d", "Show / hide the small print."),
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
         ("t", "Only when the pit menu cannot be read: tyres at the stops "
               "ahead, cycling none, 4 tyres, 2 tyres, none. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
               "own measured tyre changes, this race or earlier ones, or 13 s until "
-              "there are any. The third tile says which: TYRE CHANGE PLANNED or "
-              "NO TYRE CHANGE PLANNED."),
+              "there are any. The third tile says which: TYRE CHANGE or NO TYRE "
+              "CHANGE."),
         ("drag", "Move the window."),
-        ("q  or Esc", "Quit. The window position is saved."),
+        ("q  or Esc", "Quit."),
     ]
     for key, what in rows:
         pdf.need(30)
@@ -431,7 +448,7 @@ def choices(pdf: Pdf) -> None:
     pdf.subheading("The tank level is read from the game, not computed")
     pdf.para(
         "The ratio only ever converts an AMOUNT of energy into litres. What is "
-        "in the tank right now is measured. In the small print, \"=\" means "
+        "in the tank right now is measured. In the console, \"=\" means "
         "the game reported the litres and \"~\" means they had to be derived.")
 
     pdf.subheading("The headline is a level to fill TO, not an amount to add")
@@ -572,10 +589,10 @@ def assumptions(pdf: Pdf) -> None:
         "tyre stop lasts the fuelling plus the tyre change: about 13 s for "
         "all four, 5 s for two. Whether tyres are changed is read from the "
         "game's pit menu, so set them there as you normally would: the third "
-        "tile follows - TYRE CHANGE PLANNED, with 2 TYRES when only two - "
+        "tile follows - TYRE CHANGE, with 2 TYRES when only two - "
         "and the stop is charged the tyre change on top of its fuelling. The "
         "menu is only read, never changed. If it cannot be read, the tile "
-        "says PRESS T TO SWITCH and T decides instead. The fuel still covers a "
+        "says T TO SWITCH and T decides instead. The fuel still covers a "
         "stop without them, in case you leave them on. How long your tyre "
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
@@ -608,7 +625,7 @@ def limits(pdf: Pdf) -> None:
     pdf.bullet("It reads telemetry and does arithmetic. It does not know "
                "about damage, penalties, or a driver change you have not told "
                "it about (other_service_time). Tyres come from the pit "
-               "menu; if the tile says PRESS T TO SWITCH, it cannot read the "
+               "menu; if the tile says T TO SWITCH, it cannot read the "
                "menu, and T stands in.")
     pdf.bullet("Lap-limited races are not the target: everything here assumes "
                "a timed race ending on the leader's crossing.")

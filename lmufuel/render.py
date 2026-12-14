@@ -103,6 +103,32 @@ def burn_unit(est) -> str:
     return {"%VE": "%/lap", "L": "L/lap"}.get(unit, "%/lap")
 
 
+def options_line(o) -> str:
+    """"flat out 2 stops", "save 1 lap 2 stops (2.95/lap)"."""
+    stops = f"{o.stops} stop" + ("" if o.stops == 1 else "s")
+    return f"{option_name(o).lower()} {stops}" + (
+        "" if o.save_laps == 0
+        else f" ({o.target_per_lap:.2f}/lap, {o.net_seconds:+.0f}s)")
+
+
+def option_name(o) -> str:
+    """FLAT OUT, SAVE 1 LAP, SAVE 2 LAPS."""
+    if o.save_laps == 0:
+        return "FLAT OUT"
+    return f"SAVE {o.save_laps} LAP" + ("" if o.save_laps == 1 else "S")
+
+
+def fastest_title(g) -> str:
+    """The pill over the burn gauge: which way of driving is fastest, and
+    by how much against flat out."""
+    if not getattr(g, "options", ()):
+        return save_title(g)
+    o = g.options[g.best]
+    if o.save_laps == 0 or o.stops >= g.stops_left:
+        return "FLAT OUT IS FASTEST"
+    return f"FASTEST: {option_name(o)} {o.net_seconds:+.0f}s"
+
+
 def save_title(g) -> str:
     """"SAVE FUEL TO SKIP 1 STOP": what saving buys, said as what it buys.
 
@@ -177,9 +203,14 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
         line = f"at most {g.hold_per_lap:.2f} {per}  (now {now})"
         note = ("or you will need another stop" if g.stops_left == 0
                 else f"or you will need a stop more than {g.stops_left}")
+    elif sv is not None and sv.feasible and not g.saving_is_fastest:
+        state, title = "flat", "FLAT OUT IS FASTEST"
+        line = (f"saving to {sv.target_per_lap:.2f} {per} would take a stop "
+                f"away but costs more lap time than the stop")
+        note = "fuel_save_cost sets what saving costs"
     elif sv is not None and sv.feasible:
         state = "save"
-        title = save_title(g)
+        title = fastest_title(g)
         line = (f"burn {sv.target_per_lap:.2f} {per} or less  "
                 f"(now {now}, -{sv.save_fraction * 100:.0f}%)")
         note = (f"{sv.laps_per_stint:.1f} laps a stint  -  "
@@ -325,7 +356,7 @@ def advice(plan, ratio: Optional[float] = None,
         # planning estimate, so the energy it implies is one too, and
         # "you can reach the line on this" would be a firmer claim than
         # anything known at this distance.
-        return Advice("info", "TOO EARLY TO CALL THE LAP COUNT",
+        return Advice("info", "TOO EARLY TO CALL",
                       f"{plan.laps_to_flag} laps to go - the level shown is a "
                       f"planning estimate", plan.fill_to)
 
@@ -357,13 +388,13 @@ def advice(plan, ratio: Optional[float] = None,
                       f"no harm).")
         else:
             detail = f"{plan.laps_to_flag} laps, certain. No extra lap possible."
-        return Advice("ok", "LAST STOP - LAP COUNT SETTLED", detail,
+        return Advice("ok", "LAP COUNT SETTLED", detail,
                       plan.fill_to, chance=0.0, chance_text="0%")
 
     nth = f"{plan.laps_to_flag + 1}th"
     # The percentage itself has a cell of its own; the headline just names
     # what it is the chance OF.
-    headline = "LAST STOP - CHANCE OF ONE MORE LAP"
+    headline = "MAYBE ONE MORE LAP"
     odds = dict(chance=p_extra, chance_text=chance_label(p_extra))
 
     if plan.recommended_limited:
@@ -400,18 +431,19 @@ def risk_label(plan) -> tuple[str, str]:
     """How exposed the lap count is, as (word, why)."""
     # Keyed to the chance of an EXTRA lap - the only outcome that strands you.
     # A chance of one fewer costs spare energy, nothing worse, so it never
-    # moves this off SETTLED. This keeps the chip consistent with the advice
+    # moves this off LAP COUNT SURE. The words say what they are about
+    # (the owner, 14 Dec 2026): "SETTLED" or "LIKELY" alone read as riddles. This keeps the chip consistent with the advice
     # band: it cannot read "not in doubt" while the band names a 1% risk.
     if not plan.distribution_available:
-        return "EARLY", "too far from the flag to call the lap count"
+        return "TOO EARLY TO TELL", "too far from the flag to call the lap count"
     p_extra = plan.extra_lap_probability
     if p_extra <= 0.0:
-        return "SETTLED", "no extra lap possible"
+        return "LAP COUNT SURE", "no extra lap possible"
     if p_extra < 0.05:
-        return "LIKELY", "an extra lap is possible but unlikely"
+        return "EXTRA LAP UNLIKELY", "an extra lap is possible but unlikely"
     if p_extra < 0.35:
-        return "MARGINAL", "a real chance of one more lap"
-    return "COIN FLIP", "the extra lap is as likely as not"
+        return "EXTRA LAP POSSIBLE", "a real chance of one more lap"
+    return "EXTRA LAP 50/50", "the extra lap is as likely as not"
 
 
 def as_litres(ve: Optional[float], ratio: Optional[float]) -> str:
@@ -487,66 +519,6 @@ def later_stops_text(plan) -> str:
     return text + (f" ({later:.0f}s counted)" if later > 0 else "")
 
 
-def detail_lines(plan, est, pit_lane: str = "") -> list[str]:
-    """The small print under the headline, as plain strings.
-
-    Lives here rather than in the window so it can be tested without a display:
-    the overlay is a thin shell over these, and a typo in one used to be
-    invisible until it crashed mid-race.
-
-    `pit_lane` is the lane time in force and where it came from, as the
-    engine words it ("36s Spa-Francorchamps", "45s config").
-    """
-    ratio = est.fuel_ratio
-    on_energy = getattr(est, "uses_energy", True)
-    tank_l, tank_sep = tank_reading(est)
-    unit = "L" if getattr(est, "limit_unit", "") == "L" else "%"
-    per_lap_value = est.limit_per_lap if hasattr(est, "limit_per_lap") \
-        else est.energy_per_lap
-    per_lap = f"{per_lap_value:.2f}" if per_lap_value else "--"
-    if est.energy_provisional:
-        per_lap = "~" + per_lap
-    rate = f"{est.refuel_seconds_per_percent:.2f} s/{unit}" + (
-        f" x{est.refuel_stops_seen}" if est.refuel_measured else " base")
-    if not on_energy:
-        # No virtual energy in this car, so no ratio and nothing to convert:
-        # what the tank holds IS the plan.
-        if getattr(est, "limit_unit", "") == "L":
-            whose = getattr(est, "limit_capacity_from", "") or "config"
-            ratio_txt = f"tank {est.limit_capacity:.0f} L ({whose})"
-        else:
-            ratio_txt = "tank size unknown - set tank_capacity for litres"
-    elif ratio:
-        ratio_txt = f"ratio {ratio:.3f} {est.ratio_source}"
-        if est.ratio_disagreement:
-            ratio_txt += f" != {est.ratio_disagreement[1]:.3f}"
-        elif est.ratio_stale:
-            ratio_txt += " (stale)"
-    else:
-        ratio_txt = "ratio unknown - %VE only"
-    level = (f"energy {est.energy:.1f} %" if on_energy
-             else f"fuel {est.limit_level:.1f} {unit}")
-    return [
-        level
-        + (f"  {tank_sep} {tank_l}" if tank_l and on_energy else "")
-        + f"   use {per_lap} {unit}/lap"
-        + f"   at stop {plan.fuel_at_stop:.1f} {unit}",
-        f"clock {clock(est.time_remaining)}   "
-        f"you {'~' if est.my_pace_estimated else ''}{laptime(est.my_pace)}   "
-        f"leader {'~' if est.leader_pace_estimated else ''}"
-        f"{laptime(est.leader_pace)} ({est.leader_class or '?'})"
-        f"   {leader_stops_text(est)}",
-        f"stop on {ordinal(plan.laps_before_stop)} crossing   "
-        f"can stay out {stay_out_text(plan)} laps   "
-        + ("no stop needed" if plan.finishes_on_this_tank
-           else "last stop" if plan.is_last_stop else later_stops_text(plan)),
-        f"stop {plan.stop_time:.0f}s at {rate}"
-        + (f"   lane {pit_lane}" if pit_lane else "")
-        + f"   {ratio_txt}",
-        leader_energy_text(est),
-    ]
-
-
 def format_readout(r: Readout, width: int = 66) -> str:
     """The whole picture as text - what console mode prints each second."""
     line = "-" * width
@@ -600,6 +572,11 @@ def format_readout(r: Readout, width: int = 66) -> str:
         out.append(f"  STRATEGY  {view.stops} stop(s) left - {view.stops_note}")
         out.append(f"            {view.save_title}: {view.save_line}"
                    + (f" ({view.save_note})" if view.save_note else ""))
+        opts = getattr(p.strategy, "options", ())
+        if opts:
+            out.append("            " + "   ".join(
+                options_line(o) + (" <- FASTEST" if i == p.strategy.best else "")
+                for i, o in enumerate(opts)))
         if view.last_value != "--":
             out.append(f"            LAST STOP fill to {view.last_value} - "
                        f"{view.last_note}")
@@ -676,6 +653,13 @@ def format_readout(r: Readout, width: int = 66) -> str:
         ratio_txt = f"{rv[0]} measured ({rv[1].lower()})"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
+    if not getattr(e, "uses_energy", True):
+        # No virtual energy: the tank IS the plan, so say whose size it is.
+        if getattr(e, "limit_unit", "") == "L":
+            whose = getattr(e, "limit_capacity_from", "") or "config"
+            out.append(f"  Tank {e.limit_capacity:.0f} L ({whose})")
+        else:
+            out.append("  Tank size unknown - set tank_capacity for litres")
     out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")
     if e.leader_stops_uncertain:
         out.append("    ...too close to call - the odds count one more stop "

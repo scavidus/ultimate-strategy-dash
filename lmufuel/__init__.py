@@ -1,3 +1,5 @@
 """Last-stop fuel calculator for timed Le Mans Ultimate endurance races."""
 
-__version__ = "1.0.0"
+# MAJOR.MINOR.PATCH - see docs/CHANGELOG.md. Every change that reaches the
+# app bumps this and adds a changelog entry in the same commit.
+__version__ = "3.0.0"

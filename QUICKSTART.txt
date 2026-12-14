@@ -44,8 +44,8 @@ REST API is on localhost, so it cannot watch the game from another machine.
      LMP3        100 L   believed, not measured
 
    "The LMP2 tank" is NOT one number - the two types differ by 12 litres,
-   a fifth of a tank. Check the small print under the big number, which
-   says which tank the plan actually used:
+   a fifth of a tank. Check the console (run.bat --console), whose Tank
+   line says which tank the plan actually used:
 
      tank 63 L (LMP2 spec)   the figure for that class above. Good.
      tank 63 L (car)         the game itself reported it. Better.
@@ -93,7 +93,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
 ---------------------------------
    practice.bat
 
-   The window is marked PRACTICE - SIMULATED RACE in red while it runs, so it
+   The window is marked PRACTICE in red while it runs, so it
    cannot be mistaken for a live session. Practice settings are never written
    to your config: run.bat afterwards goes back to reading the game.
 
@@ -136,13 +136,13 @@ REST API is on localhost, so it cannot watch the game from another machine.
    Keys:
      +  /  -     plan for a stop one lap later / earlier
      [  /  ]     lower / raise the confidence level
-     d           show / hide the small print
      l           pin the leader's remaining stops: auto, 0, 1, 2, auto
-     q  or Esc   quit (saves the window position)
+     t           tyres, only when the pit menu cannot be read
+     q  or Esc   quit
 
    About "l": whether the leader stops again decides a whole lap of yours.
    The app works it out from their own energy - it watches the top five
-   cars' usage over their last five laps - and the small print says which:
+   cars' usage over their last five laps - and the console says which:
 
      stops 0 energy (+2.4 laps)    measured: they reach the flag on this
      stops 1 energy (-2.8 laps)    measured: they cannot, one more stop
@@ -165,12 +165,11 @@ REST API is on localhost, so it cannot watch the game from another machine.
    a tenth and falls all the way round.
 
    Top right of the title bar is the pit lane time being used, e.g.
-   "lane 36s Spa-Francorchamps". If it turns yellow and says "track not
-   recognised", the app fell back to the generic figure from your config -
+   "PITLANE 36s". If it turns yellow and says "unknown track", the app fell back to the generic figure from your config -
    see the pit lane section of README.md.
 
    Near the end, once the tank can reach the line, the big number changes
-   to "TO FINISH - NEED": the %VE the rest of the race costs, not a level
+   to "NEED TO FINISH": the %VE the rest of the race costs, not a level
    to set in the pit menu. The RISKY column disappears with it.
 
    The number to read is the big one: the % VE to FILL TO - the level you
@@ -210,7 +209,7 @@ WHAT THE TWO MARGINS MEAN
 
 IF run.bat SHOWS A SIMULATED RACE
 ---------------------------------
-   The overlay marks practice runs PRACTICE - SIMULATED RACE in red. If you
+   The overlay marks practice runs PRACTICE in red. If you
    see that from run.bat, your config file has a stale "source": "sim" in it,
    left by an early version of practice.bat.
 

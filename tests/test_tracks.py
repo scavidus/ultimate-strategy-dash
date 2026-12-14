@@ -173,9 +173,10 @@ class TestInTheEngine(unittest.TestCase):
         r = Engine(Config(source="rest", log_races=False)).readout()
         self.assertFalse(any("pit lane" in w for w in r.warnings))
 
-    def test_the_small_print_shows_the_lane_in_force(self):
+    def test_the_console_shows_the_lane_in_force(self):
+        from lmufuel.app import Readout
         from lmufuel.estimator import Estimate
-        from lmufuel.render import detail_lines
+        from lmufuel.render import format_readout
         from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
         plan = plan_stop(now=0.0, time_remaining=1800.0,
                          leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
@@ -184,9 +185,11 @@ class TestInTheEngine(unittest.TestCase):
                          mc_runs=100, seed=3)
         est = Estimate(ok=True, energy=26.7, energy_per_lap=7.5, my_pace=232.0,
                        leader_pace=208.0, time_remaining=1800.0)
-        text = " ".join(detail_lines(plan, est, "36s Spa-Francorchamps"))
-        self.assertIn("lane 36s Spa-Francorchamps", text)
-        self.assertNotIn("lane", " ".join(detail_lines(plan, est)))
+        text = format_readout(Readout(ok=True, plan=plan, estimate=est,
+                                      pit_lane_text="36s Spa-Francorchamps"))
+        self.assertIn("Pit lane 36s Spa-Francorchamps", text)
+        self.assertNotIn("Pit lane", format_readout(
+            Readout(ok=True, plan=plan, estimate=est)))
 
 
 if __name__ == "__main__":

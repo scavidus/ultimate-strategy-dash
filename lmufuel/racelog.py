@@ -16,6 +16,8 @@ import os
 import time
 from typing import Any, Callable, Optional
 
+from . import __version__
+
 
 def default_log_dir() -> str:
     appdata = os.environ.get("APPDATA")
@@ -97,6 +99,9 @@ class RaceLog:
         """Everything a post-mortem needs, flat, one line's worth."""
         out: dict[str, Any] = {
             "t": round(time.time(), 1),
+            # Which version made the plan: a log read months later must say
+            # which rules it was made under.
+            "app": __version__,
             "ok": bool(r.ok),
             "status": r.status,
             "lane": getattr(r, "pit_lane_text", ""),

@@ -199,15 +199,9 @@ class TestTheWholePlan(unittest.TestCase):
                         r.warnings)
 
     def test_the_display_lines_come_out_in_litres(self):
-        from lmufuel.render import (advice, detail_lines, fill_second_line,
-                                    fill_unit)
+        from lmufuel.render import advice, fill_second_line, fill_unit
         r = self.readout()
         self.assertEqual(fill_unit(r.estimate), "L")
-        text = " ".join(detail_lines(r.plan, r.estimate))
-        self.assertIn("fuel ", text)
-        self.assertIn("L/lap", text)
-        self.assertIn("tank 75 L", text)
-        self.assertNotIn("%VE", text)
         # The second line says how full that leaves the tank, since litres
         # are already the headline.
         self.assertIn("% of the tank", fill_second_line(r.plan.fill_to, r.estimate))
@@ -224,9 +218,9 @@ class TestTheWholePlan(unittest.TestCase):
         self.assertEqual(fill_unit(r.estimate), "% VE")
 
     def test_the_screen_says_whose_tank_it_planned_on(self):
-        from lmufuel.render import detail_lines
+        from lmufuel.render import format_readout
         r = self.readout(capacity=75.0, capacity_from="LMP2")
-        self.assertIn("tank 75 L (LMP2)", " ".join(detail_lines(r.plan, r.estimate)))
+        self.assertIn("Tank 75 L (LMP2)", format_readout(r))
 
     def test_a_class_nobody_could_size_is_warned_about_not_planned_around(self):
         # Landing on the class-agnostic figure means neither the game, the

@@ -204,7 +204,7 @@ class TestItReachesThePlan(unittest.TestCase):
             r = eng.readout()
         self.assertEqual(r.estimate.leader_stops_basis, "energy")
         self.assertFalse(r.estimate.leader_stops_uncertain)
-        self.assertFalse(any("in doubt" in n for n in r.plan.notes), r.plan.notes)
+        self.assertFalse(any("unsure" in n for n in r.plan.notes), r.plan.notes)
 
 
 if __name__ == "__main__":

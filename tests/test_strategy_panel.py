@@ -121,7 +121,7 @@ class TestStrategyView(unittest.TestCase):
         v = strategy_view(plan(96.0, 7100.0), estimate(laps_done=4))
         self.assertEqual(v.stops, "2")
         self.assertEqual(v.save_state, "save")
-        self.assertEqual(v.save_title, "SAVE FUEL TO SKIP 1 STOP")
+        self.assertEqual(v.save_title, "FASTEST: SAVE 2 LAPS -50s")
         self.assertIn("%/lap or less", v.save_line)
         self.assertIn("saves about", v.save_note)
         self.assertEqual(v.last_state, "projected")
@@ -471,14 +471,14 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 if c.type(i) == "text"]
 
     def test_a_stop_to_save_is_lit_in_blue(self):
-        from lmufuel.ui import STRAT, TINT
+        from lmufuel.ui import ON_COLOUR, STRAT
         p = plan(96.0, 7100.0)
         app = self.show(p, estimate(laps_done=4, burn_ratio=0.97,
                                     menu_ratio=0.99))
         self.assertEqual(app.lbl_stops.cget("text"), "2")
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "SAVE FUEL TO SKIP 1 STOP")
-        self.assertEqual(app.lbl_burn_mode.cget("fg"), STRAT)
-        self.assertEqual(app.lbl_burn_mode.cget("bg"), TINT[STRAT])
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "FASTEST: SAVE 2 LAPS -50s")
+        self.assertEqual(app.lbl_burn_mode.cget("fg"), ON_COLOUR)
+        self.assertEqual(app.lbl_burn_mode.cget("bg"), STRAT)
         # The target on the gauge, in %VE and in litres - at the ratio the
         # car actually runs at, not the pit menu's.
         target = p.strategy.save.target_per_lap
@@ -487,7 +487,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertIn(f"{target:.2f} %VE", label[0])
         self.assertIn(f"{target * 0.97:.2f} L", label[0])
         # Not the last stop: the headline is the full tank, and says so.
-        self.assertIn("NOT THE LAST", app.lbl_context.cget("text"))
+        self.assertEqual(app.lbl_context.cget("text"), "NEXT STOP")
 
     def test_the_last_lap_over_the_target_reads_red_and_up(self):
         from lmufuel.ui import BAD, UP
@@ -513,7 +513,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.99))
         self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99")
-        self.assertEqual(app.lbl_ratio.cget("fg"), FG)
+        self.assertEqual(app.lbl_ratio.cget("bg"), FG)
         # A pit menu figure that differs is not shown at all.
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.83))
@@ -548,6 +548,17 @@ class TestTheWindowShowsIt(unittest.TestCase):
         for k in p.strategy.stop_laps:
             self.assertIn(str(20 + k), texts)
         self.assertIn(str(20 + p.strategy.flag_laps), texts)
+
+    def test_a_three_digit_flag_lap_stays_on_the_canvas(self):
+        # It ran off the right edge on the dash screen.
+        p = plan(36.7, 6400.0, frac=0.5)
+        app = self.show(p, estimate(laps_done=140))
+        app.update()
+        c = app.timeline
+        flag = str(140 + p.strategy.flag_laps)
+        item = next(i for i in c.find_all()
+                    if c.type(i) == "text" and c.itemcget(i, "text") == flag)
+        self.assertLessEqual(c.bbox(item)[2], c.winfo_width())
 
     def test_the_last_stop_is_the_headline_and_the_panel_agrees(self):
         from lmufuel.render import fill_percent
@@ -591,6 +602,21 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_last_value.cget("text"), "--")
         self.assertEqual(app.gauge.find_all(), ())
         self.assertEqual(app.timeline.find_all(), ())
+
+    def test_the_stop_saved_is_lit_blue(self):
+        from lmufuel.ui import ON_COLOUR, PANEL, STRAT
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        cells = app.option_cells
+        self.assertEqual([v.cget("text") for _, _, v in cells], ["2 STOPS", "2 STOPS", "1 STOP"])
+        self.assertEqual(cells[0][0].cget("bg"), PANEL)
+        self.assertEqual(cells[2][0].cget("bg"), STRAT)
+        self.assertEqual(cells[2][2].cget("fg"), ON_COLOUR)
+        # Saving is dearer than the stop: flat out is the solid one.
+        app = self.show(plan(96.0, 7100.0, save_cost=2.0), estimate(laps_done=4))
+        self.assertEqual(app.option_cells[0][0].cget("bg"), STRAT)
+        self.assertEqual(app.option_cells[2][0].cget("bg"), PANEL)
+        self.assertEqual(app.option_cells[2][2].cget("fg"), STRAT)
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "FLAT OUT IS FASTEST")
 
 
 class TestActualRatio(unittest.TestCase):
@@ -704,3 +730,72 @@ class TestLastLapBurn(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSaveOptions(unittest.TestCase):
+    """Flat out, save 1 lap, save 2 laps a stint: the stops each needs."""
+
+    def test_flat_out_is_the_stops_left(self):
+        g = plan(96.0, 7100.0).strategy
+        self.assertEqual([o.save_laps for o in g.options], [0, 1, 2])
+        self.assertEqual(g.options[0].stops, g.stops_left)
+        self.assertEqual(g.options[0].target_per_lap, g.now_per_lap)
+
+    def test_saving_never_needs_more_stops(self):
+        for remaining in (5000.0, 6900.0, 7100.0, 7600.0, 9000.0):
+            with self.subTest(remaining=remaining):
+                stops = [o.stops for o in plan(96.0, remaining).strategy.options]
+                self.assertEqual(stops, sorted(stops, reverse=True))
+
+    def test_it_agrees_with_the_save_a_stop_offer(self):
+        # Within two laps a stint: the two-lap option drops the stop.
+        g = plan(96.0, 7100.0).strategy
+        self.assertTrue(g.save.feasible)
+        self.assertEqual(g.options[2].stops, g.save.stops)
+        self.assertLess(g.options[2].target_per_lap, g.now_per_lap)
+        # More than two laps a stint: no option drops it.
+        g = plan(96.0, 7600.0).strategy
+        self.assertFalse(g.save.feasible)
+        self.assertEqual(g.options[2].stops, g.stops_left)
+
+    def test_the_console_names_them(self):
+        from lmufuel.render import options_line
+        g = plan(96.0, 7100.0).strategy
+        self.assertEqual(options_line(g.options[0]), "flat out 2 stops")
+        self.assertTrue(options_line(g.options[2]).startswith("save 2 laps 1 stop ("))
+
+
+
+class TestFastestOption(unittest.TestCase):
+    """Which of flat out / save 1 / save 2 gets to the flag first."""
+
+    def test_a_cheap_save_that_drops_a_stop_is_fastest(self):
+        g = plan(96.0, 7100.0).strategy
+        best = g.options[g.best]
+        self.assertEqual(best.save_laps, 2)
+        self.assertLess(best.stops, g.stops_left)
+        self.assertLess(best.net_seconds, 0.0)
+        self.assertTrue(g.saving_is_fastest)
+        self.assertEqual(g.target_per_lap, (best.target_per_lap, "save"))
+
+    def test_a_save_dearer_than_the_stop_loses_to_flat_out(self):
+        g = plan(96.0, 7100.0, save_cost=2.0).strategy
+        self.assertEqual(g.best, 0)
+        self.assertGreater(g.options[2].net_seconds, 0.0)
+        self.assertFalse(g.saving_is_fastest)
+        self.assertNotEqual(g.target_per_lap[1], "save")
+        from lmufuel.render import fastest_title
+        self.assertEqual(fastest_title(g), "FLAT OUT IS FASTEST")
+
+    def test_with_nothing_to_gain_flat_out_is_called(self):
+        # No option takes a stop away: saving buys nothing.
+        g = plan(96.0, 7600.0).strategy
+        self.assertEqual(g.best, 0)
+        self.assertTrue(all(o.net_seconds == 0.0 for o in g.options))
+
+    def test_on_a_tie_the_least_saving_wins(self):
+        for remaining in (5000.0, 6900.0, 7100.0, 9000.0):
+            g = plan(96.0, remaining).strategy
+            best = g.options[g.best]
+            for o in g.options[:g.best]:
+                self.assertGreater(o.net_seconds, best.net_seconds - 1e-6)
