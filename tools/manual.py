@@ -243,7 +243,10 @@ def reading_it(pdf: Pdf) -> None:
                "costs 0.4 s a lap), from published lift-and-coast guidance "
                "rather than your car, until you time your own. When saving is "
                "fastest, the stops, timeline and fills all follow the saving "
-               "plan; a save that takes no stop away is greyed.")
+               "plan; a save that takes no stop away is greyed. LAPS OF FUEL "
+               "stays at the burn you are on now, and a save that removes "
+               "your last stop reads NO STOP IF YOU SAVE, in blue. The last "
+               "cell is the most saving you allow (fuel_save_max_laps).")
     pdf.bullet("The burn gauge - the white line is the burn per lap to "
                "drive to, in %VE and in litres at the actual ratio. The "
                "triangle is your last clean lap: left of the line, in the "

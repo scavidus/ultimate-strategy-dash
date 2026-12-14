@@ -184,6 +184,16 @@ class RaceLog:
                     out["save"] = [round(g.save.target_per_lap, 3),
                                    round(g.save.laps_per_stint, 2),
                                    g.save.feasible]
+                if g.options:
+                    # The ways to run it, which was called fastest, and
+                    # whether THIS plan was built at that saving burn - a
+                    # followed save must not read as a flat-out plan.
+                    out["opts"] = [[o.save_laps, o.stops,
+                                    round(o.target_per_lap, 3),
+                                    round(o.net_seconds, 1)] for o in g.options]
+                    out["best"] = g.best
+                    out["follow_save"] = g.following_save
+                    out["burn_now"] = round(g.now_per_lap, 3)
                 if g.last_stop is not None:
                     out["last_fill"] = [g.last_stop.crossing,
                                         round(g.last_stop.fill_to, 1)]

@@ -10,6 +10,23 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.1.1 — 2026-12-14
+
+From a second logic sweep: a followed fuel save is never stated as fact.
+
+- When saving removes your last stop the screen says `NO STOP IF YOU SAVE`
+  in blue, not `NO STOP NEEDED`: at the burn you are on, there still is one.
+- LAPS OF FUEL is always the tank at the burn you are on now. With a save
+  followed it read up to a lap and a half more than the tank would do.
+- The strategy cells respect `fuel_save_max_laps`: the last cell is your
+  limit (`SAVE 4 LAPS` if you allow four; two cells if you allow one), and
+  no save beyond it is offered or followed.
+- The console says what the screen says (`FASTEST: SAVE 2 LAPS`, not `HOLD
+  YOUR BURN`), and the race log records the three options, which was
+  fastest and whether the plan follows a save.
+- With fuel to spare and no stop left the burn gauge is grey: there is
+  nothing to drive to. The waiting screen no longer says `SAFE - FILL TO`.
+
 ## 3.1.0 — 2026-12-14
 
 From a logic sweep of the display: every part of it now tells the same story.

@@ -24,7 +24,8 @@ from .config import Config
 from .render import (advice, fill_percent, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
-                     chance_label, fastest_title, save_title, stay_out_text,
+                     chance_label, fastest_title, option_name, save_title,
+                     stay_out_text,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -438,7 +439,6 @@ class Overlay(tk.Tk):
         self.f_chance_narrow = font(num, 34)
         self.f_sub = font(txt, 13)
         self.f_advice = font(num, 30)
-        self.f_advice_sub = font(txt, 13)
         self.f_tile_val = font(num, 44)
         self.f_tile_cap = font(num, 14)
         self.f_small = font(txt, 12)
@@ -806,11 +806,7 @@ class Overlay(tk.Tk):
                                    font=self.f_advice, anchor="w", justify="left",
                                    wraplength=DEFAULT_WRAP)
         self.lbl_advice.pack(fill="x", expand=True, padx=self._pad(16),
-                             pady=self._pad(8, 0))
-        self.lbl_advice_why = Label(text_col, text="", bg=PANEL, fg=DIM,
-                                       font=self.f_advice_sub, anchor="w",
-                                       justify="left", wraplength=DEFAULT_WRAP)
-        self.lbl_advice_why.pack(fill="x", padx=self._pad(16), pady=self._pad(0, 8))
+                             pady=self._pad(8))
 
     def _show_split(self, on: bool) -> None:
         """Show or hide the RISKY column, and size the numbers to fit."""
@@ -1017,7 +1013,7 @@ class Overlay(tk.Tk):
         self.lbl_add.config(text="--", fg=DIM)
         self.lbl_litres.config(text="")
         self.lbl_laps.config(text="")
-        self.lbl_tag.config(text="SAFE - FILL TO", fg=DIM)
+        self.lbl_tag.config(text="", fg=DIM)       # no plan, no fill to name
         self._pill(self.lbl_risk, "", DIM)
         self._set_advice(None, status)
         self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
@@ -1086,7 +1082,9 @@ class Overlay(tk.Tk):
             caption += f"  >  {laps_likely_text(p)} likely"
         self._set_tile(self.tile_laps, laps_covered_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
-        if p.finishes_on_this_tank:
+        g_ = getattr(p, "strategy", None)
+        only_saving = g_ is not None and g_.only_if_saving
+        if p.finishes_on_this_tank and not only_saving:
             self._set_tile(self.tile_stay, stay_out_text(p),
                            "LAPS OF FUEL  >  FLAG", GOOD)
         elif stay < 0.05:
@@ -1110,6 +1108,9 @@ class Overlay(tk.Tk):
             self.lbl_laps.config(
                 text=f"in tank {r.pit_level:.0f}{'' if unit == '%' else ' '}{unit}",
                 fg=FG)
+        elif tip.to_finish and g is not None and g.only_if_saving:
+            # True only at the saving burn: a condition, in strategy blue.
+            self.lbl_context.config(text="NO STOP IF YOU SAVE", fg=STRAT)
         elif tip.to_finish:
             self.lbl_context.config(text="NO STOP LEFT", fg=SAFE)
         elif not p.is_last_stop:
@@ -1141,7 +1142,8 @@ class Overlay(tk.Tk):
             self.gauge.delete("all")
             return
         self.lbl_stops.config(text=str(g.stops_left),
-                              fg=GOOD if g.stops_left == 0 else FG)
+                              fg=STRAT if g.only_if_saving else
+                              GOOD if g.stops_left == 0 else FG)
         self.lbl_stops_cap.config(text="STOP" if g.stops_left == 1 else "STOPS")
         self._set_burn(g, e)
         self._set_options(g)
@@ -1180,7 +1182,14 @@ class Overlay(tk.Tk):
         # is no choice at all: grey text and no box, so the real choice
         # stands out.
         flat = opts[0].stops
+        for i, (cell, _, _) in enumerate(self.option_cells):
+            # Fewer than three when the save limit allows fewer.
+            if i < len(opts):
+                cell.grid()
+            else:
+                cell.grid_remove()
         for i, ((cell, cap, val), o) in enumerate(zip(self.option_cells, opts)):
+            cap.config(text=option_name(o))
             edge = EDGE
             if i == g.best:
                 bg, fg, cfg, edge = STRAT, ON_COLOUR, ON_COLOUR, STRAT
@@ -1355,8 +1364,12 @@ class Overlay(tk.Tk):
         block = label_h + bar + int(3 * s) + int(1.3 * tri)
         top = max(label_h, (h - block) // 2 + label_h)
         xt = x_at(target)
-        c.create_rectangle(pad, top, xt, top + bar, fill=ZONE_GOOD, outline="")
-        c.create_rectangle(xt, top, w - pad, top + bar, fill=ZONE_BAD,
+        # Fuel to spare and no stop left: there is nothing to drive to, so no
+        # side of the line is good or bad - the bar is grey.
+        under, over = ((ZONE_OFF, ZONE_OFF) if mode == "free"
+                       else (ZONE_GOOD, ZONE_BAD))
+        c.create_rectangle(pad, top, xt, top + bar, fill=under, outline="")
+        c.create_rectangle(xt, top, w - pad, top + bar, fill=over,
                            outline="")
         # No UNDER / OVER words (the owner, 14 Dec 2026): green and red say it.
         # The average the plan is built on: a small hollow tick.
@@ -1409,7 +1422,7 @@ class Overlay(tk.Tk):
         # The text column wraps around the cell, not across it.
         width = wrap_width(self._window_width()) - self.cell_size - 16
         if tip is None:
-            self._paint_advice(DIM, waiting_text, "", "--", width)
+            self._paint_advice(DIM, waiting_text, "--", width)
             return
         # The why is not shown: the headline and the number say what to do,
         # and a paragraph is not read at a glance.
@@ -1424,9 +1437,9 @@ class Overlay(tk.Tk):
             colour = pill_colour(plan)
         else:
             chance, colour = "--", FG
-        self._paint_advice(colour, tip.headline, "", chance, width)
+        self._paint_advice(colour, tip.headline, chance, width)
 
-    def _paint_advice(self, level_colour, headline, detail, chance,
+    def _paint_advice(self, level_colour, headline, chance,
                       width: Optional[int] = None) -> None:
         if width is None:
             width = wrap_width(self._window_width()) - self.cell_size - 16
@@ -1434,13 +1447,6 @@ class Overlay(tk.Tk):
         self.advice_text_col.config(bg=PANEL)
         self.chance_cell.config(bg=PANEL)
         self.lbl_advice.config(text=headline, bg=PANEL, fg=FG, wraplength=width)
-        self.lbl_advice_why.config(text=detail, bg=PANEL, fg=DIM, wraplength=width)
-        # No why, no line for it: the headline sits in the middle of the band.
-        if detail and not self.lbl_advice_why.winfo_manager():
-            self.lbl_advice_why.pack(fill="x", padx=self._pad(16),
-                                     pady=self._pad(0, 8))
-        elif not detail and self.lbl_advice_why.winfo_manager():
-            self.lbl_advice_why.pack_forget()
         font = self.f_chance if len(chance) <= 3 else self.f_chance_narrow
         self.lbl_chance.config(text=chance, bg=PANEL, fg=level_colour, font=font)
 

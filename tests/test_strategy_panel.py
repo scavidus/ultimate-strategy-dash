@@ -685,6 +685,42 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_chance.cget("text"), "--")
 
 
+    def test_a_save_that_removes_the_last_stop_is_blue_and_conditional(self):
+        from lmufuel.ui import STRAT
+        p = fastest(60.0, 2080.0)
+        app = self.show(p)
+        self.assertEqual(app.lbl_context.cget("text"), "NO STOP IF YOU SAVE")
+        self.assertEqual(app.lbl_context.cget("fg"), STRAT)
+        self.assertEqual(app.lbl_stops.cget("fg"), STRAT)
+        self.assertEqual(app.lbl_advice.cget("text"), "NO STOP IF YOU SAVE")
+        # The tile is the tank at today's burn - not "reaches the flag".
+        self.assertEqual(app.tile_stay[1].cget("text"), "LAPS OF FUEL")
+        self.assertEqual(app.options_row.winfo_manager(), "pack")
+
+    def test_a_tighter_save_limit_shows_fewer_cells(self):
+        app = self.show(fastest(96.0, 7100.0, max_save_laps=1.0))
+        self.assertEqual(app.option_cells[2][0].winfo_manager(), "")
+        app = self.show(fastest(96.0, 7600.0, max_save_laps=4.0))
+        self.assertEqual(app.option_cells[2][0].winfo_manager(), "grid")
+        self.assertEqual(app.option_cells[2][1].cget("text"), "SAVE 4 LAPS")
+
+    def test_fuel_to_spare_has_no_red_on_the_gauge(self):
+        from lmufuel.ui import ZONE_BAD, ZONE_GOOD
+        p = plan(96.0, 1500.0)
+        self.assertEqual(p.strategy.target_per_lap[1], "free")
+        app = self.show(p)
+        app.update()
+        c = app.gauge
+        fills = {c.itemcget(i, "fill") for i in c.find_all()
+                 if c.type(i) == "rectangle"}
+        self.assertTrue(fills)
+        self.assertFalse(fills & {ZONE_BAD, ZONE_GOOD})
+
+    def test_waiting_names_no_fill(self):
+        self.app._render(Readout(ok=False, status="waiting for your lap time"))
+        self.assertEqual(self.app.lbl_tag.cget("text"), "")
+
+
 class TestActualRatio(unittest.TestCase):
     """The ratio the car runs at, never the pit menu's when there is better."""
 
@@ -910,3 +946,49 @@ class TestTheDisplayFollowsTheFastestPlan(unittest.TestCase):
         self.assertEqual(g.stops_left, 1)
         from lmufuel.render import fastest_title
         self.assertTrue(fastest_title(g).startswith("FASTEST: SAVE 2 LAPS"))
+
+
+class TestASaveIsNeverStatedAsFact(unittest.TestCase):
+    """Second logic sweep (14 Dec 2026): what a followed save promises."""
+
+    # 60% aboard, ~35 minutes: one stop flat out, none if 8% is saved.
+    def test_no_stop_is_said_as_a_condition(self):
+        from lmufuel.render import advice
+        flat, p = plan(60.0, 2080.0), fastest(60.0, 2080.0)
+        g = p.strategy
+        self.assertEqual(flat.strategy.stops_left, 1)
+        self.assertTrue(g.only_if_saving)
+        self.assertEqual(advice(p, 0.99, 0.10, "%").headline, "NO STOP IF YOU SAVE")
+        # Without a save in it, it is still said plainly.
+        self.assertFalse(plan(96.0, 1500.0).strategy.only_if_saving)
+        self.assertEqual(advice(plan(96.0, 1500.0), 0.99, 0.10, "%").headline,
+                         "NO STOP NEEDED")
+
+    def test_laps_of_fuel_stay_at_the_burn_you_are_on(self):
+        for fuel, rem in ((60.0, 2080.0), (96.0, 7100.0)):
+            flat, p = plan(fuel, rem), fastest(fuel, rem)
+            self.assertTrue(p.strategy.following_save)
+            self.assertEqual(p.laps_can_stay_out, flat.laps_can_stay_out)
+
+    def test_the_options_respect_the_save_limit(self):
+        # A 1.5-lap save: not within a limit of one lap a stint.
+        g = fastest(96.0, 7100.0, max_save_laps=1.0).strategy
+        self.assertEqual([o.save_laps for o in g.options], [0, 1])
+        self.assertFalse(g.following_save)
+        # A 3.5-lap save: offered again when the limit is four.
+        g = fastest(96.0, 7600.0, max_save_laps=4.0).strategy
+        self.assertEqual([o.save_laps for o in g.options], [0, 1, 4])
+        self.assertLess(g.options[2].stops, g.options[0].stops)
+        from lmufuel.render import option_name
+        self.assertEqual(option_name(g.options[2]), "SAVE 4 LAPS")
+        # No saving allowed at all: flat out is the only option.
+        g = fastest(96.0, 7100.0, max_save_laps=0.0).strategy
+        self.assertEqual([o.save_laps for o in g.options], [0])
+
+    def test_the_console_says_what_the_screen_says(self):
+        from lmufuel.render import strategy_view
+        v = strategy_view(fastest(96.0, 7100.0), estimate(laps_done=4))
+        self.assertEqual(v.save_state, "save")
+        self.assertTrue(v.save_title.startswith("FASTEST: SAVE 2 LAPS"))
+        v = strategy_view(fastest(60.0, 2080.0), estimate(laps_done=4))
+        self.assertIn("ONLY IF YOU SAVE", v.save_note)

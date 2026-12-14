@@ -302,7 +302,7 @@ class SaveOption:
     """One way to run the rest of the race: flat out, or each stint
     stretched by a lap or two of fuel saving."""
 
-    save_laps: int             # 0 = flat out; else laps each stint stretches
+    save_laps: float           # 0 = flat out; else laps each stint stretches
     stops: int                 # the stops left driving that way
     target_per_lap: float      # the burn that gets there (flat out: today's)
     # Race time against flat out: the lap time the saving costs, less the
@@ -337,6 +337,14 @@ class Strategy:
     # (plan_fastest): the stops, fills and timeline are the saving plan's.
     following_save: bool = False
     flat_stops: int = 0        # the stops flat out, when following_save
+
+    @property
+    def only_if_saving(self) -> bool:
+        """No stop is left ONLY because the plan follows a fuel save: at the
+        burn you are on now there still is one. Never to be shown as a plain
+        "no stop needed"."""
+        return (self.following_save and self.stops_left == 0
+                and self.flat_stops > 0)
 
     @property
     def saving_is_fastest(self) -> bool:
@@ -975,8 +983,14 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             gain = sum(delays.values()) - sum(delays[c] for c in ordered[:k])
             return saved_pct * save_cost * laps - gain
 
+        # Flat out, one lap a stint, and the most you allow (max_save_laps,
+        # 2 by default) - never a save beyond that limit.
+        levels = [0.0]
+        for lv in (1.0, float(max_save_laps)):
+            if 0 < lv <= max_save_laps + 1e-9 and lv not in levels:
+                levels.append(lv)
         opts = []
-        for laps_saved in (0, 1, 2):
+        for laps_saved in levels:
             k = next(k for k in range(stops_left + 1)
                      if need[k][0] <= laps_saved + 1e-9)
             target = b if k == stops_left else need[k][1]
@@ -1070,6 +1084,9 @@ def plan_fastest(**kwargs) -> StopPlan:
             replace(x, stops=g.stops_left) if x.save_laps else x
             for x in g.options), best=0)
         return plan
+    # What the tank does is what it does at the burn you are on, not at the
+    # one you are asked for: LAPS OF FUEL must not flatter a save not yet made.
+    saving.laps_can_stay_out = plan.laps_can_stay_out
     saving.strategy = replace(sg, options=g.options, best=g.best,
                               now_per_lap=g.now_per_lap, save=g.save,
                               following_save=True, flat_stops=g.stops_left)

@@ -115,7 +115,7 @@ def option_name(o) -> str:
     """FLAT OUT, SAVE 1 LAP, SAVE 2 LAPS."""
     if o.save_laps == 0:
         return "FLAT OUT"
-    return f"SAVE {o.save_laps} LAP" + ("" if o.save_laps == 1 else "S")
+    return f"SAVE {o.save_laps:g} LAP" + ("" if o.save_laps == 1 else "S")
 
 
 def fastest_title(g) -> str:
@@ -199,7 +199,16 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
         stops_note = f"next by the end of lap {lap} at the latest"
 
     sv = g.save
-    if g.hold_per_lap is not None and g.hold_per_lap < g.now_per_lap * 1.06:
+    if getattr(g, "saving_is_fastest", False) and getattr(g, "options", ()):
+        # First, as on screen: a followed save is not a "hold".
+        o = g.options[g.best]
+        state, title = "save", fastest_title(g)
+        line = (f"burn {o.target_per_lap:.2f} {per} or less  "
+                f"(now {now}, -{max(0.0, 1 - o.target_per_lap / g.now_per_lap) * 100:.0f}%)")
+        note = (f"{o.stops} stop(s) instead of {g.options[0].stops}  -  "
+                f"saves about {-o.net_seconds:.0f}s"
+                + ("  -  NO STOP ONLY IF YOU SAVE" if g.only_if_saving else ""))
+    elif g.hold_per_lap is not None and g.hold_per_lap < g.now_per_lap * 1.06:
         # The plan you are on only just works: the number to drive to.
         state, title = "hold", "HOLD YOUR BURN"
         line = f"at most {g.hold_per_lap:.2f} {per}  (now {now})"
@@ -367,9 +376,14 @@ def advice(plan, ratio: Optional[float] = None,
         # what I have reach the line". The number shown is the energy the
         # rest of the race costs, covering the extra lap if one is on the
         # cards - not a level to set in a pit menu you will not open.
-        return Advice("ok", "NO STOP NEEDED",
+        # Only because the plan follows a fuel save: at today's burn there
+        # is still a stop. Said as a condition, never as a fact.
+        g = getattr(plan, "strategy", None)
+        saving = g is not None and g.only_if_saving
+        return Advice("ok", "NO STOP IF YOU SAVE" if saving else "NO STOP NEEDED",
                       f"{to_run_text(plan)} laps to run needs "
-                      f"{amount(plan.energy_to_finish)} - the tank has it.",
+                      f"{amount(plan.energy_to_finish)} - the tank has it"
+                      + (" ONLY at the saving burn." if saving else "."),
                       plan.energy_to_finish, to_finish=True,
                       chance=plan.extra_lap_probability,
                       chance_text=chance_label(plan.extra_lap_probability))
@@ -647,7 +661,8 @@ def format_readout(r: Readout, width: int = 66) -> str:
                f"   leader {laptime(e.leader_pace)} (+/-{e.leader_sigma:.1f}s)")
     out.append(f"  Stop on your {ordinal(p.laps_before_stop)} crossing"
                f"   can stay out {stay_out_text(p)} more laps"
-               f"   ({'no stop needed' if p.finishes_on_this_tank else
+               f"   ({'no stop ONLY if you save' if getattr(p.strategy, 'only_if_saving', False) else
+                     'no stop needed' if p.finishes_on_this_tank else
                      'last stop' if p.is_last_stop else later_stops_text(p)})")
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     rv = ratio_view(e)

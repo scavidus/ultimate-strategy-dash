@@ -236,9 +236,8 @@ class TestOverlayRenders(unittest.TestCase):
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
         self.app.update()
-        for label in (self.app.lbl_advice, self.app.lbl_advice_why):
-            self.assertGreaterEqual(int(label.cget("wraplength")), 260,
-                                    "a small wraplength stacks the letters")
+        self.assertGreaterEqual(int(self.app.lbl_advice.cget("wraplength")), 260,
+                                "a small wraplength stacks the letters")
 
     def test_the_waiting_state_says_something_useful(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
@@ -279,8 +278,6 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertIn("LAPS", self.app.lbl_laps.cget("text"))
         self.assertFalse(self.app.col_risky.winfo_manager())      # no gamble shown
         self.assertTrue(self.app.lbl_advice.cget("text"))
-        # The why is not shown: there is no small print any more.
-        self.assertEqual(self.app.lbl_advice_why.cget("text"), "")
         self.assertGreaterEqual(int(self.app.lbl_advice.cget("wraplength")), 260)
         self.assertIn("L", self.app.lbl_litres.cget("text"))
 

@@ -68,7 +68,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   624 tests. UI tests need a display and skip without one.
+tests/                   633 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -365,6 +365,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     never `stops_left`). One colour for how sure the lap count is
     (`ui.pill_colour`): pill, LAPS TO FLAG, EXTRA LAP and the bar's marker.
     The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
+    A followed save is NEVER stated as fact: `Strategy.only_if_saving` ->
+    "NO STOP IF YOU SAVE" (blue), and `laps_can_stay_out` stays the flat-out
+    plan's (the burn you are on). Options are 0, 1 and `fuel_save_max_laps`
+    - never a save beyond the limit. The race log has opts/best/follow_save.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
     line to a sentence, and keep explanations in the console. The last stop is `is_next` only when the
     planned stop really is the last (`not tank_limited`); one stop left but

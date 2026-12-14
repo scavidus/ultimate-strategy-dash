@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.1.0.** What changed in each version:
+**Version 3.1.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/LMU-Fuel-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -198,7 +198,14 @@ Three questions, answered all race long, drawn rather than written:
   **When saving is fastest, the whole display follows it**: the stop count,
   the timeline, the fill and the last-stop fill are planned at the saving
   burn, so a one-stop save shows one stop, not "full tank + 1 more". Hit the
-  burn on the gauge, or the plan does not hold. The console prints each
+  burn on the gauge, or the plan does not hold. Two things stay honest about
+  that: **LAPS OF FUEL is always the tank at the burn you are on now**, and
+  when the save removes your last stop the screen says **`NO STOP IF YOU
+  SAVE`** in blue, never a plain "no stop needed".
+
+  The third cell is the most saving you allow (`fuel_save_max_laps`, 2 by
+  default): set it to 4 and it reads `SAVE 4 LAPS`; set it to 1 and there
+  are only two cells. No save beyond the limit is offered or followed. The console prints each
   option's burn and net time (`save 2 laps 1 stop (2.95/lap, -30s)`).
 
   What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
