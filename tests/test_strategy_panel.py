@@ -453,16 +453,21 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_burn_delta.cget("text"), f"{DOWN} 0.05")
         self.assertEqual(app.lbl_burn_delta.cget("fg"), GOOD)
 
-    def test_the_title_bar_shows_the_actual_ratio(self):
-        from lmufuel.ui import FG, WARN
+    def test_the_title_bar_shows_only_the_measured_ratio(self):
+        from lmufuel.ui import FG
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.99))
         self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99")
         self.assertEqual(app.lbl_ratio.cget("fg"), FG)
+        # A pit menu figure that differs is not shown at all.
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.83))
-        self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99  |  MENU 0.83")
-        self.assertEqual(app.lbl_ratio.cget("fg"), WARN)
+        self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99")
+        # Nor is one that is all there is: no measurement, no ratio on screen.
+        app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.83,
+                                                     burn_from="menu",
+                                                     menu_ratio=0.83))
+        self.assertEqual(app.lbl_ratio.cget("text"), "")
 
     def test_no_last_lap_no_needle(self):
         app = self.show(plan(96.0, 7100.0), estimate(last=None))
@@ -571,15 +576,14 @@ class TestActualRatio(unittest.TestCase):
         self.assertAlmostEqual(e.burn_ratio, 0.83, places=2)
         self.assertEqual(e.menu_ratio, 0.95)
 
-    def test_the_screen_says_actual_and_flags_the_menu(self):
+    def test_the_screen_shows_the_measured_ratio_only(self):
         from lmufuel.render import ratio_view
-        self.assertEqual(ratio_view(estimate(burn_ratio=0.97, menu_ratio=0.97)),
-                         ("0.97", "API", None))
         self.assertEqual(ratio_view(estimate(burn_ratio=0.97, menu_ratio=0.83)),
-                         ("0.97", "API", "0.83"))
-        self.assertEqual(ratio_view(estimate(burn_ratio=0.83, burn_from="menu",
-                                             menu_ratio=0.83)),
-                         ("0.83", "MENU", None))
+                         ("0.97", "API"))
+        self.assertEqual(ratio_view(estimate(burn_ratio=0.96, burn_from="burn")),
+                         ("0.96", "BURN"))
+        self.assertIsNone(ratio_view(estimate(burn_ratio=0.83, burn_from="menu",
+                                              menu_ratio=0.83)))
         self.assertIsNone(ratio_view(estimate()))
 
 

@@ -103,11 +103,6 @@ def burn_unit(est) -> str:
     return {"%VE": "%/lap", "L": "L/lap"}.get(unit, "%/lap")
 
 
-# How far the actual ratio may sit from the pit menu's before it is worth
-# pointing out: the menu's own resolution is a hundredth.
-RATIO_MISMATCH = 0.02
-
-
 def save_title(g) -> str:
     """"SAVE FUEL TO SKIP 1 STOP": what saving buys, said as what it buys.
 
@@ -119,26 +114,23 @@ def save_title(g) -> str:
     return f"SAVE FUEL TO SKIP {skip} STOP{'' if skip == 1 else 'S'}"
 
 
-def ratio_view(est) -> Optional[tuple[str, str, Optional[str]]]:
-    """The actual fuel ratio for the screen: (value, basis, menu if different).
+def ratio_view(est) -> Optional[tuple[str, str]]:
+    """The measured fuel ratio for the screen: (value, basis), or None.
 
-    "0.97", "API" - litres over VE aboard, as the game reports them;
-    "BURN" - measured from what the car burnt lap by lap;
-    "MENU" - only the pit menu's setting to go on. The menu figure comes
-    back as the third item when the car is not running at it, since the
-    next refuel is metered by the menu, not by the car.
+    "API" - litres over VE aboard, as the game reports them; "BURN" -
+    litres over VE burnt, lap by lap. Measured only: the pit menu's figure
+    is never shown. Nobody sets the ratio - it follows the driving - so a
+    menu figure beside the measured one only invited the question which to
+    believe. Until a measured ratio exists the screen shows none.
     """
     if not getattr(est, "uses_energy", True):
         return None
     ratio = getattr(est, "burn_ratio", None)
-    if ratio is None:
+    basis = {"api": "API", "burn": "BURN"}.get(
+        getattr(est, "burn_ratio_source", ""))
+    if ratio is None or basis is None:
         return None
-    basis = {"api": "API", "burn": "BURN", "menu": "MENU"}.get(
-        getattr(est, "burn_ratio_source", ""), "")
-    menu = getattr(est, "menu_ratio", None)
-    other = (f"{menu:.2f}" if basis != "MENU" and menu is not None
-             and abs(menu - ratio) >= RATIO_MISMATCH else None)
-    return f"{ratio:.2f}", basis, other
+    return f"{ratio:.2f}", basis
 
 
 def lap_number(est, crossing: int) -> int:
@@ -681,8 +673,7 @@ def format_readout(r: Readout, width: int = 66) -> str:
     ratio_txt = f"{ratio:.3f} ({e.ratio_source})" if ratio else "unknown"
     rv = ratio_view(e)
     if rv is not None:
-        ratio_txt = (f"{rv[0]} actual ({rv[1].lower()})"
-                     + (f", pit menu {rv[2]}" if rv[2] else ""))
+        ratio_txt = f"{rv[0]} measured ({rv[1].lower()})"
     out.append(f"  Fuel ratio {ratio_txt}"
                + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
     out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")

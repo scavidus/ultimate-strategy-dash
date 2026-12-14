@@ -130,8 +130,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     ("burn"), the menu (`fuel_ratio` from RepairAndRefuel) only as a last
     resort - and only from litres the game reports, never ones derived from
     a ratio. No API field for the actual ratio is known; if `discover` ever
-    finds one, it goes first. The title bar shows it, and the menu's in
-    yellow when they differ by 0.02 or more.
+    finds one, it goes first. The title bar shows it ONLY when measured
+    ("api"/"burn", `render.ratio_view`); the menu figure is never shown -
+    the owner dropped the yellow MENU comparison on 14 Dec 2026, since nobody
+    sets the ratio. It stays only as the litre-conversion last resort.
 2. **The fuel ratio is measured, never configured.** There is no
    `fuel_ratio` setting and there must not be one: nobody sets the ratio. It
    is fuel burnt per %VE, a result of throttle use and driving style, so it

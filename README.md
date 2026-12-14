@@ -115,10 +115,11 @@ says so.
 The title bar shows the ratio you are **actually running**, as
 `RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
 reports both. Failing that it is worked out from your burn (litres a lap over
-%VE a lap) and marked `BURN`, and only as a last resort is it the figure the
-pit menu shows, marked `MENU`. When the pit menu's figure differs from the
-measured one both are shown — `RATIO 0.99 | MENU 0.83`, in yellow — and every
-litre figure on the overlay, the burn target included, uses the measured one.
+%VE a lap) and marked `BURN`. Only measured ratios are shown: until there is
+one, the title bar shows none. The pit menu's ratio figure is never shown.
+Every litre figure on the overlay, the burn target included, uses the
+measured ratio; the pit menu's figure is used only to convert litres before
+anything has been measured.
 
 ### What the ratio is and is not used for
 

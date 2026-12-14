@@ -125,9 +125,10 @@ def installing(pdf: Pdf) -> None:
         "depends on your throttle use and driving style, so it moves as you "
         "drive. The app measures it continuously, and there is no setting "
         "for it. The title bar shows the ratio you are actually running - the "
-        "litres in the tank over the %VE in it - as RATIO 0.99. When the "
-        "figure the pit menu shows differs from it, MENU 0.83 is added in "
-        "yellow; every litre figure on the overlay uses the measured one. The "
+        "litres in the tank over the %VE in it - as RATIO 0.99, or RATIO "
+        "0.99 BURN when worked out from your burn. Only a measured ratio is "
+        "shown, never the pit menu's figure, and every litre figure on the "
+        "overlay uses it. Until one is measured, no ratio is shown. The "
         "small print (d) says where the energy model's ratio came from:")
     pdf.bullet("ratio 0.840 telemetry - the car told us. Good.")
     pdf.bullet("ratio 0.840 observed - worked out exactly from VE and litres "

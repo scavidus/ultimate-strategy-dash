@@ -439,8 +439,7 @@ class Overlay(tk.Tk):
         # recognised, because then the figure is a generic fallback.
         self.lbl_lane = self._label(bar, "", self.f_small, DIM)
         self.lbl_lane.pack(side="right", padx=self._pad(10))
-        # The fuel ratio the car is actually running at, and the pit menu's
-        # when it differs.
+        # The fuel ratio the car is actually running at - measured only.
         self.lbl_ratio = Label(bar, text="", bg=PANEL, fg=FG,
                                   font=self.f_chip, padx=self._pad(8))
         self.lbl_ratio.pack(side="right", padx=self._pad(4))
@@ -847,18 +846,14 @@ class Overlay(tk.Tk):
                      bg=TINT.get(colour, PANEL) if text else PANEL)
 
     def _set_ratio(self, e) -> None:
-        """RATIO 0.99 - and, in yellow, the menu's when it is different."""
+        """RATIO 0.99, measured; nothing until there is a measurement."""
         rv = ratio_view(e) if e is not None else None
         if rv is None:
             self._pill(self.lbl_ratio, "", DIM)
             return
-        value, basis, menu = rv
-        text = f"RATIO {value}" + ("" if basis == "API" else f" {basis}")
-        if menu:
-            # The next refuel is metered at the menu's figure, not the car's.
-            self._pill(self.lbl_ratio, f"{text}  |  MENU {menu}", WARN)
-        else:
-            self._pill(self.lbl_ratio, text, FG)
+        value, basis = rv
+        self._pill(self.lbl_ratio,
+                   f"RATIO {value}" + ("" if basis == "API" else f" {basis}"), FG)
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
