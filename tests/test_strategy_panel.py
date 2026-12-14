@@ -479,13 +479,11 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_burn_mode.cget("text"), "FASTEST: SAVE 2 LAPS -50s")
         self.assertEqual(app.lbl_burn_mode.cget("fg"), ON_COLOUR)
         self.assertEqual(app.lbl_burn_mode.cget("bg"), STRAT)
-        # The target on the gauge, in %VE and in litres - at the ratio the
-        # car actually runs at, not the pit menu's.
+        # The ideal on the gauge, in the unit that limits the stint only
+        # (the owner, 14 Dec 2026): no litres beside %VE.
         target = p.strategy.save.target_per_lap
         label = [t for t in self.gauge_texts() if "%VE" in t]
-        self.assertEqual(len(label), 1)
-        self.assertIn(f"{target:.2f} %VE", label[0])
-        self.assertIn(f"{target * 0.97:.2f} L", label[0])
+        self.assertEqual(label, [f"VE  IDEAL {target:.2f} %VE"])
         # Not the last stop: the headline is the full tank, and says so.
         self.assertEqual(app.lbl_context.cget("text"), "NEXT STOP")
 
@@ -512,12 +510,12 @@ class TestTheWindowShowsIt(unittest.TestCase):
         from lmufuel.ui import FG
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.99))
-        self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99")
+        self.assertEqual(app.lbl_ratio.cget("text"), "FUEL RATIO 0.99")
         self.assertEqual(app.lbl_ratio.cget("bg"), FG)
         # A pit menu figure that differs is not shown at all.
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.99,
                                                      menu_ratio=0.83))
-        self.assertEqual(app.lbl_ratio.cget("text"), "RATIO 0.99")
+        self.assertEqual(app.lbl_ratio.cget("text"), "FUEL RATIO 0.99")
         # Nor is one that is all there is: no measurement, no ratio on screen.
         app = self.show(plan(96.0, 7100.0), estimate(burn_ratio=0.83,
                                                      burn_from="menu",
@@ -709,17 +707,88 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.option_cells[2][0].winfo_manager(), "grid")
         self.assertEqual(app.option_cells[2][1].cget("text"), "SAVE 4 LAPS")
 
-    def test_fuel_to_spare_has_no_red_on_the_gauge(self):
+    def test_the_last_stint_gauge_marks_the_most_the_finish_allows(self):
+        # It was grey, around your own average: nothing to drive to. Now
+        # the line is the limit, so the zones mean something again.
         from lmufuel.ui import ZONE_BAD, ZONE_GOOD
         p = plan(96.0, 1500.0)
-        self.assertEqual(p.strategy.target_per_lap[1], "free")
+        g = p.strategy
+        self.assertEqual(g.stops_left, 0)
+        self.assertEqual(g.target_per_lap, (g.limit_per_lap, "free"))
+        self.assertGreater(g.limit_per_lap, g.now_per_lap)
         app = self.show(p)
         app.update()
         c = app.gauge
         fills = {c.itemcget(i, "fill") for i in c.find_all()
                  if c.type(i) == "rectangle"}
-        self.assertTrue(fills)
-        self.assertFalse(fills & {ZONE_BAD, ZONE_GOOD})
+        self.assertEqual(fills, {ZONE_BAD, ZONE_GOOD})
+        (label,) = c.find_withtag("target")
+        self.assertEqual(c.itemcget(label, "text"),
+                         f"VE  IDEAL {g.limit_per_lap:.2f} %VE")
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
+
+    def test_burning_too_much_to_finish_is_called_out_in_red(self):
+        from lmufuel.render import burn_too_high
+        from lmufuel.ui import BAD
+        p = plan(96.0, 1500.0)
+        limit = p.strategy.limit_per_lap
+        e = estimate(laps_done=20, last=limit * 1.1)
+        e.energy_recent = (limit * 1.1, 3)
+        self.assertIn("burn too high", burn_too_high(p, e))
+        app = self.show(p, e)
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "BURN TOO HIGH")
+        self.assertEqual(app.lbl_burn_mode.cget("bg"), BAD)
+        self.assertEqual(app.lbl_advice.cget("text"), "SAVE FUEL TO REACH THE FLAG")
+        self.assertEqual(app.lbl_burn_delta.cget("fg"), BAD)
+        # Back under it, the warning goes.
+        e.energy_recent = (limit * 0.9, 3)
+        app = self.show(p, e)
+        self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
+        self.assertEqual(app.lbl_advice.cget("text"), "NO STOP NEEDED")
+
+    def gauge_label(self, app):
+        c = app.gauge
+        (item,) = c.find_withtag("target")
+        return c.itemcget(item, "text"), c.itemcget(item, "fill")
+
+    def test_the_gauge_names_what_limits_the_stint(self):
+        from lmufuel.ui import FG, WARN
+        p = plan(96.0, 7100.0, save_cost=2.0)
+        target = p.strategy.target_per_lap[0]
+        # Energy runs out first: as it should be, in white.
+        app = self.show(p, both(energy=60.0, fuel=62.0, laps_done=4, last=3.2))
+        app.update()
+        text, colour = self.gauge_label(app)
+        self.assertEqual(text, f"VE  IDEAL {target:.2f}  \u00b7  LAST LAP 3.20 %VE")
+        self.assertEqual(colour, FG)
+        # Fuel runs out first: the gauge turns to litres, in yellow.
+        e = both(energy=60.0, fuel=50.0, laps_done=4, last=3.2)
+        ratio = 3.05 / 3.1
+        app = self.show(p, e)
+        app.update()
+        text, colour = self.gauge_label(app)
+        self.assertEqual(
+            text, f"FUEL  IDEAL {target * ratio:.2f}  \u00b7  LAST LAP 3.20 L")
+        self.assertEqual(colour, WARN)
+        # The arrow above it is the last lap's LITRES against that.
+        self.assertEqual(app.lbl_burn_delta.cget("text"),
+                         f"\u25b2 {3.2 - target * ratio:.2f}")
+        # Nothing to compare fuel with: the car's own unit, the same sentence.
+        app = self.show(p, estimate(laps_done=4))
+        app.update()
+        self.assertTrue(self.gauge_label(app)[0].startswith(f"VE  IDEAL {target:.2f}"))
+
+    def test_the_ratio_pill_says_what_to_raise_it_to(self):
+        from lmufuel.ui import FG, WARN
+        p = plan(96.0, 7100.0)
+        e = both(menu=0.95, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
+        app = self.show(p, e)
+        self.assertEqual(app.lbl_ratio.cget("text"), "RAISE FUEL RATIO TO 0.99")
+        self.assertEqual(app.lbl_ratio.cget("bg"), WARN)
+        e = both(menu=1.00, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
+        app = self.show(p, e)
+        self.assertEqual(app.lbl_ratio.cget("text"), "FUEL RATIO 0.98")
+        self.assertEqual(app.lbl_ratio.cget("bg"), FG)
 
     def test_waiting_names_no_fill(self):
         self.app._render(Readout(ok=False, status="waiting for your lap time"))
@@ -1058,6 +1127,196 @@ class TestTheDisplayFollowsTheFastestPlan(unittest.TestCase):
         self.assertEqual(g.stops_left, 1)
         from lmufuel.render import fastest_title
         self.assertTrue(fastest_title(g).startswith("FASTEST: SAVE 2 LAPS"))
+
+
+def both(energy=60.0, fuel=59.0, e_lap=3.1, f_lap=3.05, menu=None, **kw):
+    """An estimate with energy AND reported fuel measured over full laps."""
+    e = estimate(**kw)
+    e.energy, e.fuel = energy, fuel
+    e.energy_per_lap, e.fuel_per_lap = e_lap, f_lap
+    e.energy_samples = e.fuel_samples = 4
+    e.menu_ratio = menu
+    return e
+
+
+class TestFuelOrEnergy(unittest.TestCase):
+    """Which runs out first this stint, and the ratio that keeps it energy
+    (the owner, 14 Dec 2026: running out of fuel ends the race)."""
+
+    def test_energy_limits_when_the_fuel_outlasts_it(self):
+        from lmufuel.energy import stint_limit
+        by = stint_limit(both(energy=60.0, fuel=62.0))
+        self.assertFalse(by.by_fuel)
+        self.assertAlmostEqual(by.laps_energy, 60.0 / 3.1)
+        self.assertAlmostEqual(by.laps_fuel, 62.0 / 3.05)
+        self.assertAlmostEqual(by.usable_energy, 60.0)
+
+    def test_fuel_limits_when_it_is_gone_first(self):
+        from lmufuel.energy import stint_limit
+        by = stint_limit(both(energy=60.0, fuel=50.0))
+        self.assertTrue(by.by_fuel)
+        # As energy, what can be burnt is what the fuel lasts for.
+        self.assertAlmostEqual(by.usable_energy, 50.0 / 3.05 * 3.1)
+        self.assertLess(by.usable_energy, 60.0)
+
+    def test_level_pegging_is_not_called_fuel(self):
+        from lmufuel.energy import stint_limit
+        # A twentieth of a lap short: the plan takes it, the label does not.
+        by = stint_limit(both(energy=60.0, fuel=60.0 / 3.1 * 3.05 - 0.15))
+        self.assertLess(by.laps_fuel, by.laps_energy)
+        self.assertFalse(by.by_fuel)
+        self.assertLess(by.usable_energy, 60.0)
+
+    def test_it_is_not_judged_on_litres_nobody_measured(self):
+        from lmufuel.energy import stint_limit
+        e = both()
+        e.fuel_reported = False                      # derived from a ratio
+        self.assertIsNone(stint_limit(e))
+        e = both()
+        e.fuel_samples = 1                           # not yet over full laps
+        self.assertIsNone(stint_limit(e))
+        e = both(unit="L")                           # no virtual energy at all
+        self.assertIsNone(stint_limit(e))
+        self.assertIsNone(stint_limit(estimate()))   # no fuel burn measured
+
+    def test_the_ratio_to_set_sits_just_above_the_burn(self):
+        from lmufuel.energy import stint_limit
+        # Burning 0.984 L per %VE: 0.99 leaves headroom, 0.98 would not.
+        by = stint_limit(both(e_lap=3.1, f_lap=3.1 * 0.984))
+        self.assertAlmostEqual(by.ratio_needed, 0.99)
+        # Exactly on a hundredth still gets the next one up.
+        by = stint_limit(both(e_lap=3.0, f_lap=3.0 * 0.98))
+        self.assertAlmostEqual(by.ratio_needed, 0.99)
+        self.assertGreater(by.ratio_needed, by.burn_ratio)
+
+    def test_raising_the_ratio_is_advised_only_when_needed(self):
+        from lmufuel.render import limit_warnings, ratio_advice
+        p = plan(96.0, 7100.0)                       # stops to come
+        burn = dict(e_lap=3.1, f_lap=3.1 * 0.984)
+        # The menu is below the burn: raise it, and say to what.
+        e = both(menu=0.95, **burn)
+        self.assertAlmostEqual(ratio_advice(p, e), 0.99)
+        self.assertTrue(any("raise the fuel ratio to 0.99" in w and "0.95" in w
+                            for w in limit_warnings(p, e)))
+        # The menu already covers it: nothing to do.
+        self.assertIsNone(ratio_advice(p, both(menu=0.99, **burn)))
+        # Under the setting, level with it, or less than 0.5% over it: no
+        # call (the owner). 0.984 is 0.41% over 0.98; 0.842 is 0.24% over 0.84.
+        self.assertIsNone(ratio_advice(p, both(menu=0.985, **burn)))
+        self.assertIsNone(ratio_advice(p, both(menu=0.84, e_lap=3.0, f_lap=2.52)))
+        self.assertIsNone(ratio_advice(p, both(menu=0.98, **burn)))
+        self.assertIsNone(
+            ratio_advice(p, both(menu=0.84, e_lap=3.0, f_lap=3.0 * 0.842)))
+        # 0.5% over and beyond, it is: 0.8442 against 0.84, 0.85 against 0.84.
+        self.assertAlmostEqual(
+            ratio_advice(p, both(menu=0.84, e_lap=3.0, f_lap=3.0 * 0.8442)), 0.85)
+        self.assertAlmostEqual(
+            ratio_advice(p, both(menu=0.84, e_lap=3.0, f_lap=3.0 * 0.85)), 0.86)
+        self.assertIsNone(ratio_advice(p, both(menu=1.05, **burn)))
+        self.assertEqual(limit_warnings(p, both(menu=1.05, fuel=70.0, **burn)), [])
+        # The menu cannot be read: advised only once fuel is the limit.
+        self.assertIsNone(ratio_advice(p, both(menu=None, fuel=62.0, **burn)))
+        self.assertAlmostEqual(ratio_advice(p, both(menu=None, fuel=50.0, **burn)), 0.99)
+        # No stop to come: no menu to set it in.
+        self.assertIsNone(ratio_advice(plan(96.0, 1500.0), both(menu=0.95, **burn)))
+
+    def test_the_plan_runs_on_whichever_is_shorter(self):
+        def readout(fuel):
+            est = both(energy=60.0, fuel=fuel)
+            est.limit_capacity, est.time_remaining = 100.0, 7100.0
+            est.session_elapsed, est.clock_ok = 600.0, True
+            est.leader_stops_estimated = 0
+            engine = Engine(Config(log_races=False))
+            engine.estimator.estimate = lambda **kw: est
+            r = engine._readout()
+            self.assertTrue(r.ok, r.status)
+            return r
+
+        plenty, short = readout(62.0), readout(40.0)
+        self.assertLess(short.plan.laps_can_stay_out,
+                        plenty.plan.laps_can_stay_out - 5)
+        self.assertFalse(any("fuel runs out" in w for w in plenty.warnings))
+        self.assertIn("fuel runs out before energy", short.warnings[0])
+
+    def test_a_fuel_limited_burn_is_judged_in_litres(self):
+        from lmufuel.render import burn_too_high
+        p = plan(96.0, 1500.0)
+        limit = p.strategy.limit_per_lap
+        e = both(energy=60.0, fuel=40.0)
+        ratio = 3.05 / 3.1
+        e.energy_recent = (limit * 0.5, 3)           # energy looks fine...
+        e.fuel_recent = (limit * ratio * 1.1, 3)     # ...the litres do not
+        text = burn_too_high(p, e)
+        self.assertIn(" L", text)
+        self.assertNotIn("%VE", text)
+        e.fuel_recent = (limit * ratio * 0.9, 3)
+        self.assertIsNone(burn_too_high(p, e))
+
+
+class TestBurnTooHighToFinish(unittest.TestCase):
+    """The last stint: the average of the last three laps against the most
+    a lap may burn and still reach the flag (the owner, 14 Dec 2026)."""
+
+    def est(self, recent, **kw):
+        e = estimate(**kw)
+        e.energy_recent = recent
+        return e
+
+    def test_it_says_how_much_and_over_how_many_laps(self):
+        from lmufuel.render import burn_too_high
+        p = plan(96.0, 1500.0)
+        limit = p.strategy.limit_per_lap
+        text = burn_too_high(p, self.est((limit + 0.5, 3)))
+        self.assertIn("last 3 laps", text)
+        self.assertIn(f"{limit + 0.5:.2f} %VE", text)
+        self.assertIn(f"max {limit:.2f} %VE", text)
+        self.assertIn("last lap ", burn_too_high(p, self.est((limit + 0.5, 1))))
+
+    def test_not_when_the_burn_reaches_the_flag(self):
+        from lmufuel.render import burn_too_high
+        p = plan(96.0, 1500.0)
+        limit = p.strategy.limit_per_lap
+        self.assertIsNone(burn_too_high(p, self.est((limit * 0.98, 3))))
+        self.assertIsNone(burn_too_high(p, self.est((limit, 3))))
+        self.assertIsNone(burn_too_high(p, self.est(None)))       # no laps yet
+
+    def test_not_with_a_stop_still_to_come(self):
+        # There, burning more costs fuel at the stop, not the race.
+        from lmufuel.render import burn_too_high
+        p = plan(96.0, 7100.0)
+        self.assertGreater(p.strategy.stops_left, 0)
+        self.assertIsNone(burn_too_high(p, self.est((99.0, 3))))
+
+    def test_a_followed_save_is_judged_against_the_saving_burn(self):
+        # No stop ONLY if you save: burning what you burnt before is too much.
+        from lmufuel.render import burn_too_high
+        p = fastest(60.0, 2080.0)
+        g = p.strategy
+        self.assertTrue(g.only_if_saving)
+        self.assertIsNotNone(burn_too_high(p, self.est((3.1, 3))))
+        self.assertIsNone(burn_too_high(p, self.est((g.limit_per_lap * 0.99, 3))))
+
+    def test_the_three_lap_average_is_this_stints_clean_laps(self):
+        from lmufuel.estimator import ConsumptionTracker
+        from lmufuel.model import CarSnapshot
+
+        def car(laps, pits=False):
+            return CarSnapshot(slot_id=1, is_player=True, laps_completed=laps,
+                               in_pits=pits)
+
+        t = ConsumptionTracker()
+        self.assertIsNone(t.recent_burn)
+        level = 90.0
+        t.update(car(0), level)
+        for lap, burn in enumerate((3.0, 3.2, 3.4, 3.6), start=1):
+            level -= burn
+            t.update(car(lap), level)
+        average, laps = t.recent_burn
+        self.assertEqual(laps, 3)
+        self.assertAlmostEqual(average, (3.2 + 3.4 + 3.6) / 3)
+        # A pit visit starts the stint, and the average, again.
+        t.update(car(4, pits=True), level - 1.0)
+        self.assertIsNone(t.recent_burn)
 
 
 class TestASaveIsNeverStatedAsFact(unittest.TestCase):

@@ -10,6 +10,31 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.3.0 — 2026-12-14
+
+- On the last stint the burn gauge's centre line is the most you can burn
+  a lap and still reach the flag, with green and red either side. With fuel to spare it used to be your own average on a grey bar.
+- New warning: if the average of your last three laps on the last stint is
+  more than that, the pill turns red (`BURN TOO HIGH`), the call reads
+  `SAVE FUEL TO REACH THE FLAG` and the bottom strip gives both figures.
+  The three laps are clean laps of the current stint; fewer are used until
+  there are three.
+- The text above the burn gauge is always the ideal burn against your
+  last lap, in the unit of whatever runs out first this stint:
+  `VE  IDEAL 3.10  ·  LAST LAP 3.22 %VE`, or in yellow
+  `FUEL  IDEAL 3.05  ·  LAST LAP 3.20 L`. When it is fuel, the gauge, the arrow above it and
+  the burn warning are all in litres, and the plan (laps you can stay out,
+  stops, burn to the flag) is worked out on the fuel. The strip says how
+  many laps of each are aboard.
+- Ratio advice: with a stop to come, when the car burns more fuel per 1%
+  of energy than the pit menu's fuel ratio (less than 0.5% over the
+  setting gets no call), the ratio pill turns yellow
+  and reads `RAISE FUEL RATIO TO 0.99`: the lowest setting that makes
+  energy, not fuel, the limit of the next stint. If the menu cannot be
+  read, it appears once fuel is already the limit.
+- "Ratio" is called "fuel ratio" everywhere: on the screen (`FUEL RATIO
+  0.99`), in the console, in practice mode and in the docs.
+
 ## 3.2.1 — 2026-12-14
 
 - More room under the timeline: `NOW`, the pit lap and the race's lap count

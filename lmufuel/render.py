@@ -166,6 +166,82 @@ def lap_number(est, crossing: int) -> int:
     return int(getattr(est, "my_laps_completed", 0) or 0) + max(int(crossing), 1)
 
 
+def ratio_advice(plan, est) -> Optional[float]:
+    """The fuel ratio to set in the pit menu for the next stop, if it needs
+    raising - else None.
+
+    The menu's ratio is the litres put in per 1% of virtual energy, so the
+    next stint has fuel for all its energy only if that is at least what
+    the car burns per 1% (`StintLimit.burn_ratio`). Advised when the menu's
+    figure can be read and the car burns at least `RATIO_TOLERANCE` (0.5%)
+    more than it - less over than that is not worth a call (the owner,
+    14 Dec 2026) - or - when it cannot be read -
+    when fuel is already the limit this stint, which is the same mistake
+    seen from the other side. Never without a stop still to come.
+    """
+    from .energy import RATIO_TOLERANCE, stint_limit
+    g = getattr(plan, "strategy", None)
+    limit = stint_limit(est)
+    if g is None or limit is None or g.stops_left < 1:
+        return None
+    menu = getattr(est, "menu_ratio", None)
+    needed = limit.ratio_needed
+    if menu is not None:
+        over = limit.burn_ratio >= menu * (1 + RATIO_TOLERANCE) - 1e-9
+        return needed if over else None
+    return needed if limit.by_fuel else None
+
+
+def limit_warnings(plan, est) -> list[str]:
+    """What to say in the strip about fuel against energy."""
+    from .energy import stint_limit
+    out = []
+    limit = stint_limit(est)
+    if limit is not None and limit.by_fuel:
+        out.append(f"fuel runs out before energy this stint: "
+                   f"{limit.laps_fuel:.1f} laps of fuel, "
+                   f"{limit.laps_energy:.1f} of energy")
+    ratio = ratio_advice(plan, est)
+    if ratio is not None:
+        menu = getattr(est, "menu_ratio", None)
+        was = f" (it is {menu:.2f})" if menu is not None else ""
+        out.append(f"raise the fuel ratio to {ratio:.2f} at the next stop{was}: "
+                   f"you burn {limit.burn_ratio:.2f} L per %VE")
+    return out
+
+
+def burn_too_high(plan, est) -> Optional[str]:
+    """The warning when the last laps burnt more than the finish allows.
+
+    Only on the last stint (no stop left in the plan): with a stop to come,
+    burning more costs fuel at the stop, not the race. Judged on the average
+    of the last three clean laps of this stint - fewer if that is all there
+    are - against the most a lap may burn and still reach the flag. None
+    when there is nothing to warn about, or nothing to judge it on.
+    """
+    g = getattr(plan, "strategy", None)
+    recent = getattr(est, "limit_recent", None)
+    if g is None or g.stops_left != 0 or not recent:
+        return None
+    if getattr(est, "in_pits", False):
+        return None
+    average, laps = recent
+    limit = g.limit_per_lap
+    unit = getattr(est, "limit_unit", "%VE")
+    per = "L" if unit == "L" else "%VE" if unit == "%VE" else "%"
+    from .energy import stint_limit
+    by = stint_limit(est)
+    fuel_recent = getattr(est, "fuel_recent", None)
+    if by is not None and by.by_fuel and fuel_recent:
+        # Fuel is the limit: judge the litres, which are what run out.
+        (average, laps), limit, per = fuel_recent, limit * by.burn_ratio, "L"
+    if limit <= 0 or average <= limit * 1.005:
+        return None
+    over = "last lap" if laps == 1 else f"last {laps} laps"
+    return (f"burn too high to reach the flag: {over} {average:.2f} {per}, "
+            f"max {limit:.2f} {per} a lap")
+
+
 @dataclass
 class StrategyView:
     """The strategy panel as words and numbers - three questions, answered.

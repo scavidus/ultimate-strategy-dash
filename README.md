@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.2.1.** What changed in each version:
+**Version 3.3.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -97,15 +97,15 @@ figure off the car's garage/setup screen.
 
 LMGT3 cars are limited by virtual energy, so that is what the app plans in.
 The tank is **100% of VE** whatever the car, and the **fuel ratio** says how
-much physical fuel that is: a ratio of `0.83` means a full tank of energy is
+much physical fuel that is: a fuel ratio of `0.83` means a full tank of energy is
 83 litres.
 
     litres = VE% x fuel_ratio
 
 So VE is the headline number and litres follow from it.
 
-**The ratio is measured, and there is deliberately no setting for it.**
-Nobody sets the ratio: it is the result of how much fuel the car burns per %
+**The fuel ratio is measured, and there is deliberately no setting for it.**
+Nobody sets the fuel ratio: it is the result of how much fuel the car burns per %
 of VE, which depends on throttle use and driving style, so it moves as you
 drive. A fixed copy in a config file would be wrong as soon as you drove
 differently, and would silently scale every litre figure the app shows. It is
@@ -116,41 +116,41 @@ measured continuously, and the app says which source it came from:
 | `telemetry` | the car reported it. Trust this |
 | `observed` | derived exactly from VE and litres seen together |
 | `inferred` | guessed from the tank size. Litres are approximate |
-| `unknown` | no ratio available — %VE still works, litres are not shown |
+| `unknown` | no fuel ratio available — %VE still works, litres are not shown |
 
-If two sources disagree, or nothing has confirmed the ratio for a while, it
+If two sources disagree, or nothing has confirmed the fuel ratio for a while, it
 says so.
 
-The title bar shows the ratio you are **actually running**, as
-`RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
+The title bar shows the fuel ratio you are **actually running**, as
+`FUEL RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
 reports both. Failing that it is worked out from your burn (litres a lap over
-%VE a lap) and marked `BURN`. Only measured ratios are shown: until there is
-one, the title bar shows none. The pit menu's ratio figure is never shown.
+%VE a lap) and marked `BURN`. Only measured fuel ratios are shown: until there is
+one, the title bar shows none. The pit menu's fuel ratio figure is never shown.
 Every litre figure on the overlay, the burn target included, uses the
-measured ratio; the pit menu's figure is used only to convert litres before
+measured fuel ratio; the pit menu's figure is used only to convert litres before
 anything has been measured.
 
-### What the ratio is and is not used for
+### What the fuel ratio is and is not used for
 
 | quantity | where it comes from |
 | --- | --- |
 | how much energy is in the tank | read from the game |
 | **how much fuel is in the tank** | **read from the game** |
-| laps to the flag, %VE to add | pure energy arithmetic — the ratio plays no part |
-| litres to put in at the stop | %VE to add x ratio |
+| laps to the flag, %VE to add | pure energy arithmetic — the fuel ratio plays no part |
+| litres to put in at the stop | %VE to add x fuel ratio |
 
-So the ratio only ever converts an *amount to add* into litres. The current
+So the fuel ratio only ever converts an *amount to add* into litres. The current
 level is measured, not calculated: the app takes the litres the game reports
 and shows them as `= 31.9 L`. Only if no fuel reading is available at all does
-it fall back on `VE x ratio`, and it marks that with a tilde: `~ 31.9 L`.
+it fall back on `VE x fuel ratio`, and it marks that with a tilde: `~ 31.9 L`.
 
 That distinction matters for more than display. Litres the app derived itself
-are never used as evidence about the ratio — feeding `VE x ratio` back in would
-"confirm" whatever ratio was already assumed and make a wrong one look settled.
+are never used as evidence about the fuel ratio — feeding `VE x fuel ratio` back in would
+"confirm" whatever fuel ratio was already assumed and make a wrong one look settled.
 Only independently reported litres are allowed to pin it.
 
 **%VE is never affected by any of this.** The number you type into the pit menu
-is right even when the ratio is unknown and no litres can be shown at all.
+is right even when the fuel ratio is unknown and no litres can be shown at all.
 
 ## Reading it at speed
 
@@ -177,7 +177,7 @@ The window is laid out for a glance on a straight, top to bottom:
 All text on the overlay is in capitals, units excepted (`29s`, `84 L`, `x2`).
 
 Labels are kept short so the type can be big. Everything else — pace, fuel
-ratio, refuel rate, where the lane and tyre times came from, which crossing
+fuel ratio, refuel rate, where the lane and tyre times came from, which crossing
 you are stopping on — is in the console (`run.bat --console`). The details
 view (`d`) was removed when the overlay moved to the dash screen.
 
@@ -219,8 +219,8 @@ Three questions, answered all race long, drawn rather than written:
   not from your car: one LMU test at Spa found less (0.7 s for 42% less
   fuel), and heavy saving costs more. Time a lap of lift-and-coast against a
   normal one at the burn the gauge asks for, and set your own.
-- **The burn gauge** — the white line is the burn per lap to drive to,
-  labelled in %VE and in litres at the actual ratio (`2.96 %VE · 2.93 L`).
+- **The burn gauge** — the white line is the ideal burn per lap, written
+  above it against your last lap's: `VE  IDEAL 2.96  ·  LAST LAP 3.02 %VE`.
   The triangle is your **last clean lap**: left of the line, in the green, is
   good; right, in the red, is too much. The
   arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
@@ -235,6 +235,31 @@ Three questions, answered all race long, drawn rather than written:
     a lap and you need a stop more.
   - `BURN / LAP` — burning as now is fine; the line is your present burn.
   - `FUEL TO SPARE` (green) — the tank already reaches the flag.
+  - `BURN TOO HIGH` (red) — on the last stint, the average of your last
+    three laps is more than the tank can keep up to the flag. The call
+    changes to `SAVE FUEL TO REACH THE FLAG` and the bottom strip gives the
+    figures (`LAST 3 LAPS 3.28 %VE, MAX 3.20 %VE A LAP`). It goes as soon as
+    the three-lap average is back under the line.
+
+  **Above the line: ideal against actual.** Always the same sentence, in
+  the unit of whatever runs out first this stint:
+  `VE  IDEAL 3.10  ·  LAST LAP 3.22 %VE`. `VE` is how it should be.
+  `FUEL  IDEAL 3.05  ·  LAST LAP 3.20 L`, in yellow, means the litres are
+  gone before the energy: the gauge, the arrow and the burn warning switch
+  to litres, the plan is worked out on the fuel, and
+  the bottom strip gives the laps of each aboard. Running out of energy is
+  a pit stop; running out of fuel is the end of the race.
+
+  **`RAISE FUEL RATIO TO 0.99`** (yellow, top right, in place of `FUEL RATIO`). With a
+  stop still to come, the car burns more fuel per 1% of energy than the
+  pit menu's fuel ratio, so the next stint would run out of fuel first.
+  Less than 0.5% over the setting gets no call. The figure is the lowest setting that keeps energy the limit. Set
+  it in the pit menu before you stop.
+
+  **On the last stint the line is the limit.** With no stop left, the
+  gauge's centre line - the ideal - is the most you can burn a lap and
+  still reach the flag: green to its left, red to its right. Earlier in the
+  race it is the burn the plan is built on.
 - **Last stop - fill to** — the level for the stop that takes you to the
   flag. While that stop is still stints away it is **projected**: the stops
   before it made as late as the fuel allows, which is how they are made, and
@@ -848,7 +873,7 @@ leader's next crossing` in the strip while it does.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.
 - Litres are only as right as the fuel ratio, which moves with your driving.
-  The app tells you where its ratio came from, and the %VE figures do not
+  The app tells you where its fuel ratio came from, and the %VE figures do not
   depend on it at all.
 
 ## Tests

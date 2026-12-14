@@ -196,4 +196,4 @@ class SimSource(TelemetrySource):
 
     def describe(self) -> str:
         return (f"simulated race ({self.speed:.0f}x, {self.duration / 3600:.1f} h, "
-                f"ratio {self.fuel_ratio:.2f})")
+                f"fuel ratio {self.fuel_ratio:.2f})")

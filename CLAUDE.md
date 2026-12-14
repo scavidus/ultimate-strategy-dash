@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   640 tests. UI tests need a display and skip without one.
+tests/                   656 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -386,6 +386,29 @@ These were each arrived at the hard way. Do not relax them without asking.
     never `stops_left`). One colour for how sure the lap count is
     (`ui.pill_colour`): pill, LAPS TO FLAG, EXTRA LAP and the bar's marker.
     The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
+    **Last stint (stops_left == 0): the gauge line is `limit_per_lap`**,
+    the most a lap may burn and still reach the flag (modes "hold" and
+    "free"), never the average. Gauge label, every mode: "VE|FUEL|TANK  IDEAL
+    x.xx  ·  LAST LAP y.yy <unit>" in the limiting unit, yellow for FUEL;
+    no MAX / LIMITS words (the owner: they hid the ideal). `render.burn_too_high`
+    compares it with `Estimate.limit_recent` - the mean of the last three
+    CLEAN laps of this stint (`ConsumptionTracker.recent`, emptied by a pit
+    visit) - and when over: red BURN TOO HIGH pill, the band reads SAVE FUEL
+    TO REACH THE FLAG, and the text leads `Readout.warnings` (the owner, 14 Dec
+    2026). Not with a stop to come: there it costs fuel, not the race.
+    **Fuel or energy (`energy.stint_limit`).** A VE car stops when its
+    energy OR its fuel is gone; fuel gone ends the race, so energy must be
+    the limit (the owner, 14 Dec 2026). Compared only on litres the GAME
+    reports and burns over full laps. The plan runs on the lesser
+    (`StintLimit.usable_energy`, at any margin); the LABEL says FUEL
+    LIMITS only past `FUEL_LIMIT_DEADBAND` laps, and then gauge, arrow and
+    `burn_too_high` are in litres. `render.ratio_advice`: with a stop to
+    come and the car burning at least `RATIO_TOLERANCE` (0.5%) more per
+    %VE than the menu ratio (less over gets no call - the owner, 14 Dec 2026), the pill
+    reads RAISE FUEL RATIO TO x.xx, x.xx = burn + `RATIO_HEADROOM` rounded up
+    to 0.01; menu unreadable ->
+    only once fuel limits. The menu ratio is advice input only - it is
+    still never shown as the car's ratio.
     A followed save is NEVER stated as fact: `Strategy.only_if_saving` ->
     "NO STOP IF YOU SAVE" (blue), and `laps_can_stay_out` stays the flat-out
     plan's (the burn you are on). Options are 0, 1 and `fuel_save_max_laps`

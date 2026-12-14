@@ -70,6 +70,74 @@ RATIO_STALE_AFTER = 90.0
 OBSERVATION_WINDOW = 5
 
 
+# Fuel has to be this many laps short of the energy before the screen calls
+# it the limit: the two are meant to run level, and a label that flickers on
+# a hundredth of a lap is noise. (The PLAN takes the lesser at any margin.)
+FUEL_LIMIT_DEADBAND = 0.1
+# Headroom on the advised pit-menu ratio, in litres per %VE: at least half
+# a hundredth above the burn, so energy - not fuel - is what runs out.
+RATIO_HEADROOM = 0.005
+# No call to raise the menu's ratio while the car's burn ratio is less than
+# this much above it, as a fraction: 0.5% (the owner, 14 Dec 2026).
+RATIO_TOLERANCE = 0.005
+
+
+class StintLimit:
+    """Which runs out first this stint: virtual energy or fuel.
+
+    A car with virtual energy also carries fuel, and the stint ends when
+    EITHER is gone. Running out of energy is a stop; running out of fuel
+    is the end of the race - so energy must always be the one that limits
+    (the owner, 14 Dec 2026). `burn_ratio` is litres burnt per %VE burnt.
+    """
+
+    def __init__(self, laps_energy: float, laps_fuel: float,
+                 burn_ratio: float, energy_per_lap: float) -> None:
+        self.laps_energy = laps_energy
+        self.laps_fuel = laps_fuel
+        self.burn_ratio = burn_ratio
+        self.energy_per_lap = energy_per_lap
+
+    @property
+    def by_fuel(self) -> bool:
+        return self.laps_fuel < self.laps_energy - FUEL_LIMIT_DEADBAND
+
+    @property
+    def usable_energy(self) -> float:
+        """What is aboard, as the %VE the car can actually burn: the fuel
+        is gone when this much energy has been used, if that comes first."""
+        return min(self.laps_energy, self.laps_fuel) * self.energy_per_lap
+
+    @property
+    def ratio_needed(self) -> float:
+        """The pit-menu ratio that makes energy JUST the limit: the burn
+        ratio plus a little headroom, rounded up to the menu's hundredths."""
+        import math
+        return math.ceil((self.burn_ratio + RATIO_HEADROOM) * 100 - 1e-9) / 100
+
+
+def stint_limit(est) -> Optional[StintLimit]:
+    """The comparison, or None when it cannot be made honestly.
+
+    Needs litres the GAME reports (litres worked out from a ratio would
+    agree with the energy by construction) and both burns measured over
+    full laps.
+    """
+    if not getattr(est, "uses_energy", False) or not getattr(est, "fuel_reported", False):
+        return None
+    e, f = getattr(est, "energy_per_lap", None), getattr(est, "fuel_per_lap", None)
+    if not e or not f or est.energy <= 0 or est.fuel <= 0:
+        return None
+    if min(getattr(est, "energy_samples", 0), getattr(est, "fuel_samples", 0)) < 2:
+        return None
+    if getattr(est, "energy_provisional", False):
+        return None
+    ratio = f / e
+    if not RATIO_MIN <= ratio <= RATIO_MAX:
+        return None
+    return StintLimit(est.energy / e, est.fuel / f, ratio, e)
+
+
 def actual_ratio(tank_ratio: Optional[float], fuel_per_lap: Optional[float],
                  energy_per_lap: Optional[float], menu_ratio: Optional[float]
                  ) -> tuple[Optional[float], str]:
@@ -207,7 +275,7 @@ class EnergyModel:
     def describe(self) -> str:
         if not self.known:
             return "fuel ratio unknown - litres cannot be shown"
-        text = f"ratio {self.fuel_ratio:.3f} ({self.source})"
+        text = f"fuel ratio {self.fuel_ratio:.3f} ({self.source})"
         if self.stale:
             text += ", not confirmed recently"
         return text

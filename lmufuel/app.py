@@ -8,6 +8,7 @@ from typing import Optional
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import Estimate, Estimator
+from .energy import stint_limit
 from .learned import LearnedStore, default_learned_path
 from .model import Snapshot
 from .racelog import RaceLog
@@ -512,12 +513,19 @@ class Engine:
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
 
+        # A car with virtual energy stops when its energy OR its fuel is
+        # gone. Planned on the lesser, as energy: with the fuel short, the
+        # laps, the stops and the burn to the flag are the fuel's.
+        level = est.limit_level
+        by = stint_limit(est)
+        if by is not None:
+            level = min(level, by.usable_energy)
         try:
             plan = plan_fastest(
                 now=est.session_elapsed,
                 time_remaining=est.time_remaining,
                 leader=leader, me=me,
-                fuel_now=est.limit_level, settings=settings,
+                fuel_now=level, settings=settings,
                 laps_before_stop=self.laps_before_stop,
                 i_am_leader=est.i_am_leader,
                 sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
@@ -534,6 +542,9 @@ class Engine:
                            pit_lane_known=lane.known)
 
         warnings = base_warnings + list(plan.notes)
+        from .render import burn_too_high, limit_warnings   # render imports us
+        hot = burn_too_high(plan, est)
+        warnings = limit_warnings(plan, est) + warnings
         if est.clock_expired:
             warnings.insert(0, "race clock has run out - the flag falls on the "
                                "leader's next crossing")
@@ -568,6 +579,9 @@ class Engine:
         if est.uses_energy and est.ratio_source == "inferred":
             warnings.append("fuel ratio guessed from the tank size - litres are "
                             "approximate until the car reports it")
+        if hot:
+            # First: the one warning there is still time to do something about.
+            warnings.insert(0, hot)
         return Readout(
             ok=True, status="live", estimate=est, plan=plan,
             snapshot=self._last_snapshot, split_threshold=cfg.split_threshold,

@@ -177,6 +177,14 @@ class RaceLog:
                 # The plan above is the one held from pit entry, not this
                 # frame's: an analysis must not read it as a fresh answer.
                 out["held"] = True
+            from .energy import stint_limit
+            by = stint_limit(est) if est is not None else None
+            if by is not None:
+                # Fuel against energy: which runs out first, and on what burn.
+                out["laps_ve"] = round(by.laps_energy, 2)
+                out["laps_fuel"] = round(by.laps_fuel, 2)
+                out["burn_ratio"] = round(by.burn_ratio, 3)
+                out["menu_ratio"] = est.menu_ratio
             g = getattr(p, "strategy", None)
             if g is not None:
                 out["stops_left"] = g.stops_left

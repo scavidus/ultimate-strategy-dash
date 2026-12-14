@@ -129,22 +129,22 @@ def installing(pdf: Pdf) -> None:
         "much fuel the car burns for each % of virtual energy, and that "
         "depends on your throttle use and driving style, so it moves as you "
         "drive. The app measures it continuously, and there is no setting "
-        "for it. The title bar shows the ratio you are actually running - the "
-        "litres in the tank over the %VE in it - as RATIO 0.99, or RATIO "
-        "0.99 BURN when worked out from your burn. Only a measured ratio is "
+        "for it. The title bar shows the fuel ratio you are actually running - the "
+        "litres in the tank over the %VE in it - as FUEL RATIO 0.99, or FUEL RATIO "
+        "0.99 BURN when worked out from your burn. Only a measured fuel ratio is "
         "shown, never the pit menu's figure, and every litre figure on the "
-        "overlay uses it. Until one is measured, no ratio is shown. The "
-        "console (run.bat --console) says where the energy model's ratio "
+        "overlay uses it. Until one is measured, no fuel ratio is shown. The "
+        "console (run.bat --console) says where the energy model's fuel ratio "
         "came from:")
-    pdf.bullet("ratio 0.840 telemetry - the car told us. Good.")
-    pdf.bullet("ratio 0.840 observed - worked out exactly from VE and litres "
+    pdf.bullet("fuel ratio 0.840 telemetry - the car told us. Good.")
+    pdf.bullet("fuel ratio 0.840 observed - worked out exactly from VE and litres "
                "seen together. Good.")
-    pdf.bullet("ratio 0.840 inferred - guessed from the tank size. Litres "
+    pdf.bullet("fuel ratio 0.840 inferred - guessed from the tank size. Litres "
                "approximate.")
-    pdf.bullet("ratio unknown - no ratio. %VE still correct, litres not "
+    pdf.bullet("fuel ratio unknown - no fuel ratio. %VE still correct, litres not "
                "shown.")
     pdf.para("The %VE number, the one you type into the pit menu, is never "
-             "affected by the ratio at all, even when it is unknown.")
+             "affected by the fuel ratio at all, even when it is unknown.")
 
     pdf.subheading("4. Rehearse (before you need it)")
     pdf.para("practice.bat", "F2", 10)
@@ -248,7 +248,7 @@ def reading_it(pdf: Pdf) -> None:
                "your last stop reads NO STOP IF YOU SAVE, in blue. The last "
                "cell is the most saving you allow (fuel_save_max_laps).")
     pdf.bullet("The burn gauge - the white line is the burn per lap to "
-               "drive to, in %VE and in litres at the actual ratio. The "
+               "drive to, written above it as IDEAL against your LAST LAP. The "
                "triangle is your last clean lap: left of the line, in the "
                "green, is good; right, in the red, is "
                "too much. The arrow and figure at the top right say by how "
@@ -260,7 +260,23 @@ def reading_it(pdf: Pdf) -> None:
                "(fuel_save_max_laps); FLAT OUT IS FASTEST when a save would "
                "cost more than the stop it saves; HOLD THE BURN (yellow) when the plan "
                "you are on only just works; BURN / LAP while burning as now "
-               "is fine; FUEL TO SPARE (green) once the tank reaches the flag.")
+               "is fine; FUEL TO SPARE (green) once the tank reaches the flag. "
+               "On the last stint the line is the most you can burn a lap "
+               "and still reach the flag. If the average of "
+               "your last three laps is over it, the pill turns red - BURN "
+               "TOO HIGH - the call reads SAVE FUEL TO REACH THE FLAG, and "
+               "the bottom strip gives both figures. "
+               "Above the line, always: what runs out first this stint, the "
+               "ideal burn and your last lap's, in that unit - VE IDEAL 3.10 "
+               "- LAST LAP 3.22 %VE, or in yellow FUEL IDEAL 3.05 - LAST LAP "
+               "3.20 L. With fuel the "
+               "limit, the gauge and its warning are in litres and the plan "
+               "is worked out on the fuel. Running out of energy is a pit "
+               "stop; running out of fuel ends the race. When the pit "
+               "menu's fuel ratio is below what the car burns per 1% of "
+               "energy by 0.5% or more, the FUEL RATIO "
+               "pill turns yellow and reads RAISE FUEL RATIO TO, with the lowest "
+               "setting that keeps energy the limit.")
     pdf.bullet("LAST STOP - FILL TO - the level for the stop that takes you "
                "to the flag. Projected while it is stints away, with the stops "
                "before it made as late as the fuel allows, and marked with "
@@ -392,7 +408,7 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.subheading("Everything behind the numbers")
     pdf.para("The overlay keeps its labels short so the type can be big. "
-             "What the numbers were worked out from - pace, ratio, refuel "
+             "What the numbers were worked out from - pace, fuel ratio, refuel "
              "rate, where the lane and tyre times came from, the leader's "
              "stops - is printed by run.bat --console.")
 
@@ -437,8 +453,8 @@ def choices(pdf: Pdf) -> None:
     pdf.para(
         "For Hypercar and LMGT3 that is virtual energy, so every calculation "
         "is in %VE against a 100% tank, whatever the car. Litres are display "
-        "only, worked out afterwards from the ratio. This is why the headline "
-        "number is never wrong when the ratio is unknown - the ratio does not "
+        "only, worked out afterwards from the fuel ratio. This is why the headline "
+        "number is never wrong when the fuel ratio is unknown - the fuel ratio does not "
         "enter into it.")
     pdf.para(
         "For LMP2 and LMP3, which carry no virtual energy, the tank is the "
@@ -457,7 +473,7 @@ def choices(pdf: Pdf) -> None:
 
     pdf.subheading("The tank level is read from the game, not computed")
     pdf.para(
-        "The ratio only ever converts an AMOUNT of energy into litres. What is "
+        "The fuel ratio only ever converts an AMOUNT of energy into litres. What is "
         "in the tank right now is measured. In the console, \"=\" means "
         "the game reported the litres and \"~\" means they had to be derived.")
 

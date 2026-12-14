@@ -409,6 +409,10 @@ class ConsumptionTracker:
     # target. None after a lap that visited the pits or was not measured:
     # an in-lap is not a lap you can drive better.
     last_burn: Optional[float] = None
+    # The last three clean laps of THIS stint (a pit visit empties it): what
+    # the "burn too high to finish" warning is judged on. Quicker to react
+    # than the six-lap median the plan uses, and steadier than one lap.
+    recent: deque = field(default_factory=lambda: deque(maxlen=3))
 
     # How far into a lap before a part-lap reading is worth anything. Early in
     # a lap the figure swings wildly with a single corner.
@@ -428,11 +432,20 @@ class ConsumptionTracker:
         self._fuel_at_crossing = None
         self._dirty_lap = False
         self.last_burn = None
+        self.recent.clear()
+
+    @property
+    def recent_burn(self) -> Optional[tuple[float, int]]:
+        """(average, laps) over the last three clean laps of this stint."""
+        if not self.recent:
+            return None
+        return sum(self.recent) / len(self.recent), len(self.recent)
 
     def update(self, car: CarSnapshot, level: float) -> None:
         self._latest_level = level
         if car.in_pits:
             self._dirty_lap = True
+            self.recent.clear()         # a new stint starts from nothing
         if self._last_lap_count is None:
             # We joined partway round a lap; that lap is not a measurement.
             self._last_lap_count = car.laps_completed
@@ -449,6 +462,7 @@ class ConsumptionTracker:
                 self.burns.append(burn)
                 if not self._dirty_lap:
                     self.last_burn = burn
+                    self.recent.append(burn)
         self._last_lap_count = car.laps_completed
         # The first crossing only establishes the baseline.
         self._fuel_at_crossing = level
@@ -535,6 +549,10 @@ class Estimate:
     energy_last_lap: Optional[float] = None
     fuel_last_lap: Optional[float] = None
     tank_pct_last_lap: Optional[float] = None
+    # (average, laps) over the last three clean laps of this stint, per unit.
+    energy_recent: Optional[tuple] = None
+    fuel_recent: Optional[tuple] = None
+    tank_pct_recent: Optional[tuple] = None
     # Litres the car actually carries and burns per 1% VE ("api": litres
     # over VE aboard, as the game reports them; "burn": measured lap by lap;
     # "menu": the pit menu's setting, the last resort), and the menu's own
@@ -565,6 +583,12 @@ class Estimate:
         if self.limit_unit == "%VE":
             return self.energy_last_lap
         return self.fuel_last_lap if self.limit_unit == "L" else self.tank_pct_last_lap
+
+    @property
+    def limit_recent(self) -> Optional[tuple]:
+        if self.limit_unit == "%VE":
+            return self.energy_recent
+        return self.fuel_recent if self.limit_unit == "L" else self.tank_pct_recent
 
     @property
     def limit_samples(self) -> int:
@@ -1041,6 +1065,9 @@ class Estimator:
         est.energy_last_lap = self.energy.last_burn
         est.fuel_last_lap = self.fuel.last_burn
         est.tank_pct_last_lap = self.tank.last_burn
+        est.energy_recent = self.energy.recent_burn
+        est.fuel_recent = self.fuel.recent_burn
+        est.tank_pct_recent = self.tank.recent_burn
         menu = self.model.values.get("telemetry")
         tank = self.model.values.get("observed")
         est.menu_ratio = menu[0] if menu else None

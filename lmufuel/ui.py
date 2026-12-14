@@ -21,7 +21,8 @@ from typing import Optional
 from . import __version__
 from .app import Engine, Readout
 from .config import Config
-from .render import (advice, fill_percent, fill_second_line,
+from .energy import stint_limit
+from .render import (advice, burn_too_high, fill_percent, ratio_advice, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
@@ -1089,19 +1090,25 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=ON_COLOUR if text else colour,
                      bg=colour if text else PANEL)
 
-    def _set_ratio(self, e) -> None:
-        """RATIO 0.99, measured; nothing until there is a measurement."""
+    def _set_ratio(self, e, plan=None) -> None:
+        """FUEL RATIO 0.99, measured; nothing until there is a measurement. In
+        yellow, the ratio to set at the next stop when the menu's is too
+        low for fuel to outlast energy."""
+        raise_to = ratio_advice(plan, e) if e is not None and plan is not None else None
+        if raise_to is not None:
+            self._pill(self.lbl_ratio, f"RAISE FUEL RATIO TO {raise_to:.2f}", WARN)
+            return
         rv = ratio_view(e) if e is not None else None
         if rv is None:
             self._pill(self.lbl_ratio, "", DIM)
             return
         value, basis = rv
         self._pill(self.lbl_ratio,
-                   f"RATIO {value}" + ("" if basis == "API" else f" {basis}"), FG)
+                   f"FUEL RATIO {value}" + ("" if basis == "API" else f" {basis}"), FG)
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
-        self._set_ratio(r.estimate)
+        self._set_ratio(r.estimate, r.plan if r.ok else None)
         self._set_tyres(r)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
@@ -1191,6 +1198,10 @@ class Overlay(tk.Tk):
         self._pill(self.lbl_risk, word, count_colour)
 
         self._set_advice(tip, plan=p)
+        if burn_too_high(p, e):
+            # The band is the call: "NO STOP NEEDED" beside a red BURN TOO
+            # HIGH would be two answers to one question.
+            self.lbl_advice.config(text="SAVE FUEL TO REACH THE FLAG")
         self._set_strategy(p, e)
 
         # The count the load is for, matching the headline, with the
@@ -1347,7 +1358,10 @@ class Overlay(tk.Tk):
 
     def _set_burn(self, g, e) -> None:
         target, mode = g.target_per_lap
-        if mode == "save":
+        if burn_too_high(self._strategy_args[0], e):
+            # Red: at this burn the tank does not reach the flag.
+            self._pill(self.lbl_burn_mode, "BURN TOO HIGH", BAD)
+        elif mode == "save":
             self._pill(self.lbl_burn_mode, fastest_title(g), STRAT)
         elif mode == "hold":
             # Before "flat out is fastest": one stop more is close, and that
@@ -1361,6 +1375,11 @@ class Overlay(tk.Tk):
         else:
             self._pill(self.lbl_burn_mode, "FUEL TO SPARE", GOOD)
         last = getattr(e, "limit_last_lap", None)
+        by = stint_limit(e)
+        if by is not None and by.by_fuel:
+            # Fuel limits this stint: the lap and the target in litres.
+            last = getattr(e, "fuel_last_lap", None)
+            target = target * by.burn_ratio
         if last is None or not target:
             self.lbl_burn_delta.config(text="", fg=DIM)
             return
@@ -1373,11 +1392,11 @@ class Overlay(tk.Tk):
     @staticmethod
     def _burn_colour(mode: str, delta: float, target: float) -> str:
         """Under the target is good news; over it is as bad as the target
-        is binding: a stop lost (save), a stop added (hold), fuel at the
-        stop (plan), nothing (free)."""
+        is binding: a stop lost (save), a stop added (hold), the flag not
+        reached (free: the last stint's limit), fuel at the stop (plan)."""
         if delta <= 0.005 * target:
             return GOOD
-        return {"save": BAD, "hold": BAD, "plan": RISKY}.get(mode, FG)
+        return {"save": BAD, "hold": BAD, "free": BAD, "plan": RISKY}.get(mode, FG)
 
     def _draw_timeline(self, p, e) -> None:
         """Now on the left, the flag on the right, a pin for every stop."""
@@ -1457,8 +1476,11 @@ class Overlay(tk.Tk):
         """The burn per lap: the target as a line, the last lap as a needle.
 
         Left of the line is under (green-tinted), right is over (red-tinted).
-        The target is written above the line in both units where there are
-        two: the %VE the energy needs and the litres that works out to.
+        Above the line, always the same sentence: what limits the stint, the
+        ideal burn and the last lap's actual burn, in that limit's unit -
+        `VE  IDEAL 3.10  ·  LAST LAP 3.22 %VE`, or in yellow
+        `FUEL  IDEAL 3.05  ·  LAST LAP 3.20 L` (the owner, 14 Dec 2026: "MAX"
+        and "VE LIMITS" in front of a number did not read as the ideal).
         """
         c = self.gauge
         c.delete("all")
@@ -1475,6 +1497,13 @@ class Overlay(tk.Tk):
         pad = int(6 * s)
         last = getattr(e, "limit_last_lap", None)
         avg = g.now_per_lap
+        # Which of the two runs out first, and so which the gauge is in:
+        # with fuel the limit, target, average and needle are all litres.
+        by = stint_limit(e)
+        fuel_limits = by is not None and by.by_fuel
+        if fuel_limits:
+            last = getattr(e, "fuel_last_lap", None)
+            target, avg = target * by.burn_ratio, avg * by.burn_ratio
         span = target * 0.08
         for v in (last, avg):
             if v is not None:
@@ -1492,10 +1521,10 @@ class Overlay(tk.Tk):
         block = label_h + bar + int(3 * s) + int(1.3 * tri)
         top = max(label_h, (h - block) // 2 + label_h)
         xt = x_at(target)
-        # Fuel to spare and no stop left: there is nothing to drive to, so no
-        # side of the line is good or bad - the bar is grey.
-        under, over = ((ZONE_OFF, ZONE_OFF) if mode == "free"
-                       else (ZONE_GOOD, ZONE_BAD))
+        # Coloured in every mode: on the last stint the line is the most the
+        # finish allows, so right of it really is red. (It was grey with fuel
+        # to spare while the line was only your own average.)
+        under, over = ZONE_GOOD, ZONE_BAD
         zone_bar(c, pad, top, w - pad, top + bar, [(xt, under), (w - pad, over)])
         # No UNDER / OVER words (the owner, 14 Dec 2026): green and red say it.
         # The average the plan is built on: a small hollow tick.
@@ -1507,16 +1536,20 @@ class Overlay(tk.Tk):
         c.create_line(xt, top - int(5 * s), xt, top + bar + int(5 * s), fill=FG,
                       width=max(2, int(3 * s)))
         unit = getattr(e, "limit_unit", "%VE")
-        text = f"{target:.2f} {'L' if unit == 'L' else '%VE' if unit == '%VE' else '%'}"
-        # Litres at the ratio the car actually runs at - not the pit menu's,
-        # which only meters the next refuel.
-        ratio = getattr(e, "burn_ratio", None)
-        if getattr(e, "uses_energy", unit == "%VE") and unit == "%VE" and ratio:
-            text += f"  \u00b7  {target * ratio:.2f} L"
+        if fuel_limits:
+            name, per = "FUEL", "L"      # yellow: fuel is not meant to run out
+        else:
+            name, per = {"%VE": ("VE", "%VE"), "L": ("FUEL", "L")}.get(
+                unit, ("TANK", "%"))
+        text = f"{name}  IDEAL {target:.2f}"
+        if last is not None:
+            text += f"  \u00b7  LAST LAP {last:.2f}"
+        text += f" {per}"
         # Kept inside the canvas when the line sits near an edge.
         anchor = "sw" if xt < w * 0.25 else "se" if xt > w * 0.75 else "s"
-        c.create_text(xt, top - int(7 * s), text=text, fill=FG,
-                      font=self.f_cap, anchor=anchor)
+        c.create_text(xt, top - int(7 * s), text=text,
+                      fill=WARN if fuel_limits else FG,
+                      font=self.f_cap, anchor=anchor, tags="target")
         # The last lap: a needle through the bar and a pointer under it, in
         # the colour of the verdict. Its figure is the arrow above the
         # gauge; a label here would only say it twice.

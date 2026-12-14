@@ -364,15 +364,19 @@ class Strategy:
         "hold": the plan only just works - do not go over this.
         "plan": the burn the plan is built on. A stop left to fill means
         going over costs fuel at the stop, not a stop; going under is spare.
-        "free": no stop left and laps of fuel to spare - nothing to drive
-        to; the reference is just your average.
+        "free": no stop left and laps of fuel to spare. The line is the
+        most you can burn a lap and still reach the flag (`limit_per_lap`),
+        as it is for "hold" - on the last stint the gauge always shows the
+        burn the finish needs (the owner, 14 Dec 2026), not your own average.
         """
         if self.saving_is_fastest:
             o = self.options[self.best] if self.options else self.save
             return o.target_per_lap, "save"
         if self.hold_per_lap is not None:
             return self.hold_per_lap, "hold"
-        return self.now_per_lap, ("plan" if self.stops_left else "free")
+        if self.stops_left:
+            return self.now_per_lap, "plan"
+        return self.limit_per_lap, "free"
 
 
 # What saving fuel costs in lap time: seconds a lap for each 1% less burn.

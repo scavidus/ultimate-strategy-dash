@@ -35,7 +35,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
    LMP2 and LMP3 have no virtual energy: the tank is the limit and the pit
    menu asks for litres. The app spots those classes and plans the whole
    race in litres - the big number is then a level in LITRES, with how full
-   that leaves the tank underneath. There is no ratio involved, so the rest
+   that leaves the tank underneath. There is no fuel ratio involved, so the rest
    of this step does not apply to you, and there is usually nothing to
    configure: the app knows these tanks from the class name.
 
@@ -68,20 +68,20 @@ REST API is on localhost, so it cannot watch the game from another machine.
    change it mid-race. There is no setting for it and you should not write it
    down anywhere.
 
-   The overlay shows where it got the ratio from, bottom right:
-     ratio 0.840 telemetry   the car told us. Good.
-     ratio 0.840 observed    worked out exactly from VE and litres. Good.
-     ratio 0.840 inferred    guessed from the tank size. Litres approximate.
-     ratio unknown           no ratio. %VE still correct, litres not shown.
+   The overlay shows where it got the fuel ratio from, bottom right:
+     fuel ratio 0.840 telemetry   the car told us. Good.
+     fuel ratio 0.840 observed    worked out exactly from VE and litres. Good.
+     fuel ratio 0.840 inferred    guessed from the tank size. Litres approximate.
+     fuel ratio unknown           no fuel ratio. %VE still correct, litres not shown.
 
-   The ratio is ONLY used to turn the amount to add into litres. The current
+   The fuel ratio is ONLY used to turn the amount to add into litres. The current
    tank level is read straight from the game, not calculated:
 
      energy 26.7 %  = 22.4 L     the game reported 22.4 L
-     energy 26.7 %  ~ 22.4 L     no fuel reading; worked out from VE x ratio
+     energy 26.7 %  ~ 22.4 L     no fuel reading; worked out from VE x fuel ratio
 
    The %VE number - the one you type into the pit menu - is never affected by
-   the ratio at all, even when it is unknown.
+   the fuel ratio at all, even when it is unknown.
 
    Worth setting in the config once you know them:
      run.bat --write-config
