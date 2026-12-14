@@ -622,7 +622,9 @@ run.bat --source sim
 
 The window is marked **PRACTICE - SIMULATED RACE** while it runs, and nothing
 about a practice session is written back to your config - `run.bat` afterwards
-reads the game as usual.
+reads the game as usual. Quitting saves only the window position and the
+settings you change in the window; anything you have not set yourself stays
+out of the file, so an improved default reaches you on the next update.
 
 Runs a simulated six-hour Le Mans at 120x, joining with about half an hour left
 and roughly five laps of energy in the car, so you can see the last-stop call

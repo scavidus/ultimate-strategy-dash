@@ -275,17 +275,37 @@ class Config:
     def persist_ui_state(self, path: Optional[str] = None) -> str:
         """Save window position and the like, without touching anything else.
 
-        Deliberately re-reads the file and updates only `UI_OWNED`. Writing the
-        whole in-memory config back would persist command-line overrides: after
-        a session started with `--source sim`, quitting would leave
-        `"source": "sim"` in the file and every later run would replay the
-        simulator instead of reading the game.
+        Re-reads the file as it is and changes only the `UI_OWNED` keys in it.
+        Writing the whole in-memory config back would persist command-line
+        overrides: after a session started with `--source sim`, quitting
+        would leave `"source": "sim"` in the file and every later run would
+        replay the simulator instead of reading the game.
+
+        Nor are the defaults written in: that froze every setting at the
+        value it had the day the window was first moved, so a better default
+        never reached the user. The owner's file still said 12 s for tyres after
+        the default became 13 (14 Dec 2026). A file that is there but cannot
+        be read is left alone rather than replaced: it is the user's.
         """
         path = path or default_config_path()
-        on_disk = Config.load(path)
+        data: dict = {}
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except (OSError, json.JSONDecodeError):
+                return path
+            if not isinstance(data, dict):
+                return path
         for name in self.UI_OWNED:
-            setattr(on_disk, name, getattr(self, name))
-        return on_disk.save(path)
+            data[name] = getattr(self, name)
+        # A practice source found in the file is the old bug's leftover.
+        if data.get("source") in RUNTIME_ONLY_SOURCES:
+            data["source"] = "auto"
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        return path
 
     def describe_overrides(self) -> list[str]:
         out = []

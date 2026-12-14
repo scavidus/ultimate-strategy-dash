@@ -51,7 +51,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   594 tests. UI tests need a display and skip without one.
+tests/                   598 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -158,6 +158,9 @@ These were each arrived at the hard way. Do not relax them without asking.
 7. **`source: "sim"` is never honoured from the config file** (practice mode is
    command-line only) and the window persists only `Config.UI_OWNED` on quit.
    Both were bugs that replayed a simulation instead of the real race.
+   `persist_ui_state` edits the raw JSON - it never writes defaults into the
+   file (that froze the owner's tyre time at 12 s after the default became 13),
+   and leaves an unreadable file alone. Only `--write-config` writes the lot.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a

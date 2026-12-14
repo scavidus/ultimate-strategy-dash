@@ -74,6 +74,43 @@ class TestUiStatePersistence(unittest.TestCase):
         self.assertAlmostEqual(saved.reserve_energy, 1.5)
         self.assertAlmostEqual(saved.pit_lane_loss, 52.0)
 
+    def test_defaults_are_not_frozen_into_the_file(self):
+        # Moving the window used to write every setting, so a default the
+        # app later improved (tyres 12 s -> 13 s) never reached the user.
+        p = os.path.join(tempfile.mkdtemp(), "config.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump({"pit_lane_loss": 52.0, "my_own_note": "keep"}, fh)
+        cfg = Config.load(p)
+        cfg.window_x, cfg.window_y = 640, 480
+        cfg.persist_ui_state(p)
+        with open(p, encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertNotIn("tyre_change_time", data)
+        self.assertEqual(data["pit_lane_loss"], 52.0)
+        self.assertEqual(data["my_own_note"], "keep")
+        self.assertEqual((data["window_x"], data["window_y"]), (640, 480))
+
+    def test_no_file_yet_gets_only_the_window_settings(self):
+        p = os.path.join(tempfile.mkdtemp(), "config.json")
+        Config(window_x=5, window_y=6).persist_ui_state(p)
+        with open(p, encoding="utf-8") as fh:
+            self.assertEqual(set(json.load(fh)), set(Config.UI_OWNED))
+
+    def test_an_unreadable_file_is_left_alone(self):
+        p = os.path.join(tempfile.mkdtemp(), "config.json")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write('{"pit_lane_loss": 52.0,')          # a typo mid-edit
+        Config(window_x=5).persist_ui_state(p)
+        with open(p, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), '{"pit_lane_loss": 52.0,')
+
+    def test_a_practice_source_left_in_the_file_is_repaired(self):
+        with open(self.p, "w", encoding="utf-8") as fh:
+            json.dump({"source": "sim"}, fh)
+        Config(window_x=5).persist_ui_state(self.p)
+        with open(self.p, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["source"], "auto")
+
     def test_write_config_still_writes_the_whole_thing(self):
         cfg = Config.load(self.p)
         cfg.pit_lane_loss = 61.0
