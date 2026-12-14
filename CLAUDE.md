@@ -2,11 +2,21 @@
 
 Live "how much energy to take at the next stop" overlay for timed, multi-class
 Le Mans Ultimate endurance races. Python 3.10+, **stdlib only** (tkinter for the
-window). Developed on Linux, runs on the Windows PC that runs the game. The
+window). Developed and run on the Windows PC that runs the game. The
 owner is the owner (they/them), who races LMGT3 and will drive this from here.
 
 Read `README.md` for what the app does and `QUICKSTART.txt` for how it is used.
 This file is about how to work on it without undoing decisions already made.
+
+## Where it lives
+
+- Local: `C:\Users\me\Claude Code\lmufuel` (moved from
+  `Documents\Claude\Code\lmufuel` on 14 Dec 2026 - older notes and logs may
+  still name the old path).
+- GitHub: private repo https://github.com/scavidus/lmufuel, remote `origin`,
+  branch `main`. `gh` is signed in; git uses https via its credential helper.
+- Commit only when the owner asks, and push only when the owner asks - committing
+  does not imply pushing. Commit messages end with the Co-Authored-By line.
 
 ## Run things
 
