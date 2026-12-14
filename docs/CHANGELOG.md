@@ -10,6 +10,33 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.1.0 — 2026-12-14
+
+From a logic sweep of the display: every part of it now tells the same story.
+
+- **When saving fuel is the fastest strategy, the whole display follows it.**
+  The stop count, the timeline, SAFE - FILL TO and the last-stop fill are
+  planned at the saving burn. A one-stop save used to sit beside "FULL TANK
+  + 1 MORE", two pins on the timeline and a second fill.
+- `HOLD THE BURN` is no longer hidden behind `FLAT OUT IS FASTEST`.
+- The bottom bar is grey and reads `TOO EARLY TO TELL` until the lap count
+  can be called; it showed a position and lap counts the rest of the screen
+  said were not known yet.
+- The bar's marker takes the lap-count colour (green sure, yellow possible),
+  so a marker in the red zone at a 2% chance is yellow, not alarming.
+- EXTRA LAP shows the odds whenever they are known, in the same colour as
+  the pill, LAPS TO FLAG and the bar's marker.
+- With no stop left the three strategy cells are hidden; a save that takes
+  no stop away is greyed, so the real choice stands out.
+- The title bar no longer says LMU FUEL: the lap-count pill takes the
+  corner. The window title still names the app and version.
+- The burn gauge no longer prints UNDER and OVER: green left of the line is
+  under, red right of it is over.
+- The LAPS TO FLAG number takes the lap-count pill's colour: green when the
+  count is sure, yellow when an extra lap is possible (red if the tank
+  cannot hold it), grey while it is too early to tell. Like the pill, it
+  used to turn grey before your last stop.
+
 ## 3.0.1 — 2026-12-14
 
 - The lap-count pill keeps one colour per word: `LAP COUNT SURE` is always

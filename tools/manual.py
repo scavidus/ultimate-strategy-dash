@@ -241,11 +241,13 @@ def reading_it(pdf: Pdf) -> None:
                "the stops it takes away. What saving costs is fuel_save_cost, "
                "seconds a lap per 1% less burn - 0.08 by default (5% less burn "
                "costs 0.4 s a lap), from published lift-and-coast guidance "
-               "rather than your car, until you time your own.")
+               "rather than your car, until you time your own. When saving is "
+               "fastest, the stops, timeline and fills all follow the saving "
+               "plan; a save that takes no stop away is greyed.")
     pdf.bullet("The burn gauge - the white line is the burn per lap to "
                "drive to, in %VE and in litres at the actual ratio. The "
                "triangle is your last clean lap: left of the line, in the "
-               "green UNDER zone, is good; right, in the red OVER zone, is "
+               "green, is good; right, in the red, is "
                "too much. The arrow and figure at the top right say by how "
                "much. A dashed tick marks your average.")
     pdf.bullet("What the target is, in the pill above the gauge: FASTEST: "
@@ -298,9 +300,13 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("Green, middle - a margin either way.")
     pdf.bullet("Yellow, right (-1 LAP) - a slightly earlier flag saves you a "
                "lap, so the fuel for it is carried for nothing.")
-    pdf.para("The caption on the side the marker is nearest lights up in "
-             "that zone's colour. When you lead, the race ends on your own "
-             "flag and the bar says so.")
+    pdf.para("The marker is coloured by how likely the extra lap is - green "
+             "when the lap count is sure, yellow when an extra lap is "
+             "possible - the same colour as the pill in the title bar, LAPS "
+             "TO FLAG and EXTRA LAP, so a marker in the red zone at a 2% "
+             "chance is yellow, not alarming. Until the lap count can be "
+             "called the bar is grey and says TOO EARLY TO TELL. When you "
+             "lead, the race ends on your own flag and the bar says so.")
 
     pdf.subheading("One meaning per colour")
     pdf.bullet("GREEN - safe. The SAFE level, and the big chance number when "

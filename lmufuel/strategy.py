@@ -333,10 +333,16 @@ class Strategy:
     # Flat out, save 1 lap, save 2 laps a stint: the stops each one needs.
     options: tuple = ()
     best: int = 0              # the fastest of them, by index
+    # True when this plan was built at the fastest option's saving burn
+    # (plan_fastest): the stops, fills and timeline are the saving plan's.
+    following_save: bool = False
+    flat_stops: int = 0        # the stops flat out, when following_save
 
     @property
     def saving_is_fastest(self) -> bool:
         """The fastest way to the flag saves fuel to take a stop away."""
+        if self.following_save:
+            return True
         if not self.options:
             return self.save is not None and self.save.feasible
         o = self.options[self.best]
@@ -1033,3 +1039,38 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
                     flag_laps=rec_laps, options=options, best=best)
+
+
+def plan_fastest(**kwargs) -> StopPlan:
+    """plan_stop, then - when saving fuel is the fastest way to the flag -
+    the same plan again at the burn that saving asks for.
+
+    Without this the strategy card said "save, one stop" while the fill
+    card, the timeline and the last-stop fill were all worked out flat out:
+    "full tank + 1 more" beside a plan with no stop after this one. Now
+    everything on screen follows the strategy that is recommended. The
+    three options and which is fastest stay the flat-out plan's, since that
+    is what they are measured against, and so does the burn you are on now.
+
+    If the plan at the saving burn does not come out at the option's stop
+    count - it is built at exactly the limit, so rounding can tip it - the
+    flat-out plan stands and the card says flat out.
+    """
+    plan = plan_stop(**kwargs)
+    g = plan.strategy
+    if g is None or not g.options or not g.saving_is_fastest:
+        return plan
+    o = g.options[g.best]
+    settings = kwargs["settings"]
+    saving = plan_stop(**{**kwargs, "settings": replace(
+        settings, fuel_per_lap=o.target_per_lap)})
+    sg = saving.strategy
+    if sg is None or sg.stops_left != o.stops:
+        plan.strategy = replace(g, options=tuple(
+            replace(x, stops=g.stops_left) if x.save_laps else x
+            for x in g.options), best=0)
+        return plan
+    saving.strategy = replace(sg, options=g.options, best=g.best,
+                              now_per_lap=g.now_per_lap, save=g.save,
+                              following_save=True, flat_stops=g.stops_left)
+    return saving

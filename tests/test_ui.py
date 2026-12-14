@@ -760,3 +760,34 @@ class TestPillColour(unittest.TestCase):
         # It went grey whenever the band said NOT THE LAST STOP.
         from lmufuel.ui import SAFE, pill_colour
         self.assertEqual(pill_colour(self.plan(0.0, last=False)), SAFE)
+
+
+class TestLapsTileColour(unittest.TestCase):
+    """LAPS TO FLAG takes the lap-count pill's colour, whatever the band says."""
+
+    def test_the_tile_matches_the_pill_before_the_last_stop(self):
+        import sys, os
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_strategy_panel import estimate, plan
+        from lmufuel.app import Readout
+        from lmufuel.config import Config
+        from lmufuel.ui import Overlay, pill_colour
+        try:
+            app = Overlay(Config(source="sim", log_races=False), stop_in=1,
+                          autostart=False)
+        except Exception as exc:                       # no display
+            self.skipTest(str(exc))
+        try:
+            for p in (plan(96.0, 7100.0), plan(44.3, 2860.0, frac=0.6),
+                      plan(36.7, 6400.0, frac=0.5)):
+                app._render(Readout(ok=True, status="live", plan=p,
+                                    estimate=estimate(), source="rest",
+                                    pit_lane_text="29s", pit_lane_known=True))
+                app.update_idletasks()
+                with self.subTest(last=p.is_last_stop,
+                                  p_extra=p.extra_lap_probability):
+                    self.assertEqual(app.tile_laps[0].cget("fg"), pill_colour(p))
+                    self.assertEqual(app.lbl_risk.cget("bg"), pill_colour(p))
+        finally:
+            app.engine.close()
+            app.destroy()

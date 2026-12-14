@@ -124,7 +124,9 @@ def fastest_title(g) -> str:
     if not getattr(g, "options", ()):
         return save_title(g)
     o = g.options[g.best]
-    if o.save_laps == 0 or o.stops >= g.stops_left:
+    # Against the flat-out count, options[0]: when the plan already follows
+    # the save, stops_left is the saving plan's own.
+    if o.save_laps == 0 or o.stops >= g.options[0].stops:
         return "FLAT OUT IS FASTEST"
     return f"FASTEST: {option_name(o)} {o.net_seconds:+.0f}s"
 

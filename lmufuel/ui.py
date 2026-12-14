@@ -24,7 +24,7 @@ from .config import Config
 from .render import (advice, fill_percent, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
-                     fastest_title, save_title, stay_out_text,
+                     chance_label, fastest_title, save_title, stay_out_text,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -307,6 +307,7 @@ LEVEL_COLOUR = {
 ZONE_GOOD = "#1c8a4a"
 ZONE_BAD = "#b0232f"
 ZONE_RISK = "#a07a0c"
+ZONE_OFF = "#3d4757"    # the bar before the lap count can be called
 
 OPTION_CAPTIONS = ("FLAT OUT", "SAVE 1 LAP", "SAVE 2 LAPS")
 
@@ -534,16 +535,19 @@ class Overlay(tk.Tk):
         bar = tk.Frame(self, bg=PANEL)
         bar.pack(fill="x")
         self.title_bar = bar
-        self._label(bar, "LMU FUEL", self.f_brand, FG).pack(
-            side="left", padx=self._pad(12, 8), pady=self._pad(7))
-        if cfg_source_is_sim(self.cfg):
+        # No "LMU FUEL" name (the owner, 14 Dec 2026): on the dash screen it is
+        # known what this is, and the pills get the corner. The window title
+        # still carries the name and version.
+        sim = cfg_source_is_sim(self.cfg)
+        if sim:
             Label(bar, text="  PRACTICE  ", bg=BAD,
                      fg=ON_COLOUR, font=self.f_chip).pack(
-                side="left", padx=self._pad(4), pady=self._pad(6))
+                side="left", padx=self._pad(12, 4), pady=self._pad(6))
         # How settled the lap count is, as a pill: tinted to its colour.
         self.lbl_risk = Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip,
                                  padx=self._pad(10), pady=self._pad(2))
-        self.lbl_risk.pack(side="left", padx=self._pad(6))
+        self.lbl_risk.pack(side="left", padx=self._pad(6) if sim
+                           else self._pad(12, 6), pady=self._pad(6))
         close = self._label(bar, "✕", self.f_small, DIM, cursor="hand2")
         close.pack(side="right", padx=self._pad(12))
         close.bind("<Button-1>", lambda e: self._quit())
@@ -647,6 +651,7 @@ class Overlay(tk.Tk):
         # and the stops each needs. One that takes a stop away is lit blue.
         opts = tk.Frame(body, bg=PANEL)
         opts.pack(fill="x", pady=self._pad(0, 2))
+        self.options_row = opts
         self.option_cells = []
         for i, caption in enumerate(OPTION_CAPTIONS):
             opts.columnconfigure(i, weight=1, uniform="opt")
@@ -670,6 +675,7 @@ class Overlay(tk.Tk):
 
         # 2. The burn: target line, last lap against it.
         head = tk.Frame(body, bg=PANEL)
+        self.burn_head = head
         head.pack(fill="x")
         self.lbl_burn_mode = Label(head, text="BURN / LAP", bg=PANEL, fg=DIM,
                                       font=self.f_chip, padx=self._pad(8),
@@ -1034,7 +1040,9 @@ class Overlay(tk.Tk):
         tip = advice(p, e.fuel_ratio, r.split_threshold,
                      "L" if getattr(e, "limit_unit", "") == "L" else "%")
         self._show_split(tip.split and not r.pit_stop)
-        risk_colour = LEVEL_COLOUR[tip.level] if tip.level != "info" else DIM
+        # The pill and the LAPS TO FLAG tile both say how sure the lap count
+        # is, so both take its colour - never the advice band's.
+        count_colour = pill_colour(p)
 
         # The level to fill TO - what the pit menu asks for - not the add.
         # Green because taking it is safe - unless the tank cannot hold what
@@ -1063,9 +1071,9 @@ class Overlay(tk.Tk):
                 text=fill_second_line(p.fill_to_exact, e) or "", fg=RISKY)
             self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)
         self._set_context(r, p, tip)
-        self._pill(self.lbl_risk, word, pill_colour(p))
+        self._pill(self.lbl_risk, word, count_colour)
 
-        self._set_advice(tip)
+        self._set_advice(tip, plan=p)
         self._set_strategy(p, e)
 
         # The count the load is for, matching the headline, with the
@@ -1076,7 +1084,7 @@ class Overlay(tk.Tk):
             # The tile's number is the covered count; the likely one is
             # named beside it. One line: two would cost the cards height.
             caption += f"  >  {laps_likely_text(p)} likely"
-        self._set_tile(self.tile_laps, laps_covered_text(p), caption, risk_colour)
+        self._set_tile(self.tile_laps, laps_covered_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
         if p.finishes_on_this_tank:
             self._set_tile(self.tile_stay, stay_out_text(p),
@@ -1151,6 +1159,15 @@ class Overlay(tk.Tk):
         """Stops flat out, saving a lap a stint, saving two: blue where
         saving takes a stop away."""
         opts = getattr(g, "options", ()) if g is not None else ()
+        # No stop left: there is nothing for the options to choose between,
+        # and three cells of "0 STOPS" are only noise. The gauge takes the room.
+        if g is not None and g.stops_left == 0 and not g.following_save:
+            if self.options_row.winfo_manager():
+                self.options_row.pack_forget()
+            return
+        if not self.options_row.winfo_manager():
+            self.options_row.pack(fill="x", pady=self._pad(0, 2),
+                                  before=self.burn_head)
         if not opts:
             for cell, cap, val in self.option_cells:
                 for w in (cell, cell.inner, cap, val):
@@ -1159,18 +1176,23 @@ class Overlay(tk.Tk):
                 val.config(text="--", fg=DIM)
             return
         # The fastest is the one solid cell. Another that also takes a stop
-        # away, but slower, keeps blue text.
+        # away, but slower, keeps blue text. A save that takes no stop away
+        # is no choice at all: grey text and no box, so the real choice
+        # stands out.
         flat = opts[0].stops
         for i, ((cell, cap, val), o) in enumerate(zip(self.option_cells, opts)):
+            edge = EDGE
             if i == g.best:
-                bg, fg, cfg = STRAT, ON_COLOUR, ON_COLOUR
+                bg, fg, cfg, edge = STRAT, ON_COLOUR, ON_COLOUR, STRAT
             elif o.save_laps and o.stops < flat:
                 bg, fg, cfg = PANEL, STRAT, STRAT
+            elif o.save_laps:
+                bg, fg, cfg, edge = PANEL, DIM, DIM, PANEL
             else:
                 bg, fg, cfg = PANEL, FG, DIM
             for w in (cell, cell.inner, cap, val):
                 w.config(bg=bg)
-            cell.config(highlightbackground=STRAT if i == g.best else EDGE)
+            cell.config(highlightbackground=edge)
             cap.config(fg=cfg)
             val.config(text=f"{o.stops} STOP" if o.stops == 1 else f"{o.stops} STOPS", fg=fg)
 
@@ -1196,11 +1218,13 @@ class Overlay(tk.Tk):
         target, mode = g.target_per_lap
         if mode == "save":
             self._pill(self.lbl_burn_mode, fastest_title(g), STRAT)
-        elif g.options and g.options[-1].stops < g.stops_left:
+        elif mode == "hold":
+            # Before "flat out is fastest": one stop more is close, and that
+            # warning must not be hidden behind a strategy call.
+            self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
+        elif g.options and g.options[-1].stops < g.options[0].stops:
             # Saving could take a stop away, but costs more than it gains.
             self._pill(self.lbl_burn_mode, fastest_title(g), FG)
-        elif mode == "hold":
-            self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
         elif mode == "plan":
             self._pill(self.lbl_burn_mode, "BURN / LAP", DIM)
         else:
@@ -1334,10 +1358,7 @@ class Overlay(tk.Tk):
         c.create_rectangle(pad, top, xt, top + bar, fill=ZONE_GOOD, outline="")
         c.create_rectangle(xt, top, w - pad, top + bar, fill=ZONE_BAD,
                            outline="")
-        c.create_text(pad, top + bar / 2, text="UNDER", fill=FG, anchor="w",
-                      font=self.f_section)
-        c.create_text(w - pad, top + bar / 2, text="OVER", fill=FG, anchor="e",
-                      font=self.f_section)
+        # No UNDER / OVER words (the owner, 14 Dec 2026): green and red say it.
         # The average the plan is built on: a small hollow tick.
         if mode != "plan" and avg:
             xa = x_at(avg)
@@ -1380,7 +1401,8 @@ class Overlay(tk.Tk):
         w = self.winfo_width()
         return w if w > 1 else self.win_w
 
-    def _set_advice(self, tip, waiting_text: str = "waiting for telemetry") -> None:
+    def _set_advice(self, tip, waiting_text: str = "waiting for telemetry",
+                    plan=None) -> None:
         # wraplength must be set on EVERY path. Tk measures it in pixels, so a
         # label left at a small value renders one character per line - which is
         # how "waiting for telemetry" once came out stacked vertically.
@@ -1391,8 +1413,18 @@ class Overlay(tk.Tk):
             return
         # The why is not shown: the headline and the number say what to do,
         # and a paragraph is not read at a glance.
-        self._paint_advice(LEVEL_COLOUR[tip.level], tip.headline, "",
-                           tip.chance_text, width)
+        # The chance of an extra lap is shown whenever it is known, in the
+        # lap-count pill's colour - so pill, LAPS TO FLAG, this number and
+        # the bar's marker always agree. It used to read "--" whenever the
+        # band said NOT THE LAST STOP, while the pill showed the odds.
+        if plan is None:
+            chance, colour = tip.chance_text, LEVEL_COLOUR[tip.level]
+        elif plan.distribution_available:
+            chance = chance_label(plan.extra_lap_probability)
+            colour = pill_colour(plan)
+        else:
+            chance, colour = "--", FG
+        self._paint_advice(colour, tip.headline, "", chance, width)
 
     def _paint_advice(self, level_colour, headline, detail, chance,
                       width: Optional[int] = None) -> None:
@@ -1448,15 +1480,25 @@ class Overlay(tk.Tk):
             return
 
         frac = margin_position(end.buffer, lap)
+        # Too far out to call the lap count: the pill says TOO EARLY TO TELL
+        # and EXTRA LAP shows "--", so the bar shows no position or lap
+        # counts either - a grey bar, saying the same.
+        callable_ = plan.distribution_available
         # The zone names sit outside the bar's ends, where the marker can
         # never cover them.
         mid = top + h / 2
-        c.create_text(2, mid, text="+1 LAP", fill=BAD, anchor="w",
-                      font=self.f_gauge_lbl)
-        c.create_text(w - 2, mid, text="\u22121 LAP", fill=WARN, anchor="e",
+        c.create_text(2, mid, text="+1 LAP", fill=BAD if callable_ else DIM,
+                      anchor="w", font=self.f_gauge_lbl)
+        c.create_text(w - 2, mid, text="\u22121 LAP",
+                      fill=WARN if callable_ else DIM, anchor="e",
                       font=self.f_gauge_lbl)
         label = self.f_gauge_lbl.measure("\u22121 LAP") + int(10 * sc)
         x0, x1 = label, w - label
+        if not callable_:
+            c.create_rectangle(x0, top, x1, top + h, fill=ZONE_OFF, outline="")
+            c.create_text((x0 + x1) / 2, mid, text="TOO EARLY TO TELL",
+                          fill=FG, font=self.f_gauge_lbl, tags="early")
+            return
         r = max(8, int(17 * sc))
         # The marker stays whole inside the bar, even hard against an end.
         x = min(max(x0 + frac * (x1 - x0), x0 + r), x1 - r)
@@ -1470,8 +1512,11 @@ class Overlay(tk.Tk):
                            outline="")
         c.create_rectangle(x1 - edge, top, x1, top + h, fill=ZONE_RISK,
                            outline="")
-        # You: a marker through the bar, in the colour of the zone.
-        colour = BAD if frac < 0.18 else (WARN if frac > 0.82 else GOOD)
+        # You: a marker through the bar in the colour of the lap-count pill -
+        # how likely the extra lap is, not merely where you sit. A marker in
+        # the red zone at a 2% chance read as danger the rest of the screen
+        # did not see.
+        colour = pill_colour(plan)
         c.create_line(x, top - int(3 * sc), x, top + h + int(3 * sc),
                       fill=colour, width=max(2, int(4 * sc)))
         c.create_oval(x - r, mid - r, x + r, mid + r, fill=colour, outline=BG,
@@ -1493,7 +1538,7 @@ class Overlay(tk.Tk):
                         f"{save:.0f}s EARLIER  \u25b6")
         # Lit in the colour of their zone when the marker is in it.
         c.create_text(2, y, text=later, anchor="w", font=self.f_gauge_lbl,
-                      fill=BAD if frac < 0.18 else DIM, tags="later")
+                      fill=colour if frac < 0.18 else DIM, tags="later")
         c.create_text(w - 2, y, text=earlier, anchor="e", font=self.f_gauge_lbl,
                       fill=WARN if frac > 0.82 else DIM, tags="earlier")
 
@@ -1503,7 +1548,7 @@ def pill_colour(plan) -> str:
 
     It used to borrow the advice band's level, so LAP COUNT SURE went grey
     whenever the band said NOT THE LAST STOP - the same certainty in two
-    colours (the owner, 14 Dec 2026)."""
+    colours (the owner, 14 Dec 2026). The LAPS TO FLAG tile uses it too."""
     if not plan.distribution_available:
         return DIM                                   # TOO EARLY TO TELL
     if plan.extra_lap_probability <= 0.0:

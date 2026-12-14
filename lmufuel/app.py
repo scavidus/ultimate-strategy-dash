@@ -12,7 +12,7 @@ from .learned import LearnedStore, default_learned_path
 from .model import Snapshot
 from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
-from .strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+from .strategy import CarTiming, FuelSettings, StopPlan, plan_fastest
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
 from .tracks import pit_lane_loss as track_pit_lane_loss
 
@@ -513,7 +513,7 @@ class Engine:
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
 
         try:
-            plan = plan_stop(
+            plan = plan_fastest(
                 now=est.session_elapsed,
                 time_remaining=est.time_remaining,
                 leader=leader, me=me,

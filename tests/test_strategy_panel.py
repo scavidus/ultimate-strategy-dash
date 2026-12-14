@@ -619,6 +619,72 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_burn_mode.cget("text"), "FLAT OUT IS FASTEST")
 
 
+    def test_hold_the_burn_is_never_hidden_by_flat_out_is_fastest(self):
+        from types import SimpleNamespace
+        from lmufuel.strategy import SaveOption
+        from lmufuel.ui import RISKY
+        g = SimpleNamespace(target_per_lap=(3.0, "hold"), stops_left=2, best=0,
+                            options=(SaveOption(0, 2, 3.1, 0.0),
+                                     SaveOption(1, 2, 3.1, 0.0),
+                                     SaveOption(2, 1, 2.9, 40.0)))
+        self.show(plan(96.0, 7100.0))
+        self.app._set_burn(g, estimate())
+        self.assertEqual(self.app.lbl_burn_mode.cget("text"), "HOLD THE BURN")
+        self.assertEqual(self.app.lbl_burn_mode.cget("bg"), RISKY)
+
+    def test_no_stop_left_hides_the_options(self):
+        app = self.show(plan(96.0, 1500.0))
+        app.update_idletasks()
+        self.assertEqual(plan(96.0, 1500.0).strategy.stops_left, 0)
+        self.assertEqual(app.options_row.winfo_manager(), "")
+        app = self.show(plan(96.0, 7100.0))
+        self.assertEqual(app.options_row.winfo_manager(), "pack")
+
+    def test_a_save_that_drops_no_stop_is_greyed(self):
+        from lmufuel.ui import DIM, PANEL
+        app = self.show(plan(96.0, 7100.0))
+        cell, cap, val = app.option_cells[1]                 # SAVE 1 LAP 2 STOPS
+        self.assertEqual(val.cget("text"), "2 STOPS")
+        self.assertEqual(val.cget("fg"), DIM)
+        self.assertEqual(cell.cget("highlightbackground"), PANEL)
+
+    def test_the_bar_is_grey_until_the_lap_count_can_be_called(self):
+        p = plan(96.0, 7100.0)
+        self.assertFalse(p.distribution_available)
+        app = self.show(p)
+        app._draw_bar(p, estimate())
+        c = app.canvas
+        self.assertTrue(c.find_withtag("early"))
+        self.assertFalse(c.find_withtag("you"))
+        self.assertFalse(c.find_withtag("later"))
+
+    def test_the_bar_marker_takes_the_pill_colour(self):
+        from lmufuel.ui import pill_colour
+        p = plan(44.3, 2860.0, frac=0.6)
+        self.assertTrue(p.distribution_available)
+        app = self.show(p)
+        app._draw_bar(p, estimate())
+        you = app.canvas.find_withtag("you")
+        self.assertEqual(app.canvas.itemcget(you[0], "fill"), pill_colour(p))
+
+    def test_extra_lap_shows_the_odds_whenever_they_are_known(self):
+        from types import SimpleNamespace
+        from lmufuel.render import Advice
+        from lmufuel.ui import RISKY
+        app = self.show(plan(96.0, 7100.0))
+        known = SimpleNamespace(distribution_available=True,
+                                extra_lap_probability=0.2,
+                                recommended_limited=False)
+        app._set_advice(Advice("info", "NO STOP NEEDED", ""), plan=known)
+        self.assertEqual(app.lbl_chance.cget("text"), "20%")
+        self.assertEqual(app.lbl_chance.cget("fg"), RISKY)
+        early = SimpleNamespace(distribution_available=False,
+                                extra_lap_probability=0.0,
+                                recommended_limited=False)
+        app._set_advice(Advice("info", "NOT THE LAST STOP", ""), plan=early)
+        self.assertEqual(app.lbl_chance.cget("text"), "--")
+
+
 class TestActualRatio(unittest.TestCase):
     """The ratio the car runs at, never the pit menu's when there is better."""
 
@@ -799,3 +865,48 @@ class TestFastestOption(unittest.TestCase):
             best = g.options[g.best]
             for o in g.options[:g.best]:
                 self.assertGreater(o.net_seconds, best.net_seconds - 1e-6)
+
+
+def fastest(fuel, remaining, frac=0.3, **kw):
+    from lmufuel.strategy import plan_fastest
+    return plan_fastest(now=0.0, time_remaining=remaining,
+                        leader=CarTiming(0.4, 94.5, 1, 34.0),
+                        me=CarTiming(frac, 109.5), fuel_now=fuel,
+                        settings=SETTINGS, sigma_leader=0.7, sigma_me=0.6,
+                        mc_runs=300, seed=3, **kw)
+
+
+class TestTheDisplayFollowsTheFastestPlan(unittest.TestCase):
+    """When saving is fastest, the fills and the timeline are the saving
+    plan's - not "full tank + 1 more" beside a one-stop strategy."""
+
+    def test_saving_fastest_plans_the_stops_it_promises(self):
+        flat, p = plan(96.0, 7100.0), fastest(96.0, 7100.0)
+        g = p.strategy
+        self.assertEqual(flat.strategy.stops_left, 2)
+        self.assertTrue(g.following_save)
+        self.assertEqual(g.stops_left, g.options[g.best].stops)
+        self.assertEqual(g.stops_left, 1)
+        self.assertEqual(len(g.stop_laps), 1)            # one pin on the timeline
+        self.assertEqual(g.flat_stops, 2)
+
+    def test_the_options_and_your_burn_stay_the_flat_out_ones(self):
+        flat, p = plan(96.0, 7100.0).strategy, fastest(96.0, 7100.0).strategy
+        self.assertEqual(p.options, flat.options)
+        self.assertEqual(p.best, flat.best)
+        self.assertEqual(p.now_per_lap, flat.now_per_lap)
+        self.assertEqual(p.target_per_lap,
+                         (flat.options[flat.best].target_per_lap, "save"))
+
+    def test_flat_out_fastest_leaves_the_plan_alone(self):
+        flat = plan(96.0, 7100.0, save_cost=2.0)
+        p = fastest(96.0, 7100.0, save_cost=2.0)
+        self.assertFalse(p.strategy.following_save)
+        self.assertEqual(p.fill_to, flat.fill_to)
+        self.assertEqual(p.strategy.stops_left, flat.strategy.stops_left)
+
+    def test_the_pill_names_the_save_the_plan_follows(self):
+        g = fastest(96.0, 7100.0).strategy
+        self.assertEqual(g.stops_left, 1)
+        from lmufuel.render import fastest_title
+        self.assertTrue(fastest_title(g).startswith("FASTEST: SAVE 2 LAPS"))

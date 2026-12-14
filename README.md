@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.0.1.** What changed in each version:
+**Version 3.1.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/LMU-Fuel-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -188,10 +188,17 @@ Three questions, answered all race long, drawn rather than written:
   each way of driving needs: `FLAT OUT 2 STOPS`, `SAVE 1 LAP 2 STOPS`,
   `SAVE 2 LAPS 1 STOP`.
   "Save 1 lap" means stretching every stint by a lap of fuel saving. A cell
-  where saving takes a stop away has blue text. **The fastest of the three is
-  the solid blue cell**: the lap time the saving costs over the rest of the
-  race, against the stops it takes away. On a tie the one with less saving
-  wins, so with nothing to gain it is `FLAT OUT`. The console prints each
+  where saving takes a stop away has blue text; one where it takes none away
+  is grey with no box, since it is no choice at all. **The fastest of the
+  three is the solid blue cell**: the lap time the saving costs over the rest
+  of the race, against the stops it takes away. On a tie the one with less
+  saving wins, so with nothing to gain it is `FLAT OUT`. With no stop left
+  the cells are hidden.
+
+  **When saving is fastest, the whole display follows it**: the stop count,
+  the timeline, the fill and the last-stop fill are planned at the saving
+  burn, so a one-stop save shows one stop, not "full tank + 1 more". Hit the
+  burn on the gauge, or the plan does not hold. The console prints each
   option's burn and net time (`save 2 laps 1 stop (2.95/lap, -30s)`).
 
   What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
@@ -202,8 +209,8 @@ Three questions, answered all race long, drawn rather than written:
   normal one at the burn the gauge asks for, and set your own.
 - **The burn gauge** — the white line is the burn per lap to drive to,
   labelled in %VE and in litres at the actual ratio (`2.96 %VE · 2.93 L`).
-  The triangle is your **last clean lap**: left of the line, in the green
-  `UNDER` zone, is good; right, in the red `OVER` zone, is too much. The
+  The triangle is your **last clean lap**: left of the line, in the green, is
+  good; right, in the red, is too much. The
   arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
   marks your average. The pill above it says what the target is:
   - `FASTEST: SAVE 2 LAPS -30s` (blue) — saving is the fastest way to the
@@ -320,6 +327,11 @@ is a margin either way. The captions underneath name the count and the
 seconds for each, so there is no sum to do: `◀ 12 LAPS IF LEADER 25s LATER`
 and `10 LAPS IF LEADER 185s EARLIER ▶`. The caption on the side the marker is
 nearest lights up.
+
+The zones say where you sit; the **marker's colour says how likely the extra
+lap is**, the same colour as the pill in the title bar and LAPS TO FLAG:
+green when the lap count is sure, yellow when an extra lap is possible. Until
+the lap count can be called the bar is grey and reads `TOO EARLY TO TELL`.
 
 ## The manual
 

@@ -68,7 +68,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   613 tests. UI tests need a display and skip without one.
+tests/                   624 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -223,7 +223,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    `SAVE_COLOUR`. Blue is never used for anything else.
    The lap-count pill is coloured by its own word (`ui.pill_colour`), never
    by the advice band's level: SURE green, EXTRA LAP yellow (red if the tank
-   cannot hold it), TOO EARLY grey.
+   cannot hold it), TOO EARLY grey. The LAPS TO FLAG tile number likewise.
    **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
    on which grey text and dark tints vanish. Text is white or near-white
    (`DIM` is a light grey, `FAINT` = `DIM`), pills are solid colour with
@@ -358,6 +358,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     guidance (0.1-0.3 s per lifted corner), NOT measured on the owner's car** -
     sources in `strategy.SAVE_COST_PER_PERCENT`; replace it when the owner times
     a lift-and-coast lap.
+    `app` plans with `strategy.plan_fastest`: when saving is fastest it
+    re-plans at the saving burn so stops, timeline and fills follow the
+    recommended strategy (`Strategy.following_save`; options/best/now_per_lap
+    kept from the flat-out plan - compare options against `options[0].stops`,
+    never `stops_left`). One colour for how sure the lap count is
+    (`ui.pill_colour`): pill, LAPS TO FLAG, EXTRA LAP and the bar's marker.
+    The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
     line to a sentence, and keep explanations in the console. The last stop is `is_next` only when the
     planned stop really is the last (`not tank_limited`); one stop left but

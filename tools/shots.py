@@ -23,7 +23,7 @@ from lmufuel import ui                                            # noqa: E402
 from lmufuel.app import Readout                                   # noqa: E402
 from lmufuel.config import Config                                 # noqa: E402
 from lmufuel.estimator import Estimate                            # noqa: E402
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop   # noqa: E402
+from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
 
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "docs")
@@ -91,7 +91,7 @@ def grab(hwnd: int, w: int, h: int) -> bytes:
 
 def readout(my_fraction: float, fuel: float, remaining: float = 2100.0
             ) -> Readout:
-    plan = plan_stop(now=0.0, time_remaining=remaining,
+    plan = plan_fastest(now=0.0, time_remaining=remaining,
                      leader=CarTiming(0.5, 210.0),
                      me=CarTiming(my_fraction, 210.0),
                      fuel_now=fuel, settings=SETTINGS,
@@ -117,7 +117,7 @@ def litres_readout() -> Readout:
                             refuel_rate=2.0, refuel_overhead=3.0,
                             pit_lane_loss=29.3, pit_exit_fraction=0.05,
                             pit_lane_fuel=0.3)
-    plan = plan_stop(now=0.0, time_remaining=2100.0,
+    plan = plan_fastest(now=0.0, time_remaining=2100.0,
                      leader=CarTiming(0.5, 210.0), me=CarTiming(0.65, 210.0),
                      fuel_now=12.0, settings=settings,
                      sigma_leader=2.5, sigma_me=2.5, mc_runs=600, seed=3)
@@ -144,7 +144,7 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                             refuel_rate=2.45, refuel_overhead=3.0,
                             pit_lane_loss=29.0, pit_exit_fraction=0.05,
                             pit_lane_fuel=0.3, pit_loss_sigma=5.0)
-    plan = plan_stop(now=0.0, time_remaining=remaining,
+    plan = plan_fastest(now=0.0, time_remaining=remaining,
                      leader=CarTiming(0.4, 94.5, 1, 34.0),
                      me=CarTiming(my_fraction, 109.5), fuel_now=fuel,
                      settings=settings, sigma_leader=0.7, sigma_me=0.6,
