@@ -68,7 +68,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   611 tests. UI tests need a display and skip without one.
+tests/                   613 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -221,6 +221,9 @@ These were each arrived at the hard way. Do not relax them without asking.
    exists, red = the tank cannot hold it, blue = strategy (a stop that
    saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
    `SAVE_COLOUR`. Blue is never used for anything else.
+   The lap-count pill is coloured by its own word (`ui.pill_colour`), never
+   by the advice band's level: SURE green, EXTRA LAP yellow (red if the tank
+   cannot hold it), TOO EARLY grey.
    **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
    on which grey text and dark tints vanish. Text is white or near-white
    (`DIM` is a light grey, `FAINT` = `DIM`), pills are solid colour with

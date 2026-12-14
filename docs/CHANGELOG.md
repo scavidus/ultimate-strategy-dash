@@ -10,6 +10,14 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.0.1 — 2026-12-14
+
+- The lap-count pill keeps one colour per word: `LAP COUNT SURE` is always
+  green, the `EXTRA LAP …` pills always yellow (red only when the tank
+  cannot hold the extra lap), `TOO EARLY TO TELL` grey. It used to take the
+  advice band's colour, so a sure lap count turned grey before your last
+  stop.
+
 ## 3.0.0 — 2026-12-14
 
 **The overlay fills the dash screen.**

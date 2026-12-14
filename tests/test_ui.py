@@ -731,3 +731,32 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPillColour(unittest.TestCase):
+    """The lap-count pill is coloured by its own word, never by the band."""
+
+    def plan(self, p_extra, available=True, limited=False, last=True):
+        from types import SimpleNamespace
+        return SimpleNamespace(distribution_available=available,
+                               extra_lap_probability=p_extra,
+                               recommended_limited=limited, is_last_stop=last)
+
+    def test_each_word_has_one_colour(self):
+        from lmufuel.render import risk_label
+        from lmufuel.ui import BAD, DIM, RISKY, SAFE, pill_colour
+        for p, word, colour in (
+                (self.plan(0.0, available=False), "TOO EARLY TO TELL", DIM),
+                (self.plan(0.0), "LAP COUNT SURE", SAFE),
+                (self.plan(0.02), "EXTRA LAP UNLIKELY", RISKY),
+                (self.plan(0.20), "EXTRA LAP POSSIBLE", RISKY),
+                (self.plan(0.60), "EXTRA LAP 50/50", RISKY),
+                (self.plan(0.20, limited=True), "EXTRA LAP POSSIBLE", BAD)):
+            with self.subTest(word=word):
+                self.assertEqual(risk_label(p)[0], word)
+                self.assertEqual(pill_colour(p), colour)
+
+    def test_sure_stays_green_before_the_last_stop(self):
+        # It went grey whenever the band said NOT THE LAST STOP.
+        from lmufuel.ui import SAFE, pill_colour
+        self.assertEqual(pill_colour(self.plan(0.0, last=False)), SAFE)

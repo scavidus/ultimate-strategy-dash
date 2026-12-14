@@ -1063,7 +1063,7 @@ class Overlay(tk.Tk):
                 text=fill_second_line(p.fill_to_exact, e) or "", fg=RISKY)
             self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)
         self._set_context(r, p, tip)
-        self._pill(self.lbl_risk, word, risk_colour)
+        self._pill(self.lbl_risk, word, pill_colour(p))
 
         self._set_advice(tip)
         self._set_strategy(p, e)
@@ -1496,6 +1496,20 @@ class Overlay(tk.Tk):
                       fill=BAD if frac < 0.18 else DIM, tags="later")
         c.create_text(w - 2, y, text=earlier, anchor="e", font=self.f_gauge_lbl,
                       fill=WARN if frac > 0.82 else DIM, tags="earlier")
+
+
+def pill_colour(plan) -> str:
+    """The lap-count pill's colour, from its own word and nothing else.
+
+    It used to borrow the advice band's level, so LAP COUNT SURE went grey
+    whenever the band said NOT THE LAST STOP - the same certainty in two
+    colours (the owner, 14 Dec 2026)."""
+    if not plan.distribution_available:
+        return DIM                                   # TOO EARLY TO TELL
+    if plan.extra_lap_probability <= 0.0:
+        return SAFE                                  # LAP COUNT SURE
+    # An extra lap is on the cards: red only if the tank cannot carry it.
+    return BAD if plan.recommended_limited else RISKY
 
 
 def cfg_source_is_sim(cfg: Config) -> bool:
