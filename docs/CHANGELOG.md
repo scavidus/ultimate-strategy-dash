@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.2.1 — 2026-12-14
+
+- More room under the timeline: `NOW`, the pit lap and the race's lap count
+  no longer touch the line or the white dot above them.
+
 ## 3.2.0 — 2026-12-14
 
 A new name and a tidier look. Nothing shown has changed meaning, and the

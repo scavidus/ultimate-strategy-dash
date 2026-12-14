@@ -787,7 +787,7 @@ class Overlay(tk.Tk):
                                 pady=(self._top(self.f_big, self.f_cap), 0))
         # Tall enough for a whole pin above the line and a lap number under
         # it: the pin's top is drawn inside, never across the card's edge.
-        self.timeline = Canvas(row, height=int(66 * self.ui_scale), width=1, bg=PANEL,
+        self.timeline = Canvas(row, height=int(71 * self.ui_scale), width=1, bg=PANEL,
                                   highlightthickness=0)
         self.timeline.pack(side="left", fill="x", expand=True,
                            padx=self._pad(12, 0))
@@ -1410,11 +1410,12 @@ class Overlay(tk.Tk):
         # The line sits low enough for a whole pin above it: head and stem
         # stay inside the canvas, so never across the card's top edge
         # (the owner saw exactly that in the mock-up).
-        mid = int(34 * s)
+        mid = int(32 * s)
         bar = max(4, int(8 * s))
         r = max(6, int(12 * s))
         head = max(r + 1, mid - int(18 * s))
-        under = mid + int(6 * s)
+        # Clear of the NOW dot, which hangs a bar-width below the line.
+        under = mid + bar + int(3 * s)
         x0, x1 = x_at(0.0), x_at(flag)
         c.create_line(x0, mid, x1, mid, fill=ZONE_OFF, width=bar)
         # How far the fuel aboard goes: to the flag (green), or to a stop.
