@@ -1,4 +1,4 @@
-"""Build docs/LMU-Fuel-Changelog.pdf from docs/CHANGELOG.md.
+"""Build docs/Ultimate-Strategy-Dash-Changelog.pdf from docs/CHANGELOG.md.
 
     python tools/changelog.py
 
@@ -19,7 +19,7 @@ from minipdf import Pdf                                           # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
 SOURCE = os.path.join(DOCS, "CHANGELOG.md")
-OUT = os.path.join(DOCS, "LMU-Fuel-Changelog.pdf")
+OUT = os.path.join(DOCS, "Ultimate-Strategy-Dash-Changelog.pdf")
 
 INK = (0.05, 0.09, 0.16)
 QUIET = (0.35, 0.37, 0.40)

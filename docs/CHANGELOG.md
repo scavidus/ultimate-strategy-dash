@@ -1,4 +1,4 @@
-# LMU Fuel — changelog
+# Ultimate Strategy Dash — changelog
 
 Versions follow `MAJOR.MINOR.PATCH`: a **major** version changes what you see
 or how you use it (a redesign, a removed key or view), a **minor** one adds
@@ -9,6 +9,37 @@ every line of the race log.
 Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
+
+## 3.2.0 — 2026-12-14
+
+A new name and a tidier look. Nothing shown has changed meaning, and the
+big numbers are the size they were.
+
+- The project is now **Ultimate Strategy Dash** (it was LMU Fuel): window
+  title, manual, changelog and their PDF file names. The command
+  (`python -m lmufuel`) and the settings folder (`%APPDATA%\lmufuel`) keep
+  their names, so settings, learned pit times and race logs carry over.
+
+- Fewer boxes: only the two big cards keep a border. The tiles, the advice
+  band and EXTRA LAP are a lighter fill - light enough to show on the dash
+  panel - and the strategy card's divider lines are gone.
+- A slimmer needle on the burn gauge. Corners and bar ends stay square:
+  round ones came out stepped on the dash screen.
+- The three tiles are one shape: the tyre tile reads `NO` `TYRE CHANGE >
+  T TO SWITCH`, or `4` `TYRES +13s > PIT MENU`.
+- The strategy cells have no boxes and a slash: `FLAT OUT / 2 STOPS`. The
+  fastest is a solid blue cell.
+- Four text sizes where there were about ten, and each unit (`% VE`) sits
+  on its number's baseline.
+- Waiting is one card - `WAITING FOR THE GAME TO REPORT`, with what is
+  missing as pills - instead of nine `--` placeholders.
+- The bottom bar is a number line: `-1 LAP` on the left, `+1 LAP` on the
+  right. It was the other way round.
+- On the timeline, `STOPS` sits level with the top of its number, `NOW`
+  is centred under the start of the line, and the race's lap count is
+  centred under the chequered flag.
+- A bigger chequered flag on the timeline; a pit pin is drawn wholly inside
+  the card.
 
 ## 3.1.1 — 2026-12-14
 

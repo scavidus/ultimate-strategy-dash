@@ -10,6 +10,7 @@ import os
 import unittest
 
 from lmufuel.render import wrap_width
+from lmufuel import ui as ui_mod
 from lmufuel.ui import FG
 
 
@@ -193,8 +194,9 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.app.engine.readout())
         self.app.update()
         val, cap = self.app.tile_tyres
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
-        self.assertEqual(cap.cget("text"), "T TO SWITCH")
+        # The same shape as the other tiles: a number (or NO), then the rest.
+        self.assertEqual(val.cget("text"), "NO")
+        self.assertEqual(cap.cget("text"), "TYRE CHANGE  >  T TO SWITCH")
         # Key events need focus, which a test window may not get; the
         # binding is checked and its handler called directly.
         self.assertTrue(self.app.bind("<Key-t>"))
@@ -202,18 +204,17 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.engine.tyres, 4)
         self.app._render(self.app.engine.readout())
         self.app.update()
-        self.assertEqual(val.cget("text"), "TYRE CHANGE")
-        self.assertEqual(cap.cget("text"), "+13s  \u00b7  T TO SWITCH")
+        self.assertEqual(val.cget("text"), "4")
+        self.assertEqual(cap.cget("text"), "TYRES  +13s  >  T TO SWITCH")
         # Then two tyres, at the two-tyre time...
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "TYRE CHANGE")
-        self.assertEqual(cap.cget("text"),
-                         "2 TYRES  \u00b7  +5s  \u00b7  T TO SWITCH")
+        self.assertEqual(val.cget("text"), "2")
+        self.assertEqual(cap.cget("text"), "TYRES  +5s  >  T TO SWITCH")
         # ...then none again.
         self.app._toggle_tyres()
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
+        self.assertEqual(val.cget("text"), "NO")
         # And it is no longer in the title bar.
         self.assertFalse(hasattr(self.app, "lbl_tyres"))
 
@@ -223,15 +224,14 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.app.engine.readout())
         self.app.update()
         val, cap = self.app.tile_tyres
-        self.assertEqual(val.cget("text"), "TYRE CHANGE")
-        self.assertEqual(cap.cget("text"),
-                         "2 TYRES  \u00b7  +5s  \u00b7  PIT MENU")
+        self.assertEqual(val.cget("text"), "2")
+        self.assertEqual(cap.cget("text"), "TYRES  +5s  >  PIT MENU")
         self.app._toggle_tyres()
         self.assertEqual(self.app.engine.tyres, 0)
         self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=0)
         self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO TYRE CHANGE")
-        self.assertEqual(cap.cget("text"), "PIT MENU")
+        self.assertEqual(val.cget("text"), "NO")
+        self.assertEqual(cap.cget("text"), "TYRE CHANGE  >  PIT MENU")
 
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
@@ -354,10 +354,15 @@ class TestOverlayRenders(unittest.TestCase):
         # Each end gives the lap count you would then run - not "one more",
         # which leaves the sum to you - and the seconds it would take.
         self.assertEqual(self.bar_text("later"),
-                         f"\u25c0  {n + 1} LAPS IF LEADER {end.buffer:.0f}s LATER")
+                         f"{n + 1} LAPS IF LEADER {end.buffer:.0f}s LATER  \u25b6")
         self.assertEqual(self.bar_text("earlier"),
-                         f"{n - 1} LAPS IF LEADER {end.save_lap_threshold:.0f}s "
-                         f"EARLIER  \u25b6")
+                         f"\u25c0  {n - 1} LAPS IF LEADER "
+                         f"{end.save_lap_threshold:.0f}s EARLIER")
+        # A number line: fewer laps on the left, more on the right.
+        c = self.app.canvas
+        x = lambda tag: c.bbox(c.find_withtag(tag)[0])[0]
+        self.assertLess(x("minus"), x("plus"))
+        self.assertLess(x("earlier"), x("later"))
         # And the marker carries the count expected now.
         self.assertEqual(self.bar_text("likely"), str(n))
         # And nothing about them survives as a tile or a small-print line.
@@ -455,7 +460,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_add.cget("fg"), SAFE)
         self.assertEqual(self.app.lbl_risk.cget("bg"), RISKY)          # chip too
         self.assertEqual(self.app.tile_laps[0].cget("fg"), RISKY)      # and the tile
-        self.assertEqual(self.app.advice_text_col.cget("bg"), PANEL)
+        self.assertEqual(self.app.advice_text_col.fill, ui_mod.TILE)         # no colour
         self.assertEqual(self.app.lbl_advice.cget("fg"), FG)          # neutral prose
         # Settled: the cell goes green to match the one green number.
         p0 = plan_stop(now=0.0, time_remaining=2100.0, leader=CarTiming(0.5, 210.0),
@@ -584,6 +589,9 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         cfg.window_w, cfg.window_h = w, h
         app = Overlay(cfg, stop_in=1, autostart=False, fullscreen=fullscreen)
         try:
+            # The plan's layout is the one with a fit to check; with no
+            # plan there is only the waiting card.
+            app._show_live(True)
             app.geometry(f"{w}x{h}+0+0")
             app.update()
             deadline = time.monotonic() + 3.0

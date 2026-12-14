@@ -1,4 +1,4 @@
-# LMU Fuel — project context for Claude Code
+# Ultimate Strategy Dash — project context for Claude Code
 
 Live "how much energy to take at the next stop" overlay for timed, multi-class
 Le Mans Ultimate endurance races. Python 3.10+, **stdlib only** (tkinter for the
@@ -10,10 +10,17 @@ This file is about how to work on it without undoing decisions already made.
 
 ## Where it lives
 
-- Local: `C:\Users\me\Claude Code\lmufuel` (moved from
-  `Documents\Claude\Code\lmufuel` on 14 Dec 2026 - older notes and logs may
-  still name the old path).
-- GitHub: private repo https://github.com/scavidus/lmufuel, remote `origin`,
+- **The name.** The project is Ultimate Strategy Dash since 3.2.0 (the owner,
+  14 Dec 2026); it was LMU Fuel. The Python package and command stay
+  `lmufuel`, and so do `%APPDATA%\lmufuel` and the `lmufuel-*.jsonl` log
+  names - renaming those would orphan the config, `learned.json` and the
+  logs. Do not rename them without migrating that data.
+- Local: `C:\Users\me\Claude Code\ultimate-strategy-dash` (was
+  `...\Claude Code\lmufuel`, and before 14 Dec 2026
+  `Documents\Claude\Code\lmufuel` - older notes and logs may still name
+  those paths).
+- GitHub: private repo https://github.com/scavidus/ultimate-strategy-dash
+  (was `scavidus/lmufuel`; GitHub redirects the old URL), remote `origin`,
   branch `main`. `gh` is signed in; git uses https via its credential helper.
 - Commit only when the owner asks, and push only when the owner asks - committing
   does not imply pushing. Commit messages end with the Co-Authored-By line.
@@ -42,7 +49,7 @@ run.bat                   the overlay (reads the game)
 practice.bat              the overlay against a simulated race (--source sim)
 discover.bat              probe the game's APIs, write discover.txt   <- see Open items
 config.bat                show the settings in force and where they came from
-build-manual.bat          rebuild docs/LMU-Fuel-Manual.pdf (screenshots, then the PDF)
+build-manual.bat          rebuild docs/Ultimate-Strategy-Dash-Manual.pdf (screenshots, then the PDF)
 run.bat selftest          the test suite  (python -m unittest discover -s tests)
 run.bat --console         same numbers as text, in a terminal
 ```
@@ -63,12 +70,12 @@ lmufuel/learned.py       lane loss per track + tyre-stop time per class, kept be
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
-tools/manual.py            the manual's text; builds docs/LMU-Fuel-Manual.pdf
+tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   633 tests. UI tests need a display and skip without one.
+tests/                   640 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -205,7 +212,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    GET `loadPitMenu` - it writes the menu. Only when the menu is None does
    the `t` key decide (`Engine.tyres`: 0 -> 4 -> 2 -> 0 via
    `cycle_key_tyres`, off by default, never persisted); `Engine.tyre_plan` picks. The third tile states it -
-   TYRE CHANGE or NO TYRE CHANGE - with PIT MENU or T TO SWITCH (shortened
+   a count and a caption like the other tiles (`4` `TYRES +13s > PIT MENU`,
+   `NO` `TYRE CHANGE > T TO SWITCH`; shortened
    from "...PLANNED"/"PRESS T"/"FROM" on 14 Dec 2026 for bigger type). One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still
@@ -230,6 +238,16 @@ These were each arrived at the hard way. Do not relax them without asking.
    dark text (`ON_COLOUR`), gauge zones are saturated (`ZONE_*`) with white
    text on them. No coloured stripes on card edges - the owner found them
    confusing; colour goes on the number, never on a border.
+   **The look (3.2.0, approved from mock-ups):** only the two cards have an
+   edge (`_card`); tiles, advice band and EXTRA LAP are `_soft` (lighter
+   `TILE` fill, no edge - `TILE` must stay light enough to show on the dash
+   panel: #1a2230 washed out). Both are `ui.Box`, a square Frame: round
+   corners were built and taken out, tkinter draws them stepped. Pills are
+   `ui.Pill` and the bars (`zone_bar`) are square too - nothing is rounded
+   but the pit pin, the NOW dot and the bar's marker, which are circles. Four type sizes: `f_huge`,
+   `f_big`, `f_mid`, `f_cap` (+ split/advice/narrow-chance variants); a unit
+   sits on its number's baseline via `_base`. With no plan `_show_live`
+   swaps everything for `wait_card`. No gradients, shadows or animation.
    **One case, too: everything on screen is in capitals** (`ui.caps`),
    units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
@@ -329,6 +347,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
     in packing order, so the bar must be packed before the advice band or the
     two swap places.
+    The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
+    the left, +1 LAP and LATER on the right - mirrored from
+    `margin_position`, whose 0 is the +1 end.
     The bar states absolute lap counts, never "one more"/"one fewer": the
     marker carries `laps_to_flag`, the captions `n+1 LAPS IF LEADER Xs LATER`
     and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
@@ -520,7 +541,7 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 
 ## The manual
 
-`docs/LMU-Fuel-Manual.pdf` is committed, and is the place the *reasoning*
+`docs/Ultimate-Strategy-Dash-Manual.pdf` is committed, and is the place the *reasoning*
 is written down for the owner rather than for whoever edits the code — what the
 app assumes, and what each assumption costs when it is wrong. Rebuild it
 with `build-manual.bat` after changing anything it describes.

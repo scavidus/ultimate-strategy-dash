@@ -268,7 +268,11 @@ def choose_display(screens: list[tuple[int, int, int, int]], how: str
 
 BG = "#0a0d12"          # the window
 PANEL = "#121721"       # cards: the fill, the strategy, the advice band
-TILE = "#151b26"        # the stat tiles
+# Tiles, advice band, extra-lap cell: no edge, so the fill has to show on
+# its own. #1a2230 washed out to the window's black on the dash panel
+# (the owner, 14 Dec 2026); this is a clear step up and still dark enough that
+# white text on it has about 8:1 contrast.
+TILE = "#3a4c6b"
 # Bright throughout (the owner, 14 Dec 2026): on the cheap 1024x600 dash panel a
 # muted grey or a dark tint simply disappears. Only the backgrounds are dark.
 EDGE = "#5a6b82"        # a card's hairline border
@@ -367,6 +371,89 @@ class Canvas(tk.Canvas):
         return super().create_text(*args, **kw)
 
 
+def zone_bar(c, x0, y0, x1, y1, parts, **kw) -> None:
+    """A bar in coloured zones. `parts` is [(x_end, colour), ...] left to
+    right. Square ends: round ones were tried and came out stepped on the
+    dash screen, like the corners (the owner, 14 Dec 2026)."""
+    a = x0
+    for i, (end, colour) in enumerate(parts):
+        b = x1 if i == len(parts) - 1 else min(max(end, x0), x1)
+        if b > a:
+            c.create_rectangle(a, y0, b, y1, fill=colour, outline="", **kw)
+        a = max(a, b)
+
+
+class Box(tk.Frame):
+    """A square-cornered panel: a fill, and a hairline edge if it has one.
+
+    Round corners were tried (3.2.0 mock-ups) and taken out again: tkinter
+    cannot smooth them, and on the dash screen they came out stepped
+    (the owner, 14 Dec 2026). Straight is what the toolkit draws cleanly.
+    """
+
+    def __init__(self, master, fill=PANEL, outline="", **kw):
+        super().__init__(master, bg=fill,
+                         highlightthickness=1 if outline else 0,
+                         highlightbackground=outline or fill,
+                         highlightcolor=outline or fill, **kw)
+        self.fill, self.outline = fill, outline
+
+    def paint(self, fill) -> None:
+        if fill != self.fill:
+            self.fill = fill
+            self.config(bg=fill)
+
+
+class Pill(tk.Canvas):
+    """A solid pill with dark text. Answers config/cget for text, bg and fg
+    as the Label it replaces did; with no text it draws nothing."""
+
+    def __init__(self, master, text="", colour=DIM, font=None, under=PANEL,
+                 **kw):
+        super().__init__(master, bg=under, highlightthickness=0, bd=0,
+                         width=1, height=1, **kw)
+        # Padded from its own type, so the text never touches the ends
+        # however the layout's gaps are scaled.
+        line = font.metrics("linespace")
+        self._font, self._padx, self._pady = font, round(line * 0.4), max(2, round(line * 0.1))
+        self._text, self._bg, self._fg = caps(text), colour, ON_COLOUR
+        self._draw()
+
+    def configure(self, cnf=None, **kw):
+        changed = False
+        for key in ("text", "bg", "fg", "font"):
+            if key in kw:
+                value = kw.pop(key)
+                if key == "text":
+                    value = caps(value)
+                if getattr(self, "_" + key) != value:
+                    setattr(self, "_" + key, value)
+                    changed = True
+        if changed:
+            self._draw()
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+
+    config = configure
+
+    def cget(self, key):
+        if key in ("text", "bg", "fg"):
+            return getattr(self, "_" + key)
+        return super().cget(key)
+
+    def _draw(self) -> None:
+        self.delete("all")
+        h = self._font.metrics("linespace") + 2 * self._pady
+        if not self._text:
+            super().configure(width=1, height=h)
+            return
+        w = self._font.measure(self._text) + 2 * self._padx
+        super().configure(width=w, height=h)
+        self.create_rectangle(0, 0, w, h, fill=self._bg, outline="")
+        self.create_text(w / 2, h / 2, text=self._text, font=self._font,
+                         fill=self._fg)
+
+
 def pick_family(preferred: tuple[str, ...], fallback: str = "Segoe UI") -> str:
     """The first of these fonts Tk can find: Bahnschrift is Windows 10+."""
     try:
@@ -391,7 +478,7 @@ class Overlay(tk.Tk):
         self.connected = False
         self._drag = (0, 0)
 
-        self.title(f"LMU Fuel {__version__}")
+        self.title(f"Ultimate Strategy Dash {__version__}")
         self.configure(bg=BG)
         self.attributes("-topmost", cfg.always_on_top)
         try:
@@ -424,39 +511,26 @@ class Overlay(tk.Tk):
             return tkfont.Font(family=family, size=max(6, int(pts)),
                                weight="bold" if bold and family == txt else "normal")
 
+        # Four sizes (the owner approved the mock-up, 14 Dec 2026): the number,
+        # the second number, the label, the caption. There were about ten,
+        # most a point or two apart, which read as untidy rather than as
+        # different. The split number, the advice line and the four-character
+        # chance are the same roles at the size their room allows.
         self.f_huge = font(num, 104)
         self.f_huge_split = font(num, 80)
-        self.f_unit = font(num, 24)
-        self.f_litres = font(num, 26)
-        self.f_laps = font(num, 26)
-        self.f_tag = font(num, 16)
-        self.f_context = font(num, 26)
-        # The tyre tile's line: as big as "NO TYRE CHANGE PLANNED" allows in a
-        # third of the window.
-        self.f_tyre = font(num, 22)
-        self.f_chance = font(num, 42)
+        self.f_big = font(num, 42)
+        self.f_mid = font(num, 26)
+        self.f_cap = font(num, 14)
+        self.f_advice = font(num, 30)
+        self.f_chance = self.f_big
         # For a four-character value such as "100%", which would not fit.
         self.f_chance_narrow = font(num, 34)
-        self.f_sub = font(txt, 13)
-        self.f_advice = font(num, 30)
-        self.f_tile_val = font(num, 44)
-        self.f_tile_cap = font(num, 14)
-        self.f_small = font(txt, 12)
-        self.f_chip = font(num, 14)
-        self.f_brand = font(num, 15)
-        self.f_section = font(num, 13)
-        # The three strategy cells: the same size in Bahnschrift's
-        # semi-condensed cut, so "SAVE 2 LAPS 1 STOP" fits a third of the card.
+        self.f_small = font(txt, 12)          # the status strip: a sentence
+        # The strategy cells: the caption size in Bahnschrift's
+        # semi-condensed cut, so "SAVE 2 LAPS / 1 STOP" fits a third of the card.
         narrow = pick_family(("Bahnschrift SemiBold SemiConden",
                               "Bahnschrift SemiCondensed"), fallback=num)
-        self.f_option = font(narrow, 13)
-        self.f_option_val = font(narrow, 14)
-        self.f_strat_big = font(num, 40)
-        self.f_strat_title = font(num, 16)
-        self.f_strat_line = font(txt, 12)
-        self.f_strat_note = font(txt, 10)
-        self.f_gauge_delta = font(num, 28)
-        self.f_gauge_lbl = font(num, 15)
+        self.f_option = font(narrow, 14)
 
         self._build()
         self._bind_keys()
@@ -478,10 +552,30 @@ class Overlay(tk.Tk):
         out = tuple(max(1, round(v * self.ui_scale * gaps)) if v else 0 for v in values)
         return out[0] if len(out) == 1 else out
 
-    def _card(self, parent, bg=PANEL) -> tk.Frame:
-        """A panel with a hairline edge: depth without a drop shadow."""
-        return tk.Frame(parent, bg=bg, highlightthickness=1,
-                        highlightbackground=EDGE, highlightcolor=EDGE)
+    def _card(self, parent, bg=PANEL) -> Box:
+        """One of the two big panels: a hairline edge. Only these keep an
+        edge - the tiles and bands are a lighter fill."""
+        return Box(parent, fill=bg, outline=EDGE)
+
+    def _soft(self, parent, **kw) -> Box:
+        """A tile or band: a lighter fill and no edge, so fewer lines
+        compete with the numbers."""
+        return Box(parent, fill=TILE, **kw)
+
+    @staticmethod
+    def _top(big, small) -> int:
+        """The top pad that puts the top of `small` capitals level with the
+        top of `big` digits, packed beside it with anchor="n". Tk reports
+        no cap height: Bahnschrift's is 0.7 em, and a line is 1.2 em."""
+        def blank_above(f):
+            return f.metrics("ascent") - 0.7 * f.metrics("linespace") / 1.2
+        return max(0, round(blank_above(big) - blank_above(small)))
+
+    @staticmethod
+    def _base(big, small) -> int:
+        """The bottom pad that sits `small` text on `big` text's baseline,
+        packed beside it with anchor="s"."""
+        return max(0, big.metrics("descent") - small.metrics("descent"))
 
     def _label(self, parent, text="", font=None, fg=FG, bg=PANEL, **kw):
         return Label(parent, text=text, font=font or self.f_small, fg=fg,
@@ -492,9 +586,9 @@ class Overlay(tk.Tk):
         # first so it keeps the bottom edge, and hidden altogether when there
         # is nothing to say - a strip that always shows something teaches you
         # to stop reading it.
-        self.foot = tk.Frame(self, bg=PANEL)
+        self.foot = tk.Frame(self, bg=BG)
         self.foot.pack(fill="x", side="bottom")
-        self.lbl_status = Label(self.foot, text="", bg=PANEL, fg=WARN,
+        self.lbl_status = Label(self.foot, text="", bg=BG, fg=WARN,
                                    font=self.f_small, anchor="w", justify="left")
         self.lbl_status.pack(fill="x", padx=self._pad(14), pady=self._pad(4))
         self._status_shown = True
@@ -506,33 +600,82 @@ class Overlay(tk.Tk):
         # off the window - the packer starves whichever widget comes last.
         self.canvas = Canvas(self, height=int(72 * self.ui_scale), bg=BG,
                                 highlightthickness=0)
-        self.canvas.pack(fill="x", side="bottom",
-                         padx=self._pad(16), pady=self._pad(2, 8))
         self._last_bar = None
         self.canvas.bind("<Configure>", lambda e: self._redraw_bar())
 
         self._build_advice()
-        self.advice_box.pack(fill="x", side="bottom",
-                             padx=self._pad(12), pady=self._pad(0, 8))
 
         # The two cards and the tile row. Packed last, so it is handed what
         # the fixed strips did not take rather than being allowed to squeeze
-        # them. `uniform` is what makes the columns an actual three-to-two
+        # them. `uniform` is what makes the columns an actual half-and-half
         # split: weights alone only divide what is left over.
         self.main = tk.Frame(self, bg=BG)
-        # Half and half: the fill needs half the width except when SAFE and
-        # RISKY stand side by side, and the strategy's pictures use all the
-        # width they are given.
         self.main.columnconfigure(0, weight=1, uniform="main")
         self.main.columnconfigure(1, weight=1, uniform="main")
         self.main.rowconfigure(0, weight=1)
         self._build_fill_card()
         self._build_strategy_card()
         self._build_tiles()
-        self.main.pack(fill="both", expand=True, padx=self._pad(8))
+        self._build_waiting()
+        self._live = None
+        self._show_live(False)
+
+    def _show_live(self, live: bool) -> None:
+        """The plan, or - while there is none - one card that says so.
+
+        Nine "--" placeholders looked broken rather than waiting. The
+        widgets behind are still set either way; they are only not shown.
+        """
+        if live == self._live:
+            return
+        self._live = live
+        if live:
+            self.wait_card.pack_forget()
+            self.canvas.pack(fill="x", side="bottom",
+                             padx=self._pad(16), pady=self._pad(2, 8))
+            self.advice_box.pack(fill="x", side="bottom",
+                                 padx=self._pad(12), pady=self._pad(0, 8))
+            self.main.pack(fill="both", expand=True, padx=self._pad(8))
+        else:
+            for w in (self.main, self.advice_box, self.canvas):
+                w.pack_forget()
+            self.wait_card.pack(fill="both", expand=True,
+                                padx=self._pad(12), pady=self._pad(8))
+
+    def _build_waiting(self) -> None:
+        card = self._card(self)
+        self.wait_card = card
+        box = tk.Frame(card, bg=PANEL)
+        box.pack(expand=True, padx=self._pad(16), pady=self._pad(12))
+        self.lbl_wait = Label(box, text="WAITING", bg=PANEL, fg=FG,
+                              font=self.f_huge_split)
+        self.lbl_wait.pack()
+        self.lbl_wait_for = Label(box, text="", bg=PANEL, fg=DIM,
+                                  font=self.f_mid, justify="center",
+                                  wraplength=wrap_width(self.win_w))
+        self.lbl_wait_for.pack()
+        self.wait_pills = tk.Frame(box, bg=PANEL)
+        self.wait_pills.pack(pady=self._pad(10, 0))
+        self._wait_missing = None
+
+    def _set_waiting(self, status: str) -> None:
+        """WAITING, and for what: each thing still missing as a pill."""
+        text = (status or "").strip()
+        missing = ()
+        if text.lower().startswith("waiting for "):
+            missing = tuple(m.strip() for m in text[12:].split(",") if m.strip())
+            text = "for the game to report"
+        self.lbl_wait_for.config(text=text)
+        if missing != self._wait_missing:
+            self._wait_missing = missing
+            for w in self.wait_pills.winfo_children():
+                w.destroy()
+            for m in missing:
+                Pill(self.wait_pills, m, DIM, self.f_cap, under=PANEL).pack(
+                    side="left", padx=self._pad(5))
 
     def _build_header(self) -> None:
-        bar = tk.Frame(self, bg=PANEL)
+        bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
         self.title_bar = bar
         # No "LMU FUEL" name (the owner, 14 Dec 2026): on the dash screen it is
@@ -540,25 +683,22 @@ class Overlay(tk.Tk):
         # still carries the name and version.
         sim = cfg_source_is_sim(self.cfg)
         if sim:
-            Label(bar, text="  PRACTICE  ", bg=BAD,
-                     fg=ON_COLOUR, font=self.f_chip).pack(
+            Pill(bar, "PRACTICE", BAD, self.f_cap, under=BG).pack(
                 side="left", padx=self._pad(12, 4), pady=self._pad(6))
-        # How settled the lap count is, as a pill: tinted to its colour.
-        self.lbl_risk = Label(bar, text="", bg=PANEL, fg=DIM, font=self.f_chip,
-                                 padx=self._pad(10), pady=self._pad(2))
+        # How settled the lap count is, as a pill in its own colour.
+        self.lbl_risk = Pill(bar, "", DIM, self.f_cap, under=BG)
         self.lbl_risk.pack(side="left", padx=self._pad(6) if sim
                            else self._pad(12, 6), pady=self._pad(6))
-        close = self._label(bar, "✕", self.f_small, DIM, cursor="hand2")
+        close = self._label(bar, "✕", self.f_cap, DIM, bg=BG, cursor="hand2")
         close.pack(side="right", padx=self._pad(12))
         close.bind("<Button-1>", lambda e: self._quit())
         # The pit lane time actually in force, always on screen: it is worth
         # tens of seconds in the plan. Yellow when the track was not
         # recognised, because then the figure is a generic fallback.
-        self.lbl_lane = self._label(bar, "", self.f_small, DIM)
+        self.lbl_lane = self._label(bar, "", self.f_cap, DIM, bg=BG)
         self.lbl_lane.pack(side="right", padx=self._pad(10))
         # The fuel ratio the car is actually running at - measured only.
-        self.lbl_ratio = Label(bar, text="", bg=PANEL, fg=FG,
-                                  font=self.f_chip, padx=self._pad(8))
+        self.lbl_ratio = Pill(bar, "", FG, self.f_cap, under=BG)
         self.lbl_ratio.pack(side="right", padx=self._pad(4))
         bar.bind("<Button-1>", self._drag_start)
         bar.bind("<B1-Motion>", self._drag_move)
@@ -575,7 +715,7 @@ class Overlay(tk.Tk):
         self.head = body
         # Which stop this is, in words big enough to need no second look:
         # LAST STOP is the one the race is decided on.
-        self.lbl_context = self._label(body, "WAITING", self.f_context, DIM,
+        self.lbl_context = self._label(body, "WAITING", self.f_mid, DIM,
                                        anchor="w")
         self.lbl_context.pack(anchor="w", fill="x")
         cols = tk.Frame(body, bg=PANEL)
@@ -583,22 +723,25 @@ class Overlay(tk.Tk):
 
         def column(tag_text, colour):
             col = tk.Frame(cols, bg=PANEL)
-            tag = self._label(col, tag_text, self.f_tag, colour, anchor="w")
+            tag = self._label(col, tag_text, self.f_cap, colour, anchor="w")
             tag.pack(anchor="w")
             row = tk.Frame(col, bg=PANEL)
             row.pack(anchor="w")
-            num = self._label(row, "--", self.f_huge, colour)
+            # Text at the label's bottom: short of height, the label loses the
+            # blank above the digits and the baseline stays where the unit is.
+            num = self._label(row, "--", self.f_huge, colour, anchor="s")
             num.pack(side="left")
-            unit = self._label(row, "% VE", self.f_unit, DIM)
-            # The top pad sits the unit on the number's baseline.
-            unit.pack(side="left", padx=self._pad(8, 0), pady=self._pad(26, 0))
+            unit = self._label(row, "% VE", self.f_mid, DIM)
+            # On the number's baseline, whichever size the number is.
+            unit.pack(side="left", anchor="s", padx=self._pad(8, 0),
+                      pady=(0, self._base(self.f_huge, self.f_mid)))
             # Litres and laps on one line: a second line cost the big
             # number its size.
             sub = tk.Frame(col, bg=PANEL)
             sub.pack(anchor="w")
-            litres = self._label(sub, "", self.f_litres, colour, anchor="w")
+            litres = self._label(sub, "", self.f_mid, colour, anchor="w")
             litres.pack(side="left")
-            laps = self._label(sub, "", self.f_laps, colour, anchor="w")
+            laps = self._label(sub, "", self.f_mid, colour, anchor="w")
             laps.pack(side="left", padx=self._pad(18, 0))
             return col, tag, num, unit, litres, laps
 
@@ -626,62 +769,66 @@ class Overlay(tk.Tk):
                   padx=self._pad(4), pady=self._pad(8, 4))
         self.strat = card
         body = tk.Frame(card, bg=PANEL)
-        body.pack(fill="both", expand=True, padx=self._pad(14, 12),
-                  pady=self._pad(6, 4))
+        body.pack(fill="both", expand=True, padx=self._pad(14, 14),
+                  pady=self._pad(6, 6))
 
         # 1. Stops left, and where they fall between now and the flag.
         row = tk.Frame(body, bg=PANEL)
         row.pack(fill="x")
         left = tk.Frame(row, bg=PANEL)
         left.pack(side="left")
-        self.lbl_stops = self._label(left, "--", self.f_strat_big, FG)
+        self.lbl_stops = self._label(left, "--", self.f_big, FG)
         self.lbl_stops.pack(side="left")
-        self.lbl_stops_cap = self._label(left, "STOPS", self.f_section, DIM)
-        self.lbl_stops_cap.pack(side="left", anchor="s", padx=self._pad(4, 0),
-                                pady=self._pad(0, 10))
-        self.timeline = Canvas(row, height=int(62 * self.ui_scale), width=1, bg=PANEL,
+        self.lbl_stops_cap = self._label(left, "STOPS", self.f_cap, DIM)
+        # Level with the TOP of the number (the owner, 14 Dec 2026), which
+        # leaves the space under it free: NOW sits centred under the start
+        # of the timeline instead of beside this caption.
+        self.lbl_stops_cap.pack(side="left", anchor="n", padx=self._pad(4, 0),
+                                pady=(self._top(self.f_big, self.f_cap), 0))
+        # Tall enough for a whole pin above the line and a lap number under
+        # it: the pin's top is drawn inside, never across the card's edge.
+        self.timeline = Canvas(row, height=int(66 * self.ui_scale), width=1, bg=PANEL,
                                   highlightthickness=0)
         self.timeline.pack(side="left", fill="x", expand=True,
                            padx=self._pad(12, 0))
         self.timeline.bind("<Configure>", lambda e: self._redraw_strategy())
 
-        tk.Frame(body, bg=EDGE, height=1).pack(fill="x", pady=self._pad(3))
-
         # 1b. The ways to run it: flat out, or saving a lap or two a stint,
-        # and the stops each needs. One that takes a stop away is lit blue.
+        # and the stops each needs - "FLAT OUT / 1 STOP". No boxes: the
+        # fastest is a solid blue cell.
         opts = tk.Frame(body, bg=PANEL)
-        opts.pack(fill="x", pady=self._pad(0, 2))
+        opts.pack(fill="x", pady=self._pad(2, 4))
         self.options_row = opts
         self.option_cells = []
         for i, caption in enumerate(OPTION_CAPTIONS):
             opts.columnconfigure(i, weight=1, uniform="opt")
-            cell = tk.Frame(opts, bg=PANEL, highlightthickness=1,
-                            highlightbackground=EDGE)
+            cell = Box(opts, fill=PANEL)
             cell.grid(row=0, column=i, sticky="nsew",
-                      padx=(0 if i == 0 else self._pad(3),
-                            0 if i == 2 else self._pad(3)))
-            # One line - caption, then the stop count - to keep the card's
-            # height: the count sits right under the big "N STOPS".
+                      padx=(0 if i == 0 else self._pad(2),
+                            0 if i == 2 else self._pad(2)))
+            # One line - caption, a slash, the stop count (the owner, 14 Dec
+            # 2026) - to keep the card's height.
             inner = tk.Frame(cell, bg=PANEL)
-            inner.pack(pady=self._pad(1))
+            inner.pack(pady=self._pad(2), padx=self._pad(6))
             cap = Label(inner, text=caption, bg=PANEL, fg=DIM,
                         font=self.f_option, pady=0)
             cap.pack(side="left")
+            sep = Label(inner, text="/", bg=PANEL, fg=DIM,
+                        font=self.f_option, pady=0)
+            sep.pack(side="left", padx=self._pad(3))
             val = Label(inner, text="--", bg=PANEL, fg=DIM,
-                        font=self.f_option_val, pady=0)
-            val.pack(side="left", padx=self._pad(4, 0))
-            cell.inner = inner
+                        font=self.f_option, pady=0)
+            val.pack(side="left")
+            cell.inner, cell.sep = inner, sep
             self.option_cells.append((cell, cap, val))
 
         # 2. The burn: target line, last lap against it.
         head = tk.Frame(body, bg=PANEL)
         self.burn_head = head
         head.pack(fill="x")
-        self.lbl_burn_mode = Label(head, text="BURN / LAP", bg=PANEL, fg=DIM,
-                                      font=self.f_chip, padx=self._pad(8),
-                                      pady=self._pad(1))
+        self.lbl_burn_mode = Pill(head, "BURN / LAP", DIM, self.f_cap)
         self.lbl_burn_mode.pack(side="left", anchor="w")
-        self.lbl_burn_delta = self._label(head, "", self.f_gauge_delta, DIM)
+        self.lbl_burn_delta = self._label(head, "", self.f_mid, DIM)
         self.lbl_burn_delta.pack(side="right")
         self.gauge = Canvas(body, height=int(36 * self.ui_scale), width=1, bg=PANEL,
                                highlightthickness=0)
@@ -689,37 +836,28 @@ class Overlay(tk.Tk):
         self.gauge.pack(fill="both", expand=True, pady=self._pad(2, 0))
         self.gauge.bind("<Configure>", lambda e: self._redraw_strategy())
 
-        tk.Frame(body, bg=EDGE, height=1).pack(fill="x", pady=self._pad(3))
-
         # 3. The last stop's fill: the number the race is decided on.
         last = tk.Frame(body, bg=PANEL)
-        last.pack(fill="x")
-        lbody = tk.Frame(last, bg=PANEL)
-        lbody.pack(side="left", fill="x", expand=True, padx=self._pad(10, 0))
-        self.lbl_last_tag = self._label(lbody, "LAST STOP - FILL TO",
-                                        self.f_section, DIM, anchor="w")
+        last.pack(fill="x", pady=self._pad(4, 0))
+        self.lbl_last_tag = self._label(last, "LAST STOP - FILL TO",
+                                        self.f_cap, DIM, anchor="w")
         self.lbl_last_tag.pack(anchor="w", fill="x")
-        lrow = tk.Frame(lbody, bg=PANEL)
+        lrow = tk.Frame(last, bg=PANEL)
         lrow.pack(fill="x")
-        self.lbl_last_value = self._label(lrow, "--", self.f_strat_big, FG)
+        self.lbl_last_value = self._label(lrow, "--", self.f_big, FG)
         self.lbl_last_value.pack(side="left")
-        self.lbl_last_unit = self._label(lrow, "", self.f_unit, DIM)
-        self.lbl_last_unit.pack(side="left", padx=self._pad(6, 0),
-                                pady=self._pad(10, 0))
+        self.lbl_last_unit = self._label(lrow, "", self.f_mid, DIM)
+        self.lbl_last_unit.pack(side="left", anchor="s", padx=self._pad(6, 0),
+                                pady=(0, self._base(self.f_big, self.f_mid)))
         # When: THIS STOP, or the lap it is expected on.
-        self.lbl_last_note = self._label(lrow, "", self.f_chip, DIM,
-                                         padx=self._pad(8), pady=self._pad(1))
-        self.lbl_last_note.pack(side="right", pady=self._pad(10, 0))
+        self.lbl_last_note = Pill(lrow, "", DIM, self.f_cap)
+        self.lbl_last_note.pack(side="right")
         self._strategy_args = None
 
     def _build_tiles(self) -> None:
-        """Three things worth a glance, in a row under the cards.
-
-        There were four. The leader-later and leader-earlier seconds are the
-        two ends of the margin bar now, said in words there, and a figure
-        shown twice is a figure read twice. The third is the tyres at the
-        stop, with the key that changes them.
-        """
+        """Three things worth a glance, in a row under the cards: the laps
+        to the flag, the laps in the tank, and the tyres at the stop. All
+        three the same shape - a number with its caption beside it."""
         tiles = tk.Frame(self.main, bg=BG)
         tiles.grid(row=1, column=0, columnspan=2, sticky="nsew",
                    pady=self._pad(4, 4))
@@ -727,41 +865,22 @@ class Overlay(tk.Tk):
             tiles.columnconfigure(col, weight=1, uniform="tile")
         self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
         self.tile_stay = self._tile(tiles, 1, "LAPS OF FUEL")
-        self.tile_tyres = self._tyre_tile(tiles, 2)
-
-    def _tyre_tile(self, parent, col):
-        """The call in words on top, the key that changes it underneath.
-
-        Stacked, not side by side like the others: "NO TYRE CHANGE PLANNED"
-        is wider than a third of the window at the number size.
-        """
-        box = tk.Frame(parent, bg=TILE, highlightthickness=1,
-                       highlightbackground=EDGE, highlightcolor=EDGE)
-        box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
-        inner = tk.Frame(box, bg=TILE)
-        inner.pack(expand=True, pady=self._pad(2))
-        val = Label(inner, text="NO TYRE CHANGE", bg=TILE, fg=DIM,
-                    font=self.f_tyre)
-        val.pack()
-        cap = Label(inner, text="PRESS T TO SWITCH", bg=TILE, fg=DIM,
-                    font=self.f_tile_cap)
-        cap.pack()
-        return val, cap
+        self.tile_tyres = self._tile(tiles, 2, "TYRE CHANGE")
 
     def _tile(self, parent, col, caption):
-        """Number left, caption beside it: wide tiles, so no line spent on
-        the caption, and the height goes to the number instead."""
-        box = tk.Frame(parent, bg=TILE, highlightthickness=1,
-                       highlightbackground=EDGE, highlightcolor=EDGE)
+        """Number left, caption beside it on the number's baseline: wide
+        tiles, so no line spent on the caption."""
+        box = self._soft(parent)
         box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
         inner = tk.Frame(box, bg=TILE)
-        inner.pack(expand=True, pady=self._pad(2))
-        val = Label(inner, text="--", bg=TILE, fg=FG, font=self.f_tile_val)
+        inner.pack(expand=True, pady=self._pad(3), padx=self._pad(8))
+        val = Label(inner, text="--", bg=TILE, fg=FG, font=self.f_big)
         val.pack(side="left")
-        cap = Label(inner, text=caption, bg=TILE, fg=DIM, font=self.f_tile_cap,
+        cap = Label(inner, text=caption, bg=TILE, fg=DIM, font=self.f_cap,
                     justify="left", anchor="w",
                     wraplength=int(260 * self.ui_scale))
-        cap.pack(side="left", padx=self._pad(14, 0))
+        cap.pack(side="left", anchor="s", padx=self._pad(12, 0),
+                 pady=(0, self._base(self.f_big, self.f_cap)))
         return val, cap
 
     def _build_advice(self) -> None:
@@ -772,23 +891,21 @@ class Overlay(tk.Tk):
         self.cell_w = int(220 * self.ui_scale)
         self.cell_h = int(112 * self.ui_scale)
         self.cell_size = self.cell_w          # what the text column yields to
-        self.chance_cell = tk.Frame(self.advice_box, bg=PANEL,
-                                    width=self.cell_w, height=self.cell_h,
-                                    highlightthickness=1,
-                                    highlightbackground=EDGE)
+        self.chance_cell = self._soft(self.advice_box, width=self.cell_w,
+                                      height=self.cell_h)
         self.chance_cell.pack_propagate(False)
         self.chance_cell.pack(side="right", padx=self._pad(8, 0))
         # Caption and number as one group, centred in the cell - not the
         # number centred in what the caption leaves, which sits it low.
-        group = tk.Frame(self.chance_cell, bg=PANEL)
+        group = tk.Frame(self.chance_cell, bg=TILE)
         group.place(relx=0.5, rely=0.5, anchor="center")
         self.chance_group = group
-        self._label(group, "EXTRA LAP", self.f_section, FAINT).pack()
-        self.lbl_chance = Label(group, text="--", bg=PANEL, fg=FG,
+        self._label(group, "EXTRA LAP", self.f_cap, FAINT, bg=TILE).pack()
+        self.lbl_chance = Label(group, text="--", bg=TILE, fg=FG,
                                    font=self.f_chance, pady=0)
         self.lbl_chance.pack()
         # Tall enough for what is in it: at the dash screen's bigger type a
-        # fixed 112 left the number over the cell's bottom border. Measured
+        # fixed 112 left the number over the cell's bottom edge. Measured
         # with the widest-tallest text the cell ever shows.
         self.lbl_chance.config(text="100%")
         group.update_idletasks()
@@ -798,11 +915,10 @@ class Overlay(tk.Tk):
             self.cell_h = need
             self.chance_cell.config(height=need)
 
-        text_col = tk.Frame(self.advice_box, bg=PANEL, highlightthickness=1,
-                            highlightbackground=EDGE)
+        text_col = self._soft(self.advice_box)
         text_col.pack(side="left", fill="both", expand=True)
         self.advice_text_col = text_col
-        self.lbl_advice = Label(text_col, text="", bg=PANEL, fg=FG,
+        self.lbl_advice = Label(text_col, text="", bg=TILE, fg=FG,
                                    font=self.f_advice, anchor="w", justify="left",
                                    wraplength=DEFAULT_WRAP)
         self.lbl_advice.pack(fill="x", expand=True, padx=self._pad(16),
@@ -816,6 +932,8 @@ class Overlay(tk.Tk):
         font = self.f_huge_split if on else self.f_huge
         self.lbl_add.config(font=font)
         self.lbl_add_risky.config(font=font)
+        for unit in (self.lbl_unit, self.lbl_unit_risky):
+            unit.pack_configure(pady=(0, self._base(font, self.f_mid)))
         if on:
             self.col_risky.pack(side="left", fill="x", expand=True, anchor="n")
         else:
@@ -898,9 +1016,7 @@ class Overlay(tk.Tk):
             self.engine.connect()
             self.connected = True
         except Exception as exc:
-            self.lbl_add.config(text="--", fg=BAD)
-            self.lbl_laps.config(text="")
-            self._set_advice(None, "no telemetry - is the game in a session?")
+            self._blank("no telemetry - is the game in a session?")
             self._set_status(str(exc))
             self.after(3000, self._start)      # keep trying; the game may start
             return
@@ -948,12 +1064,12 @@ class Overlay(tk.Tk):
     def _set_tyres(self, r: Readout) -> None:
         """Whether a tyre change is planned at the stop, and what it adds.
 
-        Bright when tyres are on, since that is the choice that makes the stop
-        longer; dim when not. Stated either way - a choice only shown when it
-        is on reads the same as one that was never made. Set in every state,
-        waiting included: T works before there is a number.
+        The same shape as the other tiles: how many tyres (or NO), with the
+        rest as the caption. Bright when tyres are on, since that is the
+        choice that makes the stop longer; dim when not. Stated either way -
+        a choice only shown when it is on reads the same as one that was
+        never made. Set in every state, waiting included.
         """
-        val, cap = self.tile_tyres
         from_menu = getattr(r, "tyres_from", "key") == "menu"
         self._tyres_from_menu = from_menu
         # Where the call comes from: the pit menu when it can be read - set
@@ -961,14 +1077,13 @@ class Overlay(tk.Tk):
         how = "PIT MENU" if from_menu else "T TO SWITCH"
         if r.tyres:
             count = getattr(r, "tyre_count", 4)
-            parts = ([f"{count} TYRES"] if 0 < count < 4 else []) + (
-                # The seconds only ("+13s"); measured or config is in the console.
-                [f"+{r.tyre_text.split(' ')[0]}"] if r.tyre_text else []) + [how]
-            val.config(text="TYRE CHANGE", fg=FG)
-            cap.config(text="  \u00b7  ".join(parts))
+            n = count if 0 < count < 4 else 4
+            # The seconds only ("+13s"); measured or config is in the console.
+            secs = f"  +{r.tyre_text.split(' ')[0]}" if r.tyre_text else ""
+            self._set_tile(self.tile_tyres, str(n),
+                           f"{'TYRE' if n == 1 else 'TYRES'}{secs}  >  {how}", FG)
         else:
-            val.config(text="NO TYRE CHANGE", fg=DIM)
-            cap.config(text=how)
+            self._set_tile(self.tile_tyres, "NO", f"TYRE CHANGE  >  {how}", DIM)
 
     def _pill(self, label, text: str, colour: str) -> None:
         label.config(text=text, fg=ON_COLOUR if text else colour,
@@ -1002,7 +1117,10 @@ class Overlay(tk.Tk):
         val, cap = tile
         val.config(text=value, fg=colour)
         # What the tile has left beside the number.
-        room = cap.master.master.winfo_width() - val.winfo_reqwidth()
+        box = cap.master.master.winfo_width()
+        if box <= 1:                # not laid out yet: a third of the window
+            box = self._window_width() // 3 - 2 * self._pad(8)
+        room = box - val.winfo_reqwidth()
         cap.config(text=caption,
                    wraplength=max(room - self._pad(40), int(160 * self.ui_scale)))
 
@@ -1015,6 +1133,8 @@ class Overlay(tk.Tk):
         self.lbl_laps.config(text="")
         self.lbl_tag.config(text="", fg=DIM)       # no plan, no fill to name
         self._pill(self.lbl_risk, "", DIM)
+        self._set_waiting(status)
+        self._show_live(False)
         self._set_advice(None, status)
         self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
         self._set_tile(self.tile_stay, "--", "LAPS OF FUEL", DIM)
@@ -1031,6 +1151,7 @@ class Overlay(tk.Tk):
             return
 
         p, e = r.plan, r.estimate
+        self._show_live(True)
         word, why = risk_label(p)
 
         tip = advice(p, e.fuel_ratio, r.split_threshold,
@@ -1172,15 +1293,16 @@ class Overlay(tk.Tk):
                                   before=self.burn_head)
         if not opts:
             for cell, cap, val in self.option_cells:
-                for w in (cell, cell.inner, cap, val):
+                cell.paint(fill=PANEL)
+                for w in (cell.inner, cell.sep, cap, val):
                     w.config(bg=PANEL)
                 cap.config(fg=DIM)
+                cell.sep.config(fg=DIM)
                 val.config(text="--", fg=DIM)
             return
-        # The fastest is the one solid cell. Another that also takes a stop
+        # The fastest is the one solid pill. Another that also takes a stop
         # away, but slower, keeps blue text. A save that takes no stop away
-        # is no choice at all: grey text and no box, so the real choice
-        # stands out.
+        # is no choice at all: grey text.
         flat = opts[0].stops
         for i, (cell, _, _) in enumerate(self.option_cells):
             # Fewer than three when the save limit allows fewer.
@@ -1190,19 +1312,19 @@ class Overlay(tk.Tk):
                 cell.grid_remove()
         for i, ((cell, cap, val), o) in enumerate(zip(self.option_cells, opts)):
             cap.config(text=option_name(o))
-            edge = EDGE
             if i == g.best:
-                bg, fg, cfg, edge = STRAT, ON_COLOUR, ON_COLOUR, STRAT
+                bg, fg, cfg = STRAT, ON_COLOUR, ON_COLOUR
             elif o.save_laps and o.stops < flat:
                 bg, fg, cfg = PANEL, STRAT, STRAT
             elif o.save_laps:
-                bg, fg, cfg, edge = PANEL, DIM, DIM, PANEL
+                bg, fg, cfg = PANEL, DIM, DIM
             else:
-                bg, fg, cfg = PANEL, FG, DIM
-            for w in (cell, cell.inner, cap, val):
+                bg, fg, cfg = PANEL, FG, FG
+            cell.paint(fill=bg)
+            for w in (cell.inner, cell.sep, cap, val):
                 w.config(bg=bg)
-            cell.config(highlightbackground=edge)
             cap.config(fg=cfg)
+            cell.sep.config(fg=cfg)
             val.config(text=f"{o.stops} STOP" if o.stops == 1 else f"{o.stops} STOPS", fg=fg)
 
     def _set_last_stop(self, g, e) -> None:
@@ -1267,7 +1389,8 @@ class Overlay(tk.Tk):
             w = int(self.strat.winfo_width() * 0.7) or 300
         h = int(c.cget("height"))
         s = self.ui_scale
-        pad = int(10 * s)
+        # Wide enough on the left for NOW, centred under the start.
+        pad = max(int(10 * s), self.f_cap.measure("NOW") // 2 + 2)
         frac = float(getattr(e, "my_fraction", 0.0) or 0.0)
         flag = max(g.flag_laps - frac, 0.5)
 
@@ -1275,55 +1398,59 @@ class Overlay(tk.Tk):
         # Measured, not guessed: a fixed 46 px let a three-digit lap, in the
         # dash screen's bigger type, run off the edge.
         flag_text = str(lap_number(e, g.flag_laps))
-        sq = max(3, int(5 * s))
-        right = (int(4 * s) + 3 * sq + int(4 * s)
-                 + self.f_gauge_lbl.measure(flag_text) + int(4 * s))
+        sq = max(3, int(4 * s))             # a 4 x 4 chequer, seen at a glance
+        # The number sits centred UNDER the chequer (the owner, 14 Dec 2026), as
+        # NOW does under the start, so the room is for whichever is wider.
+        right = (int(6 * s) + 2 * sq
+                 + max(2 * sq, self.f_cap.measure(flag_text) // 2 + 1) + 2)
 
         def x_at(dist: float) -> float:
             return pad + (w - pad - right) * min(max(dist / flag, 0.0), 1.0)
 
-        mid = int(h * 0.52)
-        bar = max(3, int(6 * s))
+        # The line sits low enough for a whole pin above it: head and stem
+        # stay inside the canvas, so never across the card's top edge
+        # (the owner saw exactly that in the mock-up).
+        mid = int(34 * s)
+        bar = max(4, int(8 * s))
+        r = max(6, int(12 * s))
+        head = max(r + 1, mid - int(18 * s))
+        under = mid + int(6 * s)
         x0, x1 = x_at(0.0), x_at(flag)
-        c.create_rectangle(x0, mid - bar / 2, x1, mid + bar / 2,
-                           fill=TILE, outline="")
+        c.create_line(x0, mid, x1, mid, fill=ZONE_OFF, width=bar)
         # How far the fuel aboard goes: to the flag (green), or to a stop.
         reach = (1.0 - frac) + max(getattr(p, "laps_can_stay_out", 0.0), 0.0)
-        c.create_rectangle(x0, mid - bar / 2, x_at(reach), mid + bar / 2,
-                           fill=GOOD if reach >= flag else DIM, outline="")
+        c.create_line(x0, mid, x_at(reach), mid, width=bar,
+                      fill=GOOD if reach >= flag else DIM)
         c.create_oval(x0 - bar, mid - bar, x0 + bar, mid + bar, fill=FG,
                       outline="")
         stops = list(g.stop_laps)
         # NOW gives way to a pin on top of it: the stop is the news.
         if not any(x_at(k - frac) - x0 < 34 * s for k in stops):
-            c.create_text(x0, mid + int(18 * s), text="NOW", fill=FAINT,
-                          font=self.f_section, anchor="w")
-        # The flag: a small chequer.
-        fx, fy = x1 + int(4 * s), mid - int(1.5 * sq)
-        for i in range(3):
-            for j in range(3):
+            c.create_text(x0, under, text="NOW", fill=FAINT,
+                          font=self.f_cap, anchor="n", tags="now")
+        # The flag: a chequer.
+        fx, fy = x1 + int(6 * s), mid - 2 * sq
+        for i in range(4):
+            for j in range(4):
                 c.create_rectangle(fx + i * sq, fy + j * sq,
                                    fx + (i + 1) * sq, fy + (j + 1) * sq,
-                                   fill=FG if (i + j) % 2 == 0 else TILE,
+                                   fill=FG if (i + j) % 2 == 0 else ZONE_OFF,
                                    outline="")
-        c.create_text(fx + 3 * sq + int(4 * s), mid,
-                      text=flag_text, fill=DIM,
-                      font=self.f_gauge_lbl, anchor="w")
+        c.create_text(fx + 2 * sq, under, text=flag_text, fill=DIM,
+                      font=self.f_cap, anchor="n", tags="flag_lap")
         last_is_next = g.last_stop is not None and g.last_stop.is_next
-        r = max(6, int(12 * s))
-        head = mid - int(24 * s)
         for i, k in enumerate(stops):
             x = x_at(k - frac)
             is_last = i == len(stops) - 1
             colour = (SAFE if last_is_next else FG) if is_last else DIM
-            c.create_line(x, head, x, mid + bar, fill=colour,
-                          width=max(1, int(2 * s)))
+            c.create_line(x, head, x, mid + bar / 2, fill=colour,
+                          width=max(2, int(3 * s)))
             c.create_oval(x - r, head - r, x + r, head + r, fill=colour,
-                          outline="")
-            c.create_text(x, head, text="P", fill=PANEL, font=self.f_chip)
-            c.create_text(x, mid + int(18 * s), text=str(lap_number(e, k)),
+                          outline="", tags="pin")
+            c.create_text(x, head, text="P", fill=ON_COLOUR, font=self.f_cap)
+            c.create_text(x, under, text=str(lap_number(e, k)),
                           fill=colour if is_last else DIM,
-                          font=self.f_gauge_lbl)
+                          font=self.f_cap, anchor="n")
 
     def _draw_gauge(self, g, e) -> None:
         """The burn per lap: the target as a line, the last lap as a needle.
@@ -1368,9 +1495,7 @@ class Overlay(tk.Tk):
         # side of the line is good or bad - the bar is grey.
         under, over = ((ZONE_OFF, ZONE_OFF) if mode == "free"
                        else (ZONE_GOOD, ZONE_BAD))
-        c.create_rectangle(pad, top, xt, top + bar, fill=under, outline="")
-        c.create_rectangle(xt, top, w - pad, top + bar, fill=over,
-                           outline="")
+        zone_bar(c, pad, top, w - pad, top + bar, [(xt, under), (w - pad, over)])
         # No UNDER / OVER words (the owner, 14 Dec 2026): green and red say it.
         # The average the plan is built on: a small hollow tick.
         if mode != "plan" and avg:
@@ -1378,7 +1503,7 @@ class Overlay(tk.Tk):
             c.create_line(xa, top - int(3 * s), xa, top + bar + int(3 * s),
                           fill=DIM, width=max(1, int(2 * s)), dash=(2, 2))
         # The target.
-        c.create_line(xt, top - int(6 * s), xt, top + bar + int(6 * s), fill=FG,
+        c.create_line(xt, top - int(5 * s), xt, top + bar + int(5 * s), fill=FG,
                       width=max(2, int(3 * s)))
         unit = getattr(e, "limit_unit", "%VE")
         text = f"{target:.2f} {'L' if unit == 'L' else '%VE' if unit == '%VE' else '%'}"
@@ -1390,7 +1515,7 @@ class Overlay(tk.Tk):
         # Kept inside the canvas when the line sits near an edge.
         anchor = "sw" if xt < w * 0.25 else "se" if xt > w * 0.75 else "s"
         c.create_text(xt, top - int(7 * s), text=text, fill=FG,
-                      font=self.f_gauge_lbl, anchor=anchor)
+                      font=self.f_cap, anchor=anchor)
         # The last lap: a needle through the bar and a pointer under it, in
         # the colour of the verdict. Its figure is the arrow above the
         # gauge; a label here would only say it twice.
@@ -1398,7 +1523,7 @@ class Overlay(tk.Tk):
             xl = x_at(last)
             colour = self._burn_colour(mode, last - target, target)
             c.create_line(xl, top - int(2 * s), xl, top + bar + int(2 * s),
-                          fill=colour, width=max(2, int(4 * s)))
+                          fill=colour, width=max(2, int(3 * s)))
             base = top + bar + int(3 * s)
             c.create_polygon(xl, base, xl - tri, base + int(1.3 * tri),
                              xl + tri, base + int(1.3 * tri), fill=colour,
@@ -1444,11 +1569,9 @@ class Overlay(tk.Tk):
         if width is None:
             width = wrap_width(self._window_width()) - self.cell_size - 16
         # Prose stays neutral; the number carries the colour.
-        self.advice_text_col.config(bg=PANEL)
-        self.chance_cell.config(bg=PANEL)
-        self.lbl_advice.config(text=headline, bg=PANEL, fg=FG, wraplength=width)
+        self.lbl_advice.config(text=headline, fg=FG, wraplength=width)
         font = self.f_chance if len(chance) <= 3 else self.f_chance_narrow
-        self.lbl_chance.config(text=chance, bg=PANEL, fg=level_colour, font=font)
+        self.lbl_chance.config(text=chance, fg=level_colour, font=font)
 
     def _redraw_bar(self) -> None:
         if self._last_bar is not None:
@@ -1457,9 +1580,10 @@ class Overlay(tk.Tk):
     def _draw_bar(self, plan, est) -> None:
         """Where your finish sits between one lap more and one lap fewer.
 
-        The dot is you. The left end is the leader's flag coming late enough
-        to send you round again; the right end is it coming early enough to
-        save you a lap - the lap your fuel is then carried for and never
+        The dot is you. Laid out as a number line (the owner, 14 Dec 2026):
+        fewer laps on the left, more on the right. The RIGHT end is the
+        leader's flag coming late enough to send you round again; the LEFT
+        end is it coming early enough to save you a lap - the lap your fuel is then carried for and never
         driven. Each end says so in words, with the seconds it would take:
         "knife edge" and "lap wasted" said the same thing and nobody could
         tell what.
@@ -1482,7 +1606,7 @@ class Overlay(tk.Tk):
             # says it now that they are gone.
             c.create_text(w / 2, top + h / 2,
                           text="YOU LEAD - THE RACE ENDS ON YOUR FLAG",
-                          fill=DIM, font=self.f_gauge_lbl, tags="lead")
+                          fill=DIM, font=self.f_cap, tags="lead")
             return
 
         frac = margin_position(end.buffer, lap)
@@ -1493,60 +1617,56 @@ class Overlay(tk.Tk):
         # The zone names sit outside the bar's ends, where the marker can
         # never cover them.
         mid = top + h / 2
-        c.create_text(2, mid, text="+1 LAP", fill=BAD if callable_ else DIM,
-                      anchor="w", font=self.f_gauge_lbl)
-        c.create_text(w - 2, mid, text="\u22121 LAP",
-                      fill=WARN if callable_ else DIM, anchor="e",
-                      font=self.f_gauge_lbl)
-        label = self.f_gauge_lbl.measure("\u22121 LAP") + int(10 * sc)
+        c.create_text(2, mid, text="\u22121 LAP",
+                      fill=WARN if callable_ else DIM, anchor="w",
+                      font=self.f_cap, tags="minus")
+        c.create_text(w - 2, mid, text="+1 LAP", fill=BAD if callable_ else DIM,
+                      anchor="e", font=self.f_cap, tags="plus")
+        label = self.f_cap.measure("\u22121 LAP") + int(10 * sc)
         x0, x1 = label, w - label
         if not callable_:
-            c.create_rectangle(x0, top, x1, top + h, fill=ZONE_OFF, outline="")
+            zone_bar(c, x0, top, x1, top + h, [(x1, ZONE_OFF)])
             c.create_text((x0 + x1) / 2, mid, text="TOO EARLY TO TELL",
-                          fill=FG, font=self.f_gauge_lbl, tags="early")
+                          fill=FG, font=self.f_cap, tags="early")
             return
         r = max(8, int(17 * sc))
         # The marker stays whole inside the bar, even hard against an end.
-        x = min(max(x0 + frac * (x1 - x0), x0 + r), x1 - r)
+        # `frac` runs from the +1 end (0) to the -1 end (1): mirrored here.
+        x = min(max(x1 - frac * (x1 - x0), x0 + r), x1 - r)
         edge = 0.18 * (x1 - x0)
-        # Three zones: a flag landing left sends you round again, right
-        # saves you a lap (and the fuel for it is carried for nothing),
+        # Three zones: a marker on the right is sent round again, on the
+        # left is saved a lap (and the fuel for it is carried for nothing),
         # between is a margin either way.
-        c.create_rectangle(x0, top, x0 + edge, top + h, fill=ZONE_BAD,
-                           outline="")
-        c.create_rectangle(x0 + edge, top, x1 - edge, top + h, fill=ZONE_GOOD,
-                           outline="")
-        c.create_rectangle(x1 - edge, top, x1, top + h, fill=ZONE_RISK,
-                           outline="")
+        zone_bar(c, x0, top, x1, top + h, [(x0 + edge, ZONE_RISK),
+                                           (x1 - edge, ZONE_GOOD),
+                                           (x1, ZONE_BAD)])
         # You: a marker through the bar in the colour of the lap-count pill -
         # how likely the extra lap is, not merely where you sit. A marker in
         # the red zone at a 2% chance read as danger the rest of the screen
         # did not see.
         colour = pill_colour(plan)
-        c.create_line(x, top - int(3 * sc), x, top + h + int(3 * sc),
-                      fill=colour, width=max(2, int(4 * sc)))
         c.create_oval(x - r, mid - r, x + r, mid + r, fill=colour, outline=BG,
                       width=max(2, int(3 * sc)), tags="you")
         # The laps you are expected to run, on the marker itself: with the
         # counts either side underneath, no sum to do in your head.
         likely = max(plan.laps_to_flag, 0)
-        c.create_text(x, mid, text=str(likely), fill=BG, font=self.f_section,
+        c.create_text(x, mid, text=str(likely), fill=BG, font=self.f_cap,
                       tags="likely")
         y = top + h + int(18 * sc)
         def laps(n: int) -> str:
             return f"{n} LAP" if n == 1 else f"{n} LAPS"
 
-        later = (f"\u25c0  {laps(likely + 1)} IF LEADER "
-                 f"{end.buffer:.0f}s LATER")
+        later = (f"{laps(likely + 1)} IF LEADER "
+                 f"{end.buffer:.0f}s LATER  \u25b6")
         save = end.save_lap_threshold
-        earlier = ("NO FEWER LAPS POSSIBLE  \u25b6" if save == float("inf")
-                   else f"{laps(max(likely - 1, 0))} IF LEADER "
-                        f"{save:.0f}s EARLIER  \u25b6")
+        earlier = ("\u25c0  NO FEWER LAPS POSSIBLE" if save == float("inf")
+                   else f"\u25c0  {laps(max(likely - 1, 0))} IF LEADER "
+                        f"{save:.0f}s EARLIER")
         # Lit in the colour of their zone when the marker is in it.
-        c.create_text(2, y, text=later, anchor="w", font=self.f_gauge_lbl,
-                      fill=colour if frac < 0.18 else DIM, tags="later")
-        c.create_text(w - 2, y, text=earlier, anchor="e", font=self.f_gauge_lbl,
+        c.create_text(2, y, text=earlier, anchor="w", font=self.f_cap,
                       fill=WARN if frac > 0.82 else DIM, tags="earlier")
+        c.create_text(w - 2, y, text=later, anchor="e", font=self.f_cap,
+                      fill=colour if frac < 0.18 else DIM, tags="later")
 
 
 def pill_colour(plan) -> str:

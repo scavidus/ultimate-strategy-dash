@@ -1,5 +1,5 @@
 @echo off
-REM Rebuild docs\LMU-Fuel-Manual.pdf and docs\LMU-Fuel-Changelog.pdf.
+REM Rebuild docs\Ultimate-Strategy-Dash-Manual.pdf and docs\Ultimate-Strategy-Dash-Changelog.pdf.
 REM Screenshots first - those need a display and only run on Windows - then the PDF, which needs neither.
 REM No libraries are involved: see tools\minipdf.py.
 setlocal

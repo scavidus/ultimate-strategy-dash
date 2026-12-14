@@ -608,13 +608,16 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
         cells = app.option_cells
         self.assertEqual([v.cget("text") for _, _, v in cells], ["2 STOPS", "2 STOPS", "1 STOP"])
-        self.assertEqual(cells[0][0].cget("bg"), PANEL)
-        self.assertEqual(cells[2][0].cget("bg"), STRAT)
+        self.assertEqual(cells[0][0].fill, PANEL)
+        self.assertEqual(cells[2][0].fill, STRAT)                    # the pill
+        # "SAVE 2 LAPS / 1 STOP": a slash between the way and its stops.
+        self.assertEqual(cells[2][0].sep.cget("text"), "/")
+        self.assertEqual(cells[2][0].sep.cget("fg"), ON_COLOUR)
         self.assertEqual(cells[2][2].cget("fg"), ON_COLOUR)
         # Saving is dearer than the stop: flat out is the solid one.
         app = self.show(plan(96.0, 7100.0, save_cost=2.0), estimate(laps_done=4))
-        self.assertEqual(app.option_cells[0][0].cget("bg"), STRAT)
-        self.assertEqual(app.option_cells[2][0].cget("bg"), PANEL)
+        self.assertEqual(app.option_cells[0][0].fill, STRAT)
+        self.assertEqual(app.option_cells[2][0].fill, PANEL)
         self.assertEqual(app.option_cells[2][2].cget("fg"), STRAT)
         self.assertEqual(app.lbl_burn_mode.cget("text"), "FLAT OUT IS FASTEST")
 
@@ -646,7 +649,9 @@ class TestTheWindowShowsIt(unittest.TestCase):
         cell, cap, val = app.option_cells[1]                 # SAVE 1 LAP 2 STOPS
         self.assertEqual(val.cget("text"), "2 STOPS")
         self.assertEqual(val.cget("fg"), DIM)
-        self.assertEqual(cell.cget("highlightbackground"), PANEL)
+        # No box on any cell: only the fastest has a shape, the blue pill.
+        self.assertEqual(cell.fill, PANEL)
+        self.assertEqual(cell.outline, "")
 
     def test_the_bar_is_grey_until_the_lap_count_can_be_called(self):
         p = plan(96.0, 7100.0)
@@ -719,6 +724,113 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_waiting_names_no_fill(self):
         self.app._render(Readout(ok=False, status="waiting for your lap time"))
         self.assertEqual(self.app.lbl_tag.cget("text"), "")
+
+
+    # -- the look (3.2.0): round, fewer boxes, one tile shape ---------------
+
+    def test_a_pit_pin_stays_inside_the_timeline(self):
+        # In the mock-up the pin crossed the card's top border (the owner).
+        for fuel, rem in ((96.0, 7100.0), (30.0, 2100.0), (60.0, 2080.0)):
+            app = self.show(fastest(fuel, rem), estimate(laps_done=4))
+            app.update()
+            c = app.timeline
+            pins = c.find_withtag("pin")
+            for pin in pins:
+                x0, y0, x1, y1 = c.bbox(pin)
+                self.assertGreaterEqual(y0, 0)
+                self.assertLessEqual(y1, int(c.cget("height")))
+            if fastest(fuel, rem).strategy.stop_laps:
+                self.assertTrue(pins)
+
+    def test_now_is_centred_under_the_start_of_the_timeline(self):
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        app.update()
+        c = app.timeline
+        (now,) = c.find_withtag("now")
+        x0, _, x1, _ = c.bbox(now)
+        self.assertGreaterEqual(x0, 0)                      # not cut off
+        line = min((i for i in c.find_all() if c.type(i) == "line"),
+                   key=lambda i: c.coords(i)[0])
+        self.assertAlmostEqual((x0 + x1) / 2, c.coords(line)[0], delta=2)
+        # The flag's lap number likewise: centred under the chequer, inside.
+        (lap,) = c.find_withtag("flag_lap")
+        fx0, fy0, fx1, _ = c.bbox(lap)
+        self.assertLessEqual(fx1, c.winfo_width())
+        squares = [c.coords(i) for i in c.find_all() if c.type(i) == "rectangle"]
+        left = min(q[0] for q in squares)
+        right = max(q[2] for q in squares)
+        self.assertAlmostEqual((fx0 + fx1) / 2, (left + right) / 2, delta=2)
+        # (the text box includes the blank above the digits)
+        self.assertGreaterEqual(fy0 + 4, max(q[3] for q in squares))
+        # Which is free because STOPS sits level with the number's top.
+        self.assertEqual(app.lbl_stops_cap.pack_info()["anchor"], "n")
+
+    def test_only_the_two_cards_have_an_edge(self):
+        from lmufuel.ui import EDGE, TILE
+        app = self.show(plan(96.0, 7100.0))
+        self.assertEqual(app.fill_card.outline, EDGE)
+        self.assertEqual(app.strat.outline, EDGE)
+        for soft in (app.tile_laps[0].master.master, app.tile_tyres[0].master.master,
+                     app.advice_text_col, app.chance_cell):
+            self.assertEqual(soft.outline, "")
+            self.assertEqual(soft.fill, TILE)
+
+    def test_the_three_tiles_are_one_shape(self):
+        app = self.show(plan(96.0, 7100.0))
+        vals = [t[0] for t in (app.tile_laps, app.tile_stay, app.tile_tyres)]
+        self.assertEqual(len({str(v.cget("font")) for v in vals}), 1)
+        self.assertEqual(app.tile_tyres[0].cget("text"), "NO")
+        self.assertTrue(app.tile_tyres[1].cget("text").startswith("TYRE CHANGE"))
+
+    def test_the_bars_have_square_ends(self):
+        # Round ends came out stepped on the dash screen (the owner): the
+        # gauge has no ovals at all, the bottom bar only its marker.
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        app.update()
+        self.assertNotIn("oval", [app.gauge.type(i) for i in app.gauge.find_all()])
+        c = app.canvas
+        ovals = [i for i in c.find_all() if c.type(i) == "oval"]
+        self.assertEqual(set(ovals), set(c.find_withtag("you")))
+        for line in (i for i in app.timeline.find_all()
+                     if app.timeline.type(i) == "line"):
+            self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
+
+    def test_a_pill_is_drawn_and_still_answers_like_a_label(self):
+        from lmufuel.ui import ON_COLOUR, STRAT, Pill
+        app = self.show(fastest(96.0, 7100.0), estimate(laps_done=4))
+        pill = app.lbl_burn_mode
+        self.assertIsInstance(pill, Pill)
+        self.assertEqual(pill.cget("bg"), STRAT)
+        self.assertEqual(pill.cget("fg"), ON_COLOUR)
+        self.assertTrue(pill.find_all())
+        # No text, nothing drawn.
+        app._pill(pill, "", STRAT)
+        self.assertEqual(pill.find_all(), ())
+
+    def test_waiting_is_one_card_that_says_what_for(self):
+        app = self.app
+        app._render(Readout(ok=False,
+                            status="waiting for energy per lap, your lap time"))
+        app.update()
+        self.assertEqual(app.wait_card.winfo_manager(), "pack")
+        for hidden in (app.main, app.advice_box, app.canvas):
+            self.assertEqual(hidden.winfo_manager(), "")
+        self.assertEqual(app.lbl_wait.cget("text"), "WAITING")
+        self.assertEqual(app.lbl_wait_for.cget("text"), "FOR THE GAME TO REPORT")
+        self.assertEqual([w.cget("text") for w in app.wait_pills.winfo_children()],
+                         ["ENERGY PER LAP", "YOUR LAP TIME"])
+        # Anything else is said as it is, with no pills.
+        app._render(Readout(ok=False, status="not trusting the race clock: jumped"))
+        self.assertEqual(app.lbl_wait_for.cget("text"),
+                         "NOT TRUSTING THE RACE CLOCK: JUMPED")
+        self.assertEqual(app.wait_pills.winfo_children(), [])
+        # A plan brings the cards back, in reading order.
+        app = self.show(plan(96.0, 7100.0))
+        app.update()
+        self.assertEqual(app.wait_card.winfo_manager(), "")
+        self.assertEqual(app.main.winfo_manager(), "pack")
+        self.assertLess(app.main.winfo_rooty(), app.advice_box.winfo_rooty())
+        self.assertLess(app.advice_box.winfo_rooty(), app.canvas.winfo_rooty())
 
 
 class TestActualRatio(unittest.TestCase):

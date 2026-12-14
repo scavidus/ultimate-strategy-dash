@@ -1,4 +1,4 @@
-"""Build docs/LMU-Fuel-Manual.pdf.
+"""Build docs/Ultimate-Strategy-Dash-Manual.pdf.
 
     python tools/manual.py
 
@@ -20,7 +20,7 @@ from lmufuel import __version__                                   # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
-OUT = os.path.join(DOCS, "LMU-Fuel-Manual.pdf")
+OUT = os.path.join(DOCS, "Ultimate-Strategy-Dash-Manual.pdf")
 
 INK = (0.05, 0.09, 0.16)
 QUIET = (0.35, 0.37, 0.40)
@@ -43,7 +43,7 @@ def shot(pdf: Pdf, name: str, caption: str, width: float = SHOT_WIDTH) -> None:
 
 def cover(pdf: Pdf) -> None:
     pdf.space(60)
-    pdf.line("LMU FUEL", "F2", 34, INK)
+    pdf.line("ULTIMATE STRATEGY DASH", "F2", 28, INK)
     pdf.space(6)
     pdf.line("How much energy to take at the next stop", "F1", 14, QUIET)
     pdf.space(4)
@@ -56,7 +56,7 @@ def cover(pdf: Pdf) -> None:
              "Reads the game, does the arithmetic, and tells you the one "
              "number the pit menu asks for.", "F1", 11)
     pdf.para(f"Version {__version__}, built {time.strftime('%d %B %Y')}. "
-             "What changed in each version: LMU-Fuel-Changelog.pdf, beside "
+             "What changed in each version: Ultimate-Strategy-Dash-Changelog.pdf, beside "
              "this manual.", "F3", 9, QUIET)
 
 
@@ -285,7 +285,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round. "
                "It reads > FLAG once the tank reaches the line.")
-    pdf.bullet("TYRE CHANGE or NO TYRE CHANGE - whether the stop is planned "
+    pdf.bullet("4 TYRES (or 2) or NO TYRE CHANGE - whether the stop is planned "
                "with a tyre change, and what that adds to it (+13s). Read "
                "from the game's pit menu - PIT MENU - so set tyres there as "
                "usual. Only when the menu cannot be read does it say T TO "
@@ -296,12 +296,13 @@ def reading_it(pdf: Pdf) -> None:
         "Where your finish sits between one lap more and one lap fewer. The "
         "marker is you, with the laps you are expected to run on it. The "
         "captions underneath give the lap count either way and the seconds "
-        "it takes: \"12 LAPS IF LEADER 25s LATER\" on the left, \"10 LAPS "
-        "IF LEADER 185s EARLIER\" on the right.")
-    pdf.bullet("Red, left (+1 LAP) - a slightly later flag sends you round "
+        "it takes: \"10 LAPS IF LEADER 185s EARLIER\" on the left, \"12 "
+        "LAPS IF LEADER 25s LATER\" on the right. It reads as a number "
+        "line: fewer laps to the left, more to the right.")
+    pdf.bullet("Red, right (+1 LAP) - a slightly later flag sends you round "
                "again. Efficient, but the smallest slip costs you a lap.")
     pdf.bullet("Green, middle - a margin either way.")
-    pdf.bullet("Yellow, right (-1 LAP) - a slightly earlier flag saves you a "
+    pdf.bullet("Yellow, left (-1 LAP) - a slightly earlier flag saves you a "
                "lap, so the fuel for it is carried for nothing.")
     pdf.para("The marker is coloured by how likely the extra lap is - green "
              "when the lap count is sure, yellow when an extra lap is "
@@ -410,7 +411,7 @@ def keys(pdf: Pdf) -> None:
               "ahead, cycling none, 4 tyres, 2 tyres, none. Off by default and not "
               "saved. While on, each stop is charged at the tyre time - your "
               "own measured tyre changes, this race or earlier ones, or 13 s until "
-              "there are any. The third tile says which: TYRE CHANGE or NO TYRE "
+              "there are any. The third tile says which: 4 TYRES or NO TYRE "
               "CHANGE."),
         ("drag", "Move the window."),
         ("q  or Esc", "Quit."),
@@ -598,7 +599,7 @@ def assumptions(pdf: Pdf) -> None:
         "tyre stop lasts the fuelling plus the tyre change: about 13 s for "
         "all four, 5 s for two. Whether tyres are changed is read from the "
         "game's pit menu, so set them there as you normally would: the third "
-        "tile follows - TYRE CHANGE, with 2 TYRES when only two - "
+        "tile follows - 4 TYRES, or 2 TYRES when only two - "
         "and the stop is charged the tyre change on top of its fuelling. The "
         "menu is only read, never changed. If it cannot be read, the tile "
         "says T TO SWITCH and T decides instead. The fuel still covers a "

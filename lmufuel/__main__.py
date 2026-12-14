@@ -31,14 +31,14 @@ def cmd_console(cfg: Config, args) -> int:
     engine.laps_before_stop = args.stop_in
     for note in getattr(cfg, "load_notes", []):
         print(f"  note: {note}")
-    print(f"LMU Fuel {__version__}\nSource: {desc}\nCtrl-C to stop.\n")
+    print(f"Ultimate Strategy Dash {__version__}\nSource: {desc}\nCtrl-C to stop.\n")
     interval = 1.0 / max(cfg.update_hz, 0.5)
     try:
         while True:
             engine.poll()
             r = engine.readout()
             sys.stdout.write("\x1b[2J\x1b[H")
-            print(f"LMU Fuel {__version__}")
+            print(f"Ultimate Strategy Dash {__version__}")
             print(format_readout(r))
             time.sleep(max(interval, 0.25))
     except KeyboardInterrupt:
@@ -167,10 +167,10 @@ def cmd_gui(cfg: Config, args) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="lmufuel",
-        description="Live fuel-to-add calculator for timed Le Mans Ultimate races.",
+        description="Ultimate Strategy Dash: live fuel and pit strategy for timed Le Mans Ultimate races.",
     )
     ap.add_argument("--version", action="version",
-                    version=f"lmufuel {__version__}")
+                    version=f"Ultimate Strategy Dash {__version__}")
     ap.add_argument("command", nargs="?", default="run",
                     choices=["run", "discover", "selftest", "config"])
     ap.add_argument("--console", action="store_true",

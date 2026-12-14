@@ -1,4 +1,4 @@
-# LMU Fuel — last-stop fuel calculator for timed endurance races
+# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate
 
 Tells you, live, **how much virtual energy to put in at your next stop**, for
 a timed Le Mans Ultimate race where the flag is thrown by a car in a faster
@@ -8,10 +8,14 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.1.1.** What changed in each version:
+**Version 3.2.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
-[a PDF](docs/LMU-Fuel-Changelog.pdf) beside the manual). `run.bat --version`
+[a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
+
+Until version 3.2.0 this was called **LMU Fuel**. The command
+(`python -m lmufuel`) and the settings folder (`%APPDATA%\lmufuel`) keep
+that name, so your settings, learned pit times and race logs carry over.
 
 ## The problem it solves
 
@@ -160,9 +164,10 @@ The window is laid out for a glance on a straight, top to bottom:
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
 3. **Three tiles** — laps to the flag (coloured by how sure that is), laps
-   of fuel: how many more laps you can stay out, and **TYRE CHANGE** or
-   **NO TYRE CHANGE** at the stop, read from the game's pit menu
-   (`PIT MENU`), or set with `t` when the menu cannot be read (`T TO SWITCH`).
+   of fuel: how many more laps you can stay out, and the tyres at the stop:
+   **`4` `TYRES +13s`** or **`NO` `TYRE CHANGE`**, read from the game's pit
+   menu (`> PIT MENU`), or set with `t` when the menu cannot be read
+   (`> T TO SWITCH`).
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
 5. **The bar** — where your finish sits between one lap more and one lap
@@ -185,8 +190,8 @@ Three questions, answered all race long, drawn rather than written:
   the latest lap each stop can come. The line is green as far as your fuel
   already reaches.
 - **Flat out, save 1 lap, save 2 laps** — three cells under it with the stops
-  each way of driving needs: `FLAT OUT 2 STOPS`, `SAVE 1 LAP 2 STOPS`,
-  `SAVE 2 LAPS 1 STOP`.
+  each way of driving needs: `FLAT OUT / 2 STOPS`, `SAVE 1 LAP / 2 STOPS`,
+  `SAVE 2 LAPS / 1 STOP`. The fastest is the blue pill.
   "Save 1 lap" means stretching every stint by a lap of fuel saving. A cell
   where saving takes a stop away has blue text; one where it takes none away
   is grey with no box, since it is no choice at all. **The fastest of the
@@ -327,12 +332,13 @@ The two margins are the heart of it:
   at all. Small number, and you are carrying nearly a lap of dead fuel.
 
 The bar along the bottom of the window plots exactly that. The marker is you,
-carrying the lap count you are expected to run; the red zone on the left
-(`+1 LAP`) is a flag late enough to send you round again, the yellow zone on
-the right (`-1 LAP`) is one early enough to save you a lap, and green between
-is a margin either way. The captions underneath name the count and the
-seconds for each, so there is no sum to do: `◀ 12 LAPS IF LEADER 25s LATER`
-and `10 LAPS IF LEADER 185s EARLIER ▶`. The caption on the side the marker is
+carrying the lap count you are expected to run; and it reads as a number line: fewer laps on
+the left, more on the right. The red zone on the right (`+1 LAP`) is a flag
+late enough to send you round again, the yellow zone on the left (`-1 LAP`)
+is one early enough to save you a lap, and green between is a margin either
+way. The captions underneath name the count and the
+seconds for each, so there is no sum to do: `◀ 10 LAPS IF LEADER 185s EARLIER`
+and `12 LAPS IF LEADER 25s LATER ▶`. The caption on the side the marker is
 nearest lights up.
 
 The zones say where you sit; the **marker's colour says how likely the extra
@@ -342,7 +348,7 @@ the lap count can be called the bar is grey and reads `TOO EARLY TO TELL`.
 
 ## The manual
 
-**[docs/LMU-Fuel-Manual.pdf](docs/LMU-Fuel-Manual.pdf)** — 16 pages: installing
+**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 16 pages: installing
 it, reading the display, and a section each on the choices behind the numbers
 and the assumptions they rest on, with what each one costs when it is wrong.
 Rebuild it with `build-manual.bat`.
@@ -356,7 +362,7 @@ to PATH"). There are no other dependencies.
 1. Copy this folder anywhere.
 2. Double-click `run.bat`.
 
-Optionally `build-exe.bat` produces a standalone `dist\lmufuel.exe` via
+Optionally `build-exe.bat` produces a standalone `dist\UltimateStrategyDash.exe` via
 PyInstaller, so Python is not needed to run it afterwards.
 
 ### Telemetry
@@ -613,8 +619,8 @@ all four takes about 13 s (two take about 5 s).
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
 while you are in the pits. Set tyres in the pit menu as you normally would and
-the third tile follows: **TYRE CHANGE** (`2 TYRES · +5s · PIT MENU` when only
-two) or **NO TYRE CHANGE**. The menu is only ever
+the third tile follows: **`4` `TYRES +13s > PIT MENU`** (`2` `TYRES +5s` when
+only two) or **`NO` `TYRE CHANGE`**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
 or a game build that names its rows differently — the tile says `T TO SWITCH`
 and **`t`** decides instead, cycling none → four tyres → two tyres →

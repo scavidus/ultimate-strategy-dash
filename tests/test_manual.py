@@ -181,11 +181,11 @@ class TestPdfStructure(unittest.TestCase):
 class TestTheManualItself(unittest.TestCase):
     """The built manual is committed, so it can be checked as it stands."""
 
-    PDF = os.path.join(ROOT, "docs", "LMU-Fuel-Manual.pdf")
+    PDF = os.path.join(ROOT, "docs", "Ultimate-Strategy-Dash-Manual.pdf")
 
     def setUp(self):
         if not os.path.exists(self.PDF):
-            self.skipTest("docs/LMU-Fuel-Manual.pdf has not been built")
+            self.skipTest("docs/Ultimate-Strategy-Dash-Manual.pdf has not been built")
         with open(self.PDF, "rb") as fh:
             self.data = fh.read()
 
@@ -234,7 +234,7 @@ class TestTheChangelog(unittest.TestCase):
     """docs/CHANGELOG.md is the one source; the PDF is built from it."""
 
     MD = os.path.join(ROOT, "docs", "CHANGELOG.md")
-    PDF = os.path.join(ROOT, "docs", "LMU-Fuel-Changelog.pdf")
+    PDF = os.path.join(ROOT, "docs", "Ultimate-Strategy-Dash-Changelog.pdf")
 
     def versions(self):
         with open(self.MD, encoding="utf-8") as fh:
