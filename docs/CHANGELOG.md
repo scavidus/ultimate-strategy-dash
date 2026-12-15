@@ -10,6 +10,14 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.2.0 — 2026-12-15
+
+- Every lap count is the distance left, to one decimal: LAPS TO FLAG, the
+  likely count beside it, the laps each fill covers, the marker on the bar
+  and the captions under it. They fall together all the way round the lap.
+  Lap numbers (`~ LAP 43`) and `SAVE 1 LAP` stay whole.
+- The marker on the bar is as wide as its number needs.
+
 ## 4.1.0 — 2026-12-15
 
 - The practice and qualifying clock was wrong. The game's `endEventTime` is

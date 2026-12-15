@@ -297,7 +297,9 @@ def reading_it(pdf: Pdf) -> None:
                "the lap you are on included. It is the count you are carrying "
                "energy for - the same one the big number shows - so when an "
                "extra lap is on the cards it is included, and the expected "
-               "count is named beside it as \"> 11 LIKELY\".")
+               "count is named beside it as \"> 10.8 LIKELY\". "
+               "Every lap count is the distance left, to a tenth; lap "
+               "numbers, as in LAP 43, are whole.")
     pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round. "
                "It reads > FLAG once the tank reaches the line.")
@@ -315,7 +317,7 @@ def reading_it(pdf: Pdf) -> None:
         "Where your finish sits between one lap more and one lap fewer. The "
         "marker is you, with the laps you are expected to run on it. The "
         "captions underneath give the lap count either way and the seconds "
-        "it takes: \"10 LAPS IF LEADER 185s EARLIER\" on the left, \"12 "
+        "it takes: \"9.8 LAPS IF LEADER 185s EARLIER\" on the left, \"11.8 "
         "LAPS IF LEADER 25s LATER\" on the right. It reads as a number "
         "line: fewer laps to the left, more to the right.")
     pdf.bullet("Red, right (+1 LAP) - a slightly later flag sends you round "
@@ -333,7 +335,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para("Practice and qualifying end on the clock, not on a leader: the "
              "lap you are on when it runs out is your last. The lap count is "
              "called from up to 80 laps out there, and the captions speak of "
-             "you: 18 LAPS IF YOU GAIN 40s. It assumes you keep driving; "
+             "you: 17.8 LAPS IF YOU GAIN 40s. It assumes you keep driving; "
              "time in the garage comes off it.")
 
     pdf.subheading("One meaning per colour")

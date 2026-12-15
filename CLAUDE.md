@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   690 tests. UI tests need a display and skip without one.
+tests/                   689 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -300,10 +300,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     leader's very next crossing is the flag, which `predict_race_end`
     already handles.
 16. **`laps_to_flag` counts CROSSINGS; the distance is a separate number.**
-    Eleven crossings is eleven for the whole of the lap you are on. Showing
-    the distance on the tile instead read a lap short all the way round (at
-    0.51 into a lap with two crossings left it said 1.5). The tile shows the
-    count, with `to_run_text` underneath for the part-lap. `stay_out_text`
+    Plan on crossings; SHOW the distance, to a tenth, for every lap count
+    (the owner, 15 Dec 2026), all through `render.laps_text` so they never differ
+    by the part-lap. It was whole on the tile before, because the distance
+    once read as a lap short - do not go back without asking. Lap NUMBERS
+    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. `stay_out_text`
     is the same idea for CAN STAY OUT: `laps_can_stay_out` is the continuous
     form of `latest_possible_stop - 1`.
 20. **Every lap count on screen is `recommended_laps`, never `laps_to_flag`.**
@@ -312,7 +313,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     is any chance of an extra lap. So the screen said "12 laps" beside a
     tile reading 11, and the tile was the one that was wrong - replayed
     against a real race it was right on 18% of frames against 84% for the
-    covered count, and 0% against 81% before the stop. `laps_covered_text`
+    covered count, and 0% against 81% before the stop. `to_run_text`
     is what goes on screen, `laps_likely_text` names the expected count
     underneath when it is lower. The point estimate sits on the wrong side
     of a boundary often enough that it is not a number to show on its own.
@@ -368,7 +369,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     the left, +1 LAP and LATER on the right - mirrored from
     `margin_position`, whose 0 is the +1 end.
     The bar states absolute lap counts, never "one more"/"one fewer": the
-    marker carries `laps_to_flag`, the captions `n+1 LAPS IF LEADER Xs LATER`
+    marker carries the likely count, the captions `n+1 LAPS IF LEADER Xs LATER`
     and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
     the leader-later/earlier tiles were dropped so a figure is shown once.
     There is NO details view: `d`, `_fit_details` and `render.detail_lines`

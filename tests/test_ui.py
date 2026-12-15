@@ -344,8 +344,10 @@ class TestOverlayRenders(unittest.TestCase):
                     self.app.lbl_litres_risky, self.app.lbl_laps_risky):
             self.assertEqual(lbl.cget("fg"), RISKY)
         # And each column says how many laps its load covers.
-        self.assertEqual(self.app.lbl_laps.cget("text"), f"{p.recommended_laps} LAPS")
-        self.assertEqual(self.app.lbl_laps_risky.cget("text"), f"{p.laps_to_flag} LAPS")
+        from lmufuel.render import laps_likely_text, to_run_text
+        self.assertEqual(self.app.lbl_laps.cget("text"), f"{to_run_text(p)} LAPS")
+        self.assertEqual(self.app.lbl_laps_risky.cget("text"),
+                         f"{laps_likely_text(p)} LAPS")
         self.assertGreater(p.recommended_laps, p.laps_to_flag)
         # And it goes away again on a settled readout.
         self.app._render(self.live())
@@ -360,22 +362,28 @@ class TestOverlayRenders(unittest.TestCase):
     def test_both_thresholds_are_the_ends_of_the_bar(self):
         self.app._render(self.live())
         self.app.update()
+        from lmufuel.render import laps_text
         p = self.live().plan
         end, n = p.race_end, p.laps_to_flag
         # Each end gives the lap count you would then run - not "one more",
         # which leaves the sum to you - and the seconds it would take.
         self.assertEqual(self.bar_text("later"),
-                         f"{n + 1} LAPS IF LEADER {end.buffer:.0f}s LATER  \u25b6")
+                         f"{laps_text(p, n + 1)} LAPS IF LEADER {end.buffer:.0f}s LATER  \u25b6")
         self.assertEqual(self.bar_text("earlier"),
-                         f"\u25c0  {n - 1} LAPS IF LEADER "
+                         f"\u25c0  {laps_text(p, n - 1)} LAPS IF LEADER "
                          f"{end.save_lap_threshold:.0f}s EARLIER")
+        # And the marker carries the expected count, inside its own outline.
+        self.assertEqual(self.bar_text("likely"), laps_text(p, n))
+        c = self.app.canvas
+        x0, _, x1, _ = c.bbox("you")
+        t0, _, t1, _ = c.bbox("likely")
+        self.assertTrue(x0 < t0 and t1 < x1)
         # A number line: fewer laps on the left, more on the right.
         c = self.app.canvas
         x = lambda tag: c.bbox(c.find_withtag(tag)[0])[0]
         self.assertLess(x("minus"), x("plus"))
         self.assertLess(x("earlier"), x("later"))
         # And the marker carries the count expected now.
-        self.assertEqual(self.bar_text("likely"), str(n))
         # And nothing about them survives as a tile or a small-print line.
         self.assertFalse(hasattr(self.app, "tile_later"))
         self.assertFalse(hasattr(self.app, "tile_earlier"))
@@ -525,7 +533,7 @@ class TestOverlayRenders(unittest.TestCase):
         # headline has always shown the count energy was taken for, the
         # tile showed the bare expected one, and the difference is the
         # extra lap that kept happening.
-        from lmufuel.render import laps_covered_text
+        from lmufuel.render import to_run_text
         for my_frac in (0.30, 0.65, 0.75, 0.84):
             with self.subTest(frac=my_frac):
                 r = self.live(my_frac)
@@ -534,12 +542,12 @@ class TestOverlayRenders(unittest.TestCase):
                 headline = self.app.lbl_laps.cget("text")
                 tile = self.app.tile_laps[0].cget("text")
                 self.assertEqual(headline, f"{tile} LAPS")
-                self.assertEqual(tile, laps_covered_text(r.plan))
+                self.assertEqual(tile, to_run_text(r.plan))
 
     def test_the_expected_count_is_still_named_when_it_is_lower(self):
         # 0.60 is where this fixture straddles a crossing: 9 expected, 10
         # covered. Found by sweep, like the other scenario positions.
-        from lmufuel.render import laps_covered_text, laps_likely_text
+        from lmufuel.render import to_run_text, laps_likely_text
         r = self.live(0.60)
         self.assertGreater(r.plan.recommended_laps, r.plan.laps_to_flag)
         self.app._render(r)
@@ -548,7 +556,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertIn(f"{laps_likely_text(r.plan)} LIKELY", caption)
         # ...beside the covered count, which is the tile's own number.
         self.assertEqual(self.app.tile_laps[0].cget("text"),
-                         laps_covered_text(r.plan))
+                         to_run_text(r.plan))
 
     def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
         # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.

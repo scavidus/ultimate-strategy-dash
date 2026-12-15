@@ -56,36 +56,33 @@ def fill_second_line(level: Optional[float], est) -> str:
     return f"{min(level / capacity * 100.0, 100.0):.0f}% of the tank"
 
 
-def laps_covered_text(plan) -> str:
-    """Times you still cross the line, on the count the load is for.
+def laps_text(plan, crossings: int) -> str:
+    """A lap count as the distance it is from here, to a tenth.
 
-    The RECOMMENDED count, not the bare expected one, because that is the
-    number the headline is already showing and the number you are carrying
-    energy for. The two differ by one whenever there is any chance of an
-    extra lap, and a screen that says "12 laps" beside a tile reading 11 is
-    telling the driver two different things - the tile being the one that
-    was short, on race after race, because the extra lap kept happening.
-
-    A whole number: eleven crossings is eleven for the whole of the lap you
-    are on. The distance goes underneath, in `to_run_text`.
+    Every count on the screen goes through this (the owner, 15 Dec 2026: "show
+    all lap counts in 1 decimal"), so they all fall together round the lap
+    and can never differ by the part-lap in progress. Lap NUMBERS - "stop on
+    lap 43" - name a lap and stay whole.
     """
-    return str(max(getattr(plan, "recommended_laps", 0) or plan.laps_to_flag, 0))
+    left = getattr(plan, "laps_of_driving_left", 0.0)
+    return f"{max(left + crossings - plan.laps_to_flag, 0.0):.1f}"
 
 
 def laps_likely_text(plan) -> str:
     """The expected count - one fewer than covered, when they differ."""
-    return str(max(plan.laps_to_flag, 0))
+    return laps_text(plan, plan.laps_to_flag)
 
 
 def to_run_text(plan) -> str:
-    """Laps of driving left, to a tenth, on the count that is covered.
+    """Laps left on the RECOMMENDED count: the one the load is for.
 
-    Counts down continuously and reaches 0.0 as you take the flag, which the
-    crossing count cannot do - it steps.
+    Not the bare expected one: the headline shows this, and a screen that
+    says 12 beside a tile reading 11 tells the driver two different things -
+    the tile being the one that was short, race after race, because the
+    extra lap kept happening. Reaches 0.0 as you take the flag.
     """
-    extra = max(0, getattr(plan, "recommended_laps", 0) - plan.laps_to_flag)
-    left = getattr(plan, "laps_of_driving_left", 0.0) + extra
-    return f"{max(left, 0.0):.1f}"
+    return laps_text(plan, max(getattr(plan, "recommended_laps", 0),
+                               plan.laps_to_flag))
 
 
 def stay_out_text(plan) -> str:
@@ -464,7 +461,7 @@ def advice(plan, ratio: Optional[float] = None,
         # "you can reach the line on this" would be a firmer claim than
         # anything known at this distance.
         return Advice("info", "TOO EARLY TO CALL",
-                      f"{plan.laps_to_flag} laps to go - the level shown is a "
+                      f"{laps_likely_text(plan)} laps to go - the level shown is a "
                       f"planning estimate", plan.fill_to)
 
     if plan.finishes_on_this_tank:
@@ -495,11 +492,11 @@ def advice(plan, ratio: Optional[float] = None,
         p_fewer = sum(prob for laps, prob in plan.lap_probabilities.items()
                       if laps < plan.laps_to_flag)
         if p_fewer >= 0.005:
-            detail = (f"{plan.laps_to_flag} laps. No extra lap possible; "
+            detail = (f"{laps_likely_text(plan)} laps. No extra lap possible; "
                       f"{p_fewer * 100:.0f}% chance of one fewer (spare energy, "
                       f"no harm).")
         else:
-            detail = f"{plan.laps_to_flag} laps, certain. No extra lap possible."
+            detail = f"{laps_likely_text(plan)} laps, certain. No extra lap possible."
         return Advice("ok", "LAP COUNT SETTLED", detail,
                       plan.fill_to, chance=0.0, chance_text="0%")
 
@@ -675,10 +672,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"{marker} {tip.headline}   [extra lap: {tip.chance_text}]")
     out.append("   " + tip.detail.replace("\n", "\n   "))
     out.append(line)
-    plural = "lap" if p.recommended_laps == 1 else "laps"
     basis = f"{int(p.confidence * 100)}% confidence" if p.distribution_available \
         else "planning estimate"
-    out.append(f"  Covers {p.recommended_laps} more {plural} ({basis}). {why}.")
+    out.append(f"  Covers {to_run_text(p)} more laps ({basis}). {why}.")
     view = strategy_view(p, e)
     if view is not None:
         out.append(f"  STRATEGY  {view.stops} stop(s) left - {view.stops_note}")
@@ -697,24 +693,21 @@ def format_readout(r: Readout, width: int = 66) -> str:
                    f"now {r.pit_level:.1f}")
     out.append("")
 
-    to_go = to_run_text(p)
     if p.tank_limited:
-        out.append(f"  Laps to the flag, covered : {laps_covered_text(p)} "
-                   f"({to_go} to run)"
+        out.append(f"  Laps to the flag, covered : {to_run_text(p)}"
                    f"   (fills the tank at 100% - not enough to finish)")
     else:
-        out.append(f"  Laps to the flag, covered : {laps_covered_text(p)} "
-                   f"({to_go} to run)"
-                   f"   (expected {p.laps_to_flag}, "
+        out.append(f"  Laps to the flag, covered : {to_run_text(p)}"
+                   f"   (expected {laps_likely_text(p)}, "
                    f"fill to {fill(p.fill_to_exact)})")
-        out.append(f"  If it goes one lap longer : {p.laps_to_flag + 1}"
+        out.append(f"  If it goes one lap longer : {laps_text(p, p.laps_to_flag + 1)}"
                    f"   (fill to {fill(p.fill_to_one_more)}, "
                    f"+{p.extra_lap_seconds:.1f}s in the pits)")
 
     dist = sorted(p.lap_probabilities.items())
     if len(dist) > 1:
         bars = "   ".join(
-            f"{laps} laps {prob * 100:4.1f}%" for laps, prob in dist if prob >= 0.005
+            f"{laps_text(p, laps)} laps {prob * 100:4.1f}%" for laps, prob in dist if prob >= 0.005
         )
         out.append(f"  Lap count odds            : {bars}")
     out.append("")

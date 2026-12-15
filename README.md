@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.1.0.** What changed in each version:
+**Version 4.2.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -163,7 +163,8 @@ The window is laid out for a glance on a straight, top to bottom:
    tank, `FULL TANK + 1 MORE`), **NO STOP LEFT**, or **IN THE PITS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
-3. **Four tiles** — laps to the flag (coloured by how sure that is), laps
+3. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
+   tenth like every lap count here: it falls all the way round the lap), laps
    of fuel: how many more laps you can stay out, the tyres at the stop
    (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
    (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
@@ -329,7 +330,7 @@ one moment the call mattered.
 **Practice and qualifying end on the clock.** There is no leader to wait for:
 the lap you are on when the clock reaches zero is your last. So the odds are
 shown from up to 80 laps out, and the captions under the bar say what *your*
-time does: `18 LAPS IF YOU GAIN 40s`. The count assumes you keep driving, with
+time does: `17.8 LAPS IF YOU GAIN 40s`. The count assumes you keep driving, with
 the stops the fuel needs; every minute in the garage comes off it. The session
 is read from the game; one it does not recognise is planned as a race.
 
@@ -338,11 +339,11 @@ is read from the game; one it does not recognise is planned as a race.
 ```
   ADD  41.4 % VE  (34.4 L)      [LAP COUNT SURE]
 
-  Covers 9 more laps (90% confidence). the lap count is not in doubt.
+  Covers 8.6 more laps (90% confidence). the lap count is not in doubt.
 
-  Expected laps to the flag : 9    (exactly enough: 41.4%  (34.4 L))
-  If it goes one lap longer : 10   (49.0%  (40.7 L), +3.0s in the pits)
-  Lap count odds            : 9 laps 97.8%   10 laps 2.2%
+  Expected laps to the flag : 8.6  (exactly enough: 41.4%  (34.4 L))
+  If it goes one lap longer : 9.6  (49.0%  (40.7 L), +3.0s in the pits)
+  Lap count odds            : 8.6 laps 97.8%   9.6 laps 2.2%
 
   Leader (Hypercar) takes the flag on their lap 104
   Clock left 30:08   leader finishes in 32:17
@@ -369,8 +370,8 @@ the left, more on the right. The red zone on the right (`+1 LAP`) is a flag
 late enough to send you round again, the yellow zone on the left (`-1 LAP`)
 is one early enough to save you a lap, and green between is a margin either
 way. The captions underneath name the count and the
-seconds for each, so there is no sum to do: `◀ 10 LAPS IF LEADER 185s EARLIER`
-and `12 LAPS IF LEADER 25s LATER ▶`. The caption on the side the marker is
+seconds for each, so there is no sum to do: `◀ 9.8 LAPS IF LEADER 185s EARLIER`
+and `11.8 LAPS IF LEADER 25s LATER ▶`. The caption on the side the marker is
 nearest lights up.
 
 The zones say where you sit; the **marker's colour says how likely the extra

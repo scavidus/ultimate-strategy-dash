@@ -24,7 +24,7 @@ from .config import Config
 from .energy import stint_limit
 from .render import (advice, burn_too_high, fill_percent, ratio_advice,
                      repair_tile, fill_second_line,
-                     fill_unit, laps_covered_text, laps_likely_text,
+                     fill_unit, laps_likely_text, laps_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
                      stay_out_text,
@@ -1180,13 +1180,13 @@ class Overlay(tk.Tk):
         self.lbl_add.config(text=fill_percent(headline), fg=col)
         self.lbl_litres.config(text=fill_second_line(headline, e) or "", fg=col)
         self.lbl_laps.config(
-            text=(f"{to_run_text(p)} laps to run" if tip.to_finish
-                  else f"{p.recommended_laps} laps"), fg=col)
+            text=f"{to_run_text(p)} laps{' to run' if tip.to_finish else ''}",
+            fg=col)
         if tip.split:
             self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
             self.lbl_litres_risky.config(
                 text=fill_second_line(p.fill_to_exact, e) or "", fg=RISKY)
-            self.lbl_laps_risky.config(text=f"{p.laps_to_flag} laps", fg=RISKY)
+            self.lbl_laps_risky.config(text=f"{laps_likely_text(p)} laps", fg=RISKY)
         self._set_context(r, p, tip)
         self._pill(self.lbl_risk, word, count_colour)
 
@@ -1197,15 +1197,14 @@ class Overlay(tk.Tk):
             self.lbl_advice.config(text="SAVE FUEL TO REACH THE FLAG")
         self._set_strategy(p, e)
 
-        # The count the load is for, matching the headline, with the
-        # distance under it to a tenth. When the expected count is lower it
-        # is named too, rather than shown instead.
+        # The count the load is for, matching the headline. When the expected
+        # count is lower it is named too, rather than shown instead.
         caption = "LAPS TO FLAG"
         if p.recommended_laps > p.laps_to_flag:
             # The tile's number is the covered count; the likely one is
             # named beside it. One line: two would cost the cards height.
             caption += f"  >  {laps_likely_text(p)} likely"
-        self._set_tile(self.tile_laps, laps_covered_text(p), caption, count_colour)
+        self._set_tile(self.tile_laps, to_run_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
         g_ = getattr(p, "strategy", None)
         only_saving = g_ is not None and g_.only_if_saving
@@ -1658,9 +1657,12 @@ class Overlay(tk.Tk):
                           fill=FG, font=self.f_cap, tags="early")
             return
         r = max(8, int(17 * sc))
+        # As wide as the count on it needs: "16.8" does not fit a circle.
+        here = laps_likely_text(plan)
+        rx = max(r, self.f_cap.measure(here) // 2 + int(9 * sc))
         # The marker stays whole inside the bar, even hard against an end.
         # `frac` runs from the +1 end (0) to the -1 end (1): mirrored here.
-        x = min(max(x1 - frac * (x1 - x0), x0 + r), x1 - r)
+        x = min(max(x1 - frac * (x1 - x0), x0 + rx), x1 - rx)
         edge = 0.18 * (x1 - x0)
         # Three zones: a marker on the right is sent round again, on the
         # left is saved a lap (and the fuel for it is carried for nothing),
@@ -1673,29 +1675,27 @@ class Overlay(tk.Tk):
         # the red zone at a 2% chance read as danger the rest of the screen
         # did not see.
         colour = pill_colour(plan)
-        c.create_oval(x - r, mid - r, x + r, mid + r, fill=colour, outline=BG,
+        c.create_oval(x - rx, mid - r, x + rx, mid + r, fill=colour, outline=BG,
                       width=max(2, int(3 * sc)), tags="you")
         # The laps you are expected to run, on the marker itself: with the
         # counts either side underneath, no sum to do in your head.
-        likely = max(plan.laps_to_flag, 0)
-        c.create_text(x, mid, text=str(likely), fill=BG, font=self.f_cap,
+        c.create_text(x, mid, text=here, fill=BG, font=self.f_cap,
                       tags="likely")
         y = top + h + int(18 * sc)
-        def laps(n: int) -> str:
-            return f"{n} LAP" if n == 1 else f"{n} LAPS"
-
+        more = f"{laps_text(plan, plan.laps_to_flag + 1)} LAPS"
+        fewer = f"{laps_text(plan, plan.laps_to_flag - 1)} LAPS"
         # Practice and qualifying have no leader: it is your own pace, over
         # what is left, that moves you across the line in time or not.
         timed = end.on_the_clock
-        later = (f"{laps(likely + 1)} IF YOU GAIN {end.buffer:.0f}s  \u25b6"
+        later = (f"{more} IF YOU GAIN {end.buffer:.0f}s  \u25b6"
                  if timed else
-                 f"{laps(likely + 1)} IF LEADER "
+                 f"{more} IF LEADER "
                  f"{end.buffer:.0f}s LATER  \u25b6")
         save = end.save_lap_threshold
         earlier = ("\u25c0  NO FEWER LAPS POSSIBLE" if save == float("inf")
-                   else f"\u25c0  {laps(max(likely - 1, 0))} IF YOU LOSE "
+                   else f"\u25c0  {fewer} IF YOU LOSE "
                         f"{save:.0f}s" if timed
-                   else f"\u25c0  {laps(max(likely - 1, 0))} IF LEADER "
+                   else f"\u25c0  {fewer} IF LEADER "
                         f"{save:.0f}s EARLIER")
         # Lit in the colour of their zone when the marker is in it.
         c.create_text(2, y, text=earlier, anchor="w", font=self.f_cap,

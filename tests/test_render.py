@@ -33,30 +33,16 @@ class TestFillLevels(unittest.TestCase):
         self.assertEqual(fill_litres(81.8, None), "")
         self.assertEqual(fill_litres(None, 0.84), "")
 
-    def test_laps_to_flag_is_the_crossing_count_all_the_way_round(self):
-        # The one that was read as "a lap short": with two crossings left,
-        # the answer to "how many laps to go" is two for the whole of the
-        # lap you are on, not 1.5 once you are half way round it.
+    def test_every_lap_count_falls_together_to_a_tenth(self):
+        # the owner, 15 Dec 2026: all lap counts in one decimal. The covered
+        # count, the likely one and those either side differ by whole laps.
         from types import SimpleNamespace
-        from lmufuel.render import laps_covered_text
-        for frac in (0.0, 0.51, 0.99):
-            plan = SimpleNamespace(laps_to_flag=2, recommended_laps=2,
-                                   laps_of_driving_left=2 - frac)
-            self.assertEqual(laps_covered_text(plan), "2")
-
-    def test_it_shows_the_count_the_load_is_for_not_the_bare_estimate(self):
-        # Race after race the expected count came in one under what was run,
-        # while the recommended count - the one the headline already shows,
-        # and the one energy was taken for - was right. A tile disagreeing
-        # with the headline beside it is telling the driver two things.
-        from types import SimpleNamespace
-        from lmufuel.render import (laps_covered_text, laps_likely_text,
-                                    to_run_text)
+        from lmufuel.render import laps_likely_text, laps_text, to_run_text
         plan = SimpleNamespace(laps_to_flag=11, recommended_laps=12,
                                laps_of_driving_left=11 - 0.3)
-        self.assertEqual(laps_covered_text(plan), "12")
-        self.assertEqual(laps_likely_text(plan), "11")
-        self.assertEqual(to_run_text(plan), "11.7")      # the covered count
+        self.assertEqual(to_run_text(plan), "11.7")      # what the load is for
+        self.assertEqual(laps_likely_text(plan), "10.7")
+        self.assertEqual([laps_text(plan, n) for n in (10, 12)], ["9.7", "11.7"])
 
     def test_the_distance_is_the_one_that_counts_down(self):
         from types import SimpleNamespace
@@ -71,10 +57,8 @@ class TestFillLevels(unittest.TestCase):
 
     def test_both_survive_a_plan_that_has_not_filled_them_in(self):
         from types import SimpleNamespace
-        from lmufuel.render import (laps_covered_text, stay_out_text,
-                                    to_run_text)
+        from lmufuel.render import stay_out_text, to_run_text
         bare = SimpleNamespace(laps_to_flag=3)
-        self.assertEqual(laps_covered_text(bare), "3")
         self.assertEqual(to_run_text(bare), "0.0")
         self.assertEqual(stay_out_text(SimpleNamespace()), "0.0")
 
