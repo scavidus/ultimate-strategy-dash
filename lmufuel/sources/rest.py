@@ -17,6 +17,7 @@ from ..config import capacity_for_class
 from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
 from ..model import CarSnapshot, Snapshot, ends_on_the_clock
 from .base import SourceError, TelemetrySource
+from .raceclock import RaceClock
 
 DEFAULT_BASE = "http://localhost:6397"
 
@@ -265,14 +266,18 @@ def find_key(obj: dict, candidates: Iterable[str], default: Any = None) -> Any:
     return default
 
 
+# Every car's lap times so far. Only read, and only until the green is known.
+LAP_HISTORY_PATH = "/rest/watch/standings/history"
+
+
 def practice_remaining(session: dict) -> Optional[float]:
     """Seconds left in a practice or qualifying session, or None.
 
     `endEventTime` is the length of the RACE in every session of the event.
     Read live at Watkins Glen (15 Dec 2026), 2452.8 s into a one-hour
     practice: endEventTime 5400, maxTime 3600, timeRemainingInGamePhase
-    1153.2. The dash said 34 laps where 17 were left. Races are timed on
-    endEventTime as ever: four logged ones ran to it exactly.
+    1153.2. The dash said 34 laps where 17 were left. A race is timed on
+    endEventTime too, but from the green flag: see `raceclock`.
     """
     length = _num(find_key(session, ("maxTime",)))
     left = find_key(session, ("timeRemainingInGamePhase",))
@@ -361,6 +366,15 @@ def interpret_fuel(raw: Any, ve: Optional[float] = None,
     if tank_capacity > 0:
         return val * tank_capacity, "fraction"
     return None, "unknown"
+
+
+def _finished(value: Any) -> bool:
+    """"FSTAT_FINISHED" - or DNF, DQ - against "FSTAT_NONE" while running.
+
+    `_truthy` knew none of these words, so no car ever finished."""
+    if isinstance(value, str) and value.strip().upper().startswith("FSTAT"):
+        return value.strip().upper() != "FSTAT_NONE"
+    return _truthy(value)
 
 
 def _truthy(value: Any) -> bool:
@@ -456,6 +470,7 @@ class LmuRestSource(TelemetrySource):
         self.clock_fields: dict = {}
         self.standings_path: Optional[str] = None
         self.session_path: Optional[str] = None
+        self.race_clock = RaceClock()
         if field_overrides:
             for key, names in field_overrides.items():
                 if key in self.FIELDS:
@@ -565,11 +580,11 @@ class LmuRestSource(TelemetrySource):
         raw_energy = find_key(row, f["energy"])
         energy_pct = self._ve_scale(raw_energy) if raw_energy is not None else None
         if energy_pct is None or energy_pct <= 0.5:
-            fraction = _num(find_key(row, f["fuel_frac"]), -1.0)
-            if 0.0 < fraction <= 1.0:
-                energy_pct = fraction * 100.0
-            elif 1.0 < fraction <= 100.0:
-                energy_pct = fraction
+            tank = _num(find_key(row, f["fuel_frac"]), -1.0)
+            if 0.0 < tank <= 1.0:
+                energy_pct = tank * 100.0
+            elif 1.0 < tank <= 100.0:
+                energy_pct = tank
         return CarSnapshot(
             slot_id=int(_num(find_key(row, f["slot"], index), index)),
             driver=str(find_key(row, f["driver"], "") or ""),
@@ -583,9 +598,10 @@ class LmuRestSource(TelemetrySource):
             best_lap_time=_num(find_key(row, f["best_lap"]), -1.0),
             in_pits=_truthy(pit_raw),
             pit_state=int(_num(pit_raw, 0)) if isinstance(pit_raw, (int, float)) else 0,
-            finished=_truthy(find_key(row, f["finished"])),
+            finished=_finished(find_key(row, f["finished"])),
             lap_fraction_direct=fraction,
             time_into_lap=t_lap,
+            lap_start_et=_num(find_key(row, ("lapStartET",)), -1.0),
             energy_pct=energy_pct,
             stops_completed=int(_num(find_key(row, f["stops"], -1), -1)),
             estimated_lap_time=_num(find_key(row, f["est_lap"]), -1.0),
@@ -736,6 +752,7 @@ class LmuRestSource(TelemetrySource):
             # Do NOT treat a missing elapsed time as zero: that reports the
             # full race length as remaining and doubles every lap count.
             remaining = 0.0
+        clock_from = ""
         if ends_on_the_clock(find_key(session, sf["session"], "")):
             own = practice_remaining(session)
             if own is not None:
@@ -749,6 +766,15 @@ class LmuRestSource(TelemetrySource):
 
         rows = self._rows(standings)
         cars = [self._car(r, i, track_length) for i, r in enumerate(rows)]
+        if (raw_remaining is None and raw_elapsed is not None and end > 0
+                and not ends_on_the_clock(find_key(session, sf["session"], ""))):
+            phase = find_key(session, ("gamePhase",))
+            left = find_key(session, ("timeRemainingInGamePhase",))
+            remaining, clock_from = self.race_clock.remaining(
+                elapsed, end, None if phase is None else int(_num(phase, -1.0)),
+                None if left is None else _num(left, -1.0),
+                str(find_key(session, sf["track_name"], "") or ""),
+                cars, lambda: self.get(LAP_HISTORY_PATH))
 
         # The ratio may be sitting in what we already fetched; that is free.
         # Otherwise ask the car - more eagerly while it is in the pits, since
@@ -793,6 +819,10 @@ class LmuRestSource(TelemetrySource):
             session_elapsed=elapsed,
             session_end_time=end,
             session_time_remaining=max(0.0, remaining),
+            clock_from=clock_from,
+            clock_raw={k: session[k] for k in (
+                "gamePhase", "timeRemainingInGamePhase", "startEventTime",
+                "maxTime") if k in session},
             max_laps=int(_num(find_key(session, sf["max_laps"]), 0)),
             track_name=str(find_key(session, sf["track_name"], "") or ""),
             track_length=track_length,

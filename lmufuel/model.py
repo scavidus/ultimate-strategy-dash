@@ -90,9 +90,14 @@ class Snapshot:
     """Everything the strategy maths needs, at one instant."""
 
     # Session clock.
-    session_elapsed: float = 0.0      # seconds since green
+    session_elapsed: float = 0.0      # since the session began, formation lap included
     session_end_time: float = 0.0     # scheduled race duration in seconds
     session_time_remaining: float = 0.0
+    # Where the race clock's start came from (`sources.raceclock`): "" when
+    # the source's own clock is used as it is.
+    clock_from: str = ""
+    # The game's clock fields as they came, for the race log.
+    clock_raw: dict = field(default_factory=dict)
     max_laps: int = 0                 # >0 only for lap-limited races
     track_name: str = ""
     track_length: float = 0.0         # metres

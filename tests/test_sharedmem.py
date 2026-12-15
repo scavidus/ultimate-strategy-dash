@@ -83,7 +83,7 @@ class TestSharedMemoryReader(unittest.TestCase):
         snap = self.source().read()
         self.assertEqual(snap.track_name, "Circuit de la Sarthe")
         self.assertAlmostEqual(snap.track_length, 13626.0)
-        self.assertAlmostEqual(snap.session_time_remaining, 1600.0)
+        self.assertAlmostEqual(snap.session_time_remaining, 1900.0)   # the latest green
 
     def test_decodes_the_field_and_finds_the_player(self):
         snap = self.source().read()

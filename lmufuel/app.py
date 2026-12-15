@@ -1,6 +1,7 @@
 ﻿"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
@@ -215,7 +216,16 @@ class Engine:
             self.learned = LearnedStore(
                 self.cfg.learned_file
                 or default_learned_path(default_config_path()))
+            self._remember_green()
         return self.source.describe()
+
+    def _remember_green(self) -> None:
+        """Where the race clock keeps the green flag, for an app restarted
+        in mid-race. Next to learned.json, and like it never for a test."""
+        clock = getattr(self.source, "race_clock", None)
+        if clock is not None and self.learned.path:
+            clock.path = os.path.join(os.path.dirname(self.learned.path),
+                                      "green.json")
 
     def _try_other_source(self) -> None:
         """Swap to the other source when this one will not give us energy.
@@ -245,6 +255,7 @@ class Engine:
                 continue
             old = self.source
             self.source = candidate
+            self._remember_green()
             self.warnings.append(
                 f"switched to {which}: the previous source never reported energy"
             )
@@ -498,6 +509,9 @@ class Engine:
         # Practice and qualifying end on the clock, not on a leader: nothing
         # about another car may hold the plan up or warn about itself.
         timed = snap is not None and ends_on_the_clock(snap.session_type)
+        # The leader has the flag: your next crossing is your last, as when
+        # the clock runs out in practice.
+        timed = timed or est.flag_fallen
 
         missing = [name for name, value in (
             ("fuel per lap" if not est.uses_energy else "energy per lap",
@@ -608,6 +622,9 @@ class Engine:
                             if timed else
                             "race clock has run out - the flag falls on the "
                             "leader's next crossing")
+        if est.clock_from == "estimated" and not est.flag_fallen:
+            warnings.insert(0, "race start not seen - the plan may hold a lap "
+                               "too many")
         if est.clock_ok is None:
             background.append("race clock not yet verified against wall time")
         for who, mm in (("your", est.my_pace_mismatch),

@@ -262,7 +262,7 @@ class TestTheClockRunningOut(unittest.TestCase):
                     virtual_energy=8.0, fuel=6.6, fuel_ratio=0.83,
                     fuel_is_reported=True,
                     cars=[CarSnapshot(slot_id=1, place_overall=1,
-                                      laps_completed=self.lap + 2,
+                                      laps_completed=13,   # not round yet
                                       lap_fraction_direct=0.36,
                                       last_lap_time=124.0, car_class="Hyper"),
                           CarSnapshot(slot_id=9, place_overall=8, is_player=True,

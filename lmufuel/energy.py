@@ -49,6 +49,17 @@ MAX_SERVICE_SECONDS = 120.0
 SERVICE_MARGIN = 3.0
 # Metres a car may "move" between two frames and still be standing still.
 STILL_METRES = 0.5
+# ...and once it has stopped, it is still in the box within this much: the
+# position jumps some 2 m when the car goes up on the jacks, hose in. That
+# read as a fresh stop, ten seconds short, and the ten went to the pit lane
+# (Watkins Glen, 15 Dec 2026: 42 s for a lane of about 31).
+BOX_METRES = 4.0
+# A level still rising by less than this since the last rise has settled.
+CREEP = 0.05
+
+
+def same_spot(metres: float, at: float) -> bool:
+    return abs(metres - at) < BOX_METRES
 
 # Fuel ratios outside this are not something the garage will accept; a value
 # beyond it means we inferred it from something that was not a ratio.
@@ -474,8 +485,8 @@ class ServiceLearner:
 
     In LMU the crew refuels first and changes tyres after, so a stop lasts
     the fuelling plus the tyre change. What is kept is that second part -
-    the time standing still once the fuelling and its overhead are taken
-    off - so a measured tyre change goes on top of however much fuel the
+    the time from the hose stopping to the car leaving (the overhead comes
+    before the hose) - so a measured tyre change goes on top of however much fuel the
     next stop takes.
 
     Only the stops held by something else are kept as samples. Whether the
@@ -494,6 +505,8 @@ class ServiceLearner:
     _prev: Optional[tuple] = None    # (time, lap, metres, level) last frame
     _still_from: Optional[float] = None
     _longest_still: float = 0.0
+    _still_until: float = 0.0        # last seen standing
+    _at: float = 0.0                 # metres, where it stands
     _low: Optional[tuple[float, float]] = None
     _high: Optional[tuple[float, float]] = None
     _teleported: bool = False
@@ -527,21 +540,24 @@ class ServiceLearner:
             if dt < 0:
                 self.new_session()
             else:
-                still = (lap == self._prev[1]
-                         and abs(metres - self._prev[2]) < STILL_METRES)
-                if still:
-                    if self._still_from is None:
-                        self._still_from = self._prev[0]
-                    self._longest_still = max(self._longest_still,
-                                              session_time - self._still_from)
-                else:
+                if self._still_from is None or not same_spot(metres, self._at):
                     self._still_from = None
+                    if (lap == self._prev[1]
+                            and abs(metres - self._prev[2]) < STILL_METRES):
+                        self._still_from, self._at = self._prev[0], metres
+                if self._still_from is not None:
+                    stood = session_time - self._still_from
+                    if stood >= self._longest_still:
+                        # Not a wait at the pit exit's red light after it.
+                        self._longest_still = stood
+                        self._still_until = session_time
                 if level - self._prev[3] > max_rate * max(dt, 1.0) + 1.0:
                     self._teleported = True
         self._prev = (session_time, lap, metres, level)
         if self._low is None or level <= self._low[1] + 1e-9:
             self._low = self._high = (session_time, level)
-        elif level > self._high[1]:
+        elif level > self._high[1] + CREEP:
+            # The last hundredths take seconds to settle; that is not fuelling.
             self._high = (session_time, level)
 
     def _flush(self, overhead: float) -> None:
@@ -550,7 +566,10 @@ class ServiceLearner:
         added = self._high[1] - self._low[1]
         stationary = self._longest_still
         fuelling = self._high[0] - self._low[0]
-        service = stationary - fuelling - overhead
+        # From the hose stopping to the car leaving: what stands before the
+        # hose starts is the overhead, not the tyres.
+        service = (self._still_until - self._high[0] if fuelling > 0
+                   else stationary - overhead)
         note = {"still": round(stationary, 1), "fuelling": round(fuelling, 1),
                 "added": round(added, 2), "service": round(service, 1)}
         self.last_visit = note

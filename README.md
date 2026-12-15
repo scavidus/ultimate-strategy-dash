@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.5.0.** What changed in each version:
+**Version 4.5.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -807,6 +807,10 @@ plausible. A build that named its elapsed time differently once did exactly
 that: elapsed read as zero, "time remaining" became the whole race, and the
 app said 14 laps where the game said 7. So neither input is taken on trust:
 
+- **The race clock starts at the green flag**, the first class's, not at the
+  start of the formation lap. The app reads the green from the cars' lap
+  times. Start it before the formation lap if you can; `race start not seen`
+  means it had to estimate, and the plan may hold a lap too many.
 - **The race clock is verified against wall time.** The reported time
   remaining has to count down at one second per second. If it is frozen, in
   the wrong units, counting up, or reads as the full race with laps already

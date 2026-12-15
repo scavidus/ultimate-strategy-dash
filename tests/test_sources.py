@@ -52,7 +52,7 @@ class TestRestParsing(unittest.TestCase):
         self.assertEqual(len(snap.cars), 2)
         self.assertEqual(snap.player.driver, "the owner")
         self.assertEqual(snap.leader.driver, "Fast Bloke")
-        self.assertAlmostEqual(snap.session_time_remaining, 2600.0)
+        self.assertAlmostEqual(snap.session_time_remaining, 2900.0)   # the latest green
 
     def test_virtual_energy_is_read_as_a_percentage(self):
         snap = self.src.read()

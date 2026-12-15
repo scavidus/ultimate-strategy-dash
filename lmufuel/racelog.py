@@ -114,6 +114,9 @@ class RaceLog:
             out.update({
                 "elapsed": round(est.session_elapsed, 1),
                 "remaining": round(est.time_remaining, 1),
+                "clock_from": est.clock_from,
+                "clock_raw": est.clock_raw,
+                "flag": est.flag_fallen,
                 "my_frac": round(est.my_fraction, 4),
                 "my_laps": est.my_laps_completed,
                 "my_pace": _r(est.my_pace),

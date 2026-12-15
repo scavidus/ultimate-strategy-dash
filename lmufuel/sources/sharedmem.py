@@ -23,8 +23,9 @@ from ctypes import (
 from typing import Optional
 
 from ..config import capacity_for_class
-from ..model import CarSnapshot, Snapshot
+from ..model import CarSnapshot, Snapshot, ends_on_the_clock
 from .base import SourceError, TelemetrySource
+from .raceclock import RaceClock
 
 MAX_VEHICLES = 128
 TELEMETRY_MMAP = "$rFactor2SMMP_Telemetry$"
@@ -208,6 +209,7 @@ class LmuSharedMemorySource(TelemetrySource):
         # reports its own tank and nothing here is consulted.
         self.tank_capacities = dict(tank_capacities or {})
         self.dump_dir = dump_dir          # read from saved buffers instead
+        self.race_clock = RaceClock()
         self._scoring_mm = None
         self._telemetry_mm = None
         self._scoring_raw: Optional[bytes] = None
@@ -500,10 +502,16 @@ class LmuSharedMemorySource(TelemetrySource):
 
         elapsed = float(info.mCurrentET)
         end = float(info.mEndET)
+        remaining, clock_from = max(0.0, end - elapsed) if end > 0 else 0.0, ""
+        if end > 0 and not ends_on_the_clock(str(int(info.mSession))):
+            remaining, clock_from = self.race_clock.remaining(
+                elapsed, end, int(info.mGamePhase), track=_text(info.mTrackName),
+                cars=cars)
         return Snapshot(
             session_elapsed=elapsed,
             session_end_time=end,
-            session_time_remaining=max(0.0, end - elapsed) if end > 0 else 0.0,
+            session_time_remaining=remaining,
+            clock_from=clock_from,
             max_laps=int(info.mMaxLaps) if 0 < int(info.mMaxLaps) < 100000 else 0,
             track_name=_text(info.mTrackName),
             track_length=float(info.mLapDist),

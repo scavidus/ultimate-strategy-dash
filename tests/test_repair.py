@@ -232,7 +232,7 @@ class TestNeverLearnedAsTyres(unittest.TestCase):
         s = ServiceLearner()
         self.visit(s, 30.0, 33.0)
         self.visit(s, None, 16.0)
-        self.assertAlmostEqual(s.measured, 13.0, delta=1.5)
+        self.assertAlmostEqual(s.measured, 16.0, delta=1.5)
         self.assertNotIn("repair", s.last_visit)
 
 

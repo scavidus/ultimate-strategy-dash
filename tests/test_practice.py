@@ -76,9 +76,11 @@ class TestThePracticeClock(unittest.TestCase):
             self.assertAlmostEqual(self.snapshot(**kw).session_time_remaining,
                                    1152.2, places=1)
 
-    def test_a_race_is_timed_as_before(self):
-        self.assertAlmostEqual(
-            self.snapshot(session="RACE1").session_time_remaining, 2947.2, places=1)
+    def test_a_race_is_timed_from_the_green(self):
+        # The countdown here is the practice's, no use to a race: estimated.
+        snap = self.snapshot(session="RACE1")
+        self.assertEqual(snap.clock_from, "estimated")
+        self.assertAlmostEqual(snap.session_time_remaining, 2947.2 + 300, places=1)
 
 
 class TestTheOdds(unittest.TestCase):

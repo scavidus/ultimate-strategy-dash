@@ -15,7 +15,7 @@ from typing import Callable, ClassVar, Optional
 
 from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel, actual_ratio,
                      MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
-                     ServiceLearner, StopRecord)
+                     ServiceLearner, StopRecord, same_spot)
 from .model import CarSnapshot, Snapshot
 
 # A lap this much slower than the car's own median is traffic, a yellow or an
@@ -115,6 +115,12 @@ def stops_from_energy(energy: float, per_lap: float, laps_remaining: float,
     return int(math.ceil((needed - energy) / per_stop)), margin
 
 
+# Seconds after zero before a leader's crossing is surely the flag.
+FLAG_MARGIN = 3.0
+# A leader the game calls finished has the flag, not a blown engine, with
+# less than this left: an estimated clock can run minutes late.
+NEAR_THE_END = 300.0
+
 # What a clock that was ticking and stopped means.
 PAUSED = "game paused"
 
@@ -146,10 +152,16 @@ class ClockMonitor:
     # moment ago, the second never has.
     verified: bool = False
     _clock: Callable[[], float] = field(default=time.monotonic, repr=False)
+    _basis: str = ""
 
     def update(self, remaining: float, elapsed: float, leader_laps: int,
-               clock_scale: float = 1.0) -> None:
+               clock_scale: float = 1.0, basis: str = "") -> None:
         now = self._clock()
+        # Standing still before the green, and a new reading of when that was,
+        # are neither of them a fault to measure across.
+        if basis == "formation" or basis != self._basis:
+            self.samples.clear()
+        self._basis = basis
         self.samples.append((now, remaining, clock_scale or 1.0))
         while self.samples and now - self.samples[0][0] > self.window:
             self.samples.popleft()
@@ -624,6 +636,9 @@ class Estimate:
     clock_ok: Optional[bool] = None      # None = not yet verified
     clock_problem: str = ""
     clock_expired: bool = False          # run out; the flag is on its way
+    flag_fallen: bool = False            # the leader has taken it
+    clock_from: str = ""                 # `sources.raceclock`: the green's source
+    clock_raw: dict = field(default_factory=dict)    # the game's own fields
     my_pace_mismatch: Optional[tuple] = None
     leader_pace_mismatch: Optional[tuple] = None
     my_pace: Optional[float] = None
@@ -750,7 +765,7 @@ class LaneLossLearner:
                 # for the start of it.
                 t0, lap0 = self._cross if self._cross else (t, lap)
                 self._visit = {"t0": t0, "lap0": lap0, "still": 0.0,
-                               "from": None, "prev": None, "out": False,
+                               "from": None, "at": 0.0, "prev": None, "out": False,
                                "void": ("no line crossed before the stop"
                                         if self._cross is None else None),
                                "entry": (t, lap, fraction)}
@@ -765,10 +780,11 @@ class LaneLossLearner:
                 return
             prev = v["prev"]
             if prev is not None:
-                if lap == prev[1] and abs(metres - prev[2]) < STILL_METRES:
-                    if v["from"] is None:
-                        v["from"] = prev[0]
+                if v["from"] is not None and same_spot(metres, v["at"]):
                     v["still"] = max(v["still"], t - v["from"])
+                elif lap == prev[1] and abs(metres - prev[2]) < STILL_METRES:
+                    v["from"], v["at"] = prev[0], metres
+                    v["still"] = max(v["still"], t - prev[0])
                 else:
                     v["from"] = None
             v["prev"] = (t, lap, metres)
@@ -832,6 +848,9 @@ class Estimator:
         self.service = ServiceLearner()
         self.lane = LaneLossLearner()
         self.clock = ClockMonitor()
+        self._laps_at_zero: dict[int, int] = {}
+        self._zero_at: Optional[float] = None
+        self.flag_fallen = False
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
         # None until the first frame says which it is; then it stays put, so
@@ -907,7 +926,9 @@ class Estimator:
         self.clock.update(
             snap.session_time_remaining, snap.session_elapsed,
             leader.laps_completed if leader else 0, snap.clock_scale,
+            basis=snap.clock_from,
         )
+        self._watch_the_flag(snap)
         me = snap.player
         if me is None:
             return
@@ -974,6 +995,34 @@ class Estimator:
                          me.lap_fraction(snap.track_length), me.lap_distance,
                          me.in_pits, self._tracker(me.slot_id).pace)
 
+    def _watch_the_flag(self, snap: Snapshot) -> None:
+        """Has the leader taken the flag? Then your next crossing is your last.
+
+        Their lap count goes on rising on the way back to the pits, which
+        read as another lap to race for them, and so for you.
+
+        Saying so too early leaves you a lap short, so a crossing only counts
+        FLAG_MARGIN after zero, and never on an estimated clock: there, only
+        the game calling the leader finished will do.
+        """
+        first = min((c for c in snap.cars if c.place_overall > 0),
+                    key=lambda c: c.place_overall, default=None)
+        if first is not None and first.finished \
+                and snap.session_time_remaining < NEAR_THE_END:
+            self.flag_fallen = True
+            return
+        if not self.clock.expired or not self.clock.verified \
+                or snap.clock_from == "estimated":
+            self._zero_at, self._laps_at_zero, self.flag_fallen = None, {}, False
+            return
+        if self._zero_at is None:
+            self._zero_at = snap.session_elapsed
+        if snap.session_elapsed - self._zero_at < FLAG_MARGIN:
+            self._laps_at_zero = {c.slot_id: c.laps_completed for c in snap.cars}
+        elif first is not None and first.laps_completed > self._laps_at_zero.get(
+                first.slot_id, first.laps_completed):
+            self.flag_fallen = True
+
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
         if snap is None:
@@ -1021,6 +1070,9 @@ class Estimator:
             clock_ok=clock_ok,
             clock_problem=clock_problem,
             clock_expired=self.clock.expired,
+            flag_fallen=self.flag_fallen,
+            clock_from=snap.clock_from,
+            clock_raw=snap.clock_raw,
             my_pace_mismatch=my_tr.pace_mismatch,
             leader_pace_mismatch=ld_tr.pace_mismatch,
             session_elapsed=snap.session_elapsed,

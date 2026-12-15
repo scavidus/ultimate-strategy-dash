@@ -76,7 +76,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   732 tests. UI tests need a display and skip without one.
+tests/                   754 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -498,6 +498,16 @@ with no history — over `LEADER_BURN_LAPS` (5). `stops_from_energy` turns
 tank against distance into (stops, margin in laps), and only a margin inside
 `STOP_MARGIN_IN_DOUBT` (0.6 laps) leaves the coin flip switched on.
 
+- **A race runs `endEventTime` from the FIRST class's green flag**, not from
+  session time 0, the formation lap (`sources/raceclock.py`). Never a fixed
+  formation time: 136 of the owner's result files
+  (`UserData/Log/Results/*R1.xml`) have 50 to 277 s. The winner is never
+  under length + green, once only 0.22 s over. `lapStartET` on lap one is the green (exact
+  in all 136); later it comes from `/rest/watch/standings/history`, whose
+  layout is NOT yet seen live, so two cars must agree. With nothing else the
+  estimate is the LATEST the green can have been, and it must never announce
+  the flag. The race log's `clock_from` and `clock_raw` say what was used.
+  The game's `trace_*.txt` logs each "Class green ... at ET".
 - `CarSnapshot.energy_pct` is **percent of a full tank**, not litres and not
   necessarily VE: REST fills it from virtual energy, shared memory from
   `mFuel / mFuelCapacity`. Both answer "how much of a stint is left" without

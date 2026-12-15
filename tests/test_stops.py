@@ -101,10 +101,10 @@ class TestServiceTime(unittest.TestCase):
         stood = stop(s, arrive=2.0, add=98.0, stand_after=15.0)
         self.assertIsNotNone(s.measured)
         self.assertTrue(s.last_stop.service_bound)
-        # What is kept is the tyre change: the time standing still after the
-        # fuelling and its overhead, not the whole stop. Tyres go on after
+        # What is kept is the tyre change: the time from the hose stopping to
+        # the car leaving, not the whole stop. Tyres go on after
         # the fuel, so that is what the next stop adds to its own fuelling.
-        self.assertAlmostEqual(s.measured, 15.0 - 3.0, delta=1.5)
+        self.assertAlmostEqual(s.measured, 15.0, delta=1.5)
         self.assertLess(s.measured, stood - 30.0)
 
     def test_a_stop_held_only_by_its_fuel_is_not_a_service_sample(self):
@@ -124,7 +124,7 @@ class TestServiceTime(unittest.TestCase):
         s = ServiceLearner()
         stop(s, arrive=2.0, add=98.0, stand_after=15.0)
         self.assertTrue(s.last_visit["kept"])
-        self.assertAlmostEqual(s.last_visit["service"], 12.0, delta=1.5)
+        self.assertAlmostEqual(s.last_visit["service"], 15.0, delta=1.5)
         stop(s, arrive=50.0, add=0.0, stand_after=12.0)
         self.assertFalse(s.last_visit["kept"])
         self.assertIn("too little", s.last_visit["why"])

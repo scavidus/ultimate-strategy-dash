@@ -10,6 +10,24 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.5.1 — 2026-12-16
+
+- The race clock starts at the green flag, not at the start of the formation
+  lap. It used to reach 0:00 a formation lap early, which left you a lap
+  short on VE and fuel at Watkins Glen. The green is read from the game for
+  every race; there is no fixed formation time.
+- The green used is the first class's, since that is when the race starts.
+- Started mid-race, the app works the green out from the lap times. If it
+  cannot, it says `race start not seen` and plans a lap too many rather than
+  one too few.
+- Once the overall leader has taken the flag, the lap you are on is the last.
+  Their lap back to the pits no longer adds one for you.
+- A tyre change is learned again, and its time no longer counts as pit lane
+  time. The car's position shifts in the box, which read as driving off.
+- With an LMP2 or LMP3 car, its fuel level no longer passes for its position
+  on track.
+- The race log says where the race clock's start came from.
+
 ## 4.5.0 — 2026-12-15
 
 - When the pit window opens, the planned stop stays where it was: on the lap
