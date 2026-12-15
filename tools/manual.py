@@ -301,8 +301,8 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
                "the one in progress, to a tenth, falling all the way round. "
                "It reads > FLAG once the tank reaches the line.")
-    pdf.bullet("4 TYRES (or 2) or NO TYRE CHANGE - whether the stop is planned "
-               "with a tyre change, and what that adds to it (+13s). Read "
+    pdf.bullet("+13s 4 TYRES (or +5s 2 TYRES) or NO TYRE CHANGE - whether the stop is planned "
+               "with a tyre change, and what that adds to it. Read "
                "from the game's pit menu, so set tyres there as usual. TYRES "
                "> NOT READ means the menu could not be read, and no tyres "
                "are planned.")
@@ -612,7 +612,7 @@ def assumptions(pdf: Pdf) -> None:
         "tyre stop lasts the fuelling plus the tyre change: about 13 s for "
         "all four, 5 s for two. Whether tyres are changed is read from the "
         "game's pit menu, so set them there as you normally would: the third "
-        "tile follows - 4 TYRES, or 2 TYRES when only two - "
+        "tile follows - +13s 4 TYRES, or +5s 2 TYRES - "
         "and the stop is charged the tyre change on top of its fuelling. The "
         "menu is only read, never changed. If it cannot be read, the tile "
         "says TYRES > NOT READ and none are planned. The fuel still covers a "

@@ -1054,8 +1054,8 @@ class Overlay(tk.Tk):
     def _set_tyres(self, r: Readout) -> None:
         """Whether the pit menu changes tyres at the stop, and what it adds.
 
-        The same shape as the other tiles: how many tyres (or NO), with the
-        rest as the caption. Bright when tyres are on, since that is the
+        The same shape as the damage tile beside it: the seconds big, how
+        many tyres as the caption (the owner, 15 Dec 2026). Bright when tyres are on, since that is the
         choice that makes the stop longer; dim when not. Stated either way -
         a choice only shown when it is on reads the same as one that was
         never made. Set in every state, waiting included.
@@ -1066,9 +1066,12 @@ class Overlay(tk.Tk):
             count = getattr(r, "tyre_count", 4)
             n = count if 0 < count < 4 else 4
             # The seconds only ("+13s"); measured or config is in the console.
-            secs = f"  +{r.tyre_text.split(' ')[0]}" if r.tyre_text else ""
-            self._set_tile(self.tile_tyres, str(n),
-                           f"{'TYRE' if n == 1 else 'TYRES'}{secs}", FG)
+            what = "TYRE" if n == 1 else "TYRES"
+            if r.tyre_text:
+                self._set_tile(self.tile_tyres, f"+{r.tyre_text.split(' ')[0]}",
+                               f"{n} {what}", FG)
+            else:
+                self._set_tile(self.tile_tyres, str(n), what, FG)
         else:
             self._set_tile(self.tile_tyres, "NO", "TYRE CHANGE", DIM)
 

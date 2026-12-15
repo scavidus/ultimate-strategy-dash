@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.0.0.** What changed in each version:
+**Version 4.0.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -165,7 +165,7 @@ The window is laid out for a glance on a straight, top to bottom:
    stop's fill (below).
 3. **Four tiles** — laps to the flag (coloured by how sure that is), laps
    of fuel: how many more laps you can stay out, the tyres at the stop
-   (**`4` `TYRES +13s`** or **`NO` `TYRE CHANGE`**) and the damage repair
+   (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
    (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
    from the game's pit menu.
 4. **The call** — one line saying what to do, with the odds of an extra lap
@@ -643,7 +643,7 @@ all four takes about 13 s (two take about 5 s).
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
 while you are in the pits. Set tyres in the pit menu as you normally would and
-the third tile follows: **`4` `TYRES +13s`** (`2` `TYRES +5s` when
+the third tile follows: **`+13s` `4 TYRES`** (`+5s` `2 TYRES` when
 only two) or **`NO` `TYRE CHANGE`**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
 or a game build that names its rows differently — the tile says

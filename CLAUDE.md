@@ -212,7 +212,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    GET `loadPitMenu` - it writes the menu. The menu alone
    decides (`Engine.tyre_plan` -> (count, "menu"/"unread")); unread plans no
    tyres. There is NO `t` key: removed 15 Dec 2026 (the owner). The third tile
-   states it - `4` `TYRES +13s`, `NO` `TYRE CHANGE`, `--` `TYRES > NOT READ`.
+   states it - `+13s` `4 TYRES`, `NO` `TYRE CHANGE`, `--` `TYRES > NOT READ`.
    One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still

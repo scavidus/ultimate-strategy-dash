@@ -195,8 +195,8 @@ class TestOverlayRenders(unittest.TestCase):
 
     def test_the_pit_menu_sets_the_tyres(self):
         from lmufuel.model import Snapshot
-        for menu, want in ((4, ("4", "TYRES  +13s")), (2, ("2", "TYRES  +5s")),
-                           (1, ("1", "TYRE  +5s")), (0, ("NO", "TYRE CHANGE")),
+        for menu, want in ((4, ("+13s", "4 TYRES")), (2, ("+5s", "2 TYRES")),
+                           (1, ("+5s", "1 TYRE")), (0, ("NO", "TYRE CHANGE")),
                            (None, ("--", "TYRES  >  NOT READ"))):
             self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=menu)
             self.app._render(self.app.engine.readout())

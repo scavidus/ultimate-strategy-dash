@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.0.1 — 2026-12-15
+
+- The time a tyre change adds is now the big number in its tile: `+13s`
+  `4 TYRES`, the same shape as the damage tile beside it.
+
 ## 4.0.0 — 2026-12-15
 
 - A fourth tile for damage, beside the tyres: `+113s` `REPAIR ALL`, `+30s`
