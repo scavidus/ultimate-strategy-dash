@@ -90,7 +90,9 @@ class TestExtraLapIsAlwaysStated(unittest.TestCase):
         self.assertEqual(tip.level, "covered")
         # At these odds both loads are offered; the SAFE one is the call.
         self.assertTrue(tip.split)
-        self.assertIn("MAYBE ONE MORE LAP", tip.headline)
+        # In the pill's words: MAYBE ONE MORE LAP beside EXTRA LAP UNLIKELY
+        # was two answers to one question (the owner, 15 Dec 2026).
+        self.assertEqual(tip.headline, "EXTRA LAP UNLIKELY")
         self.assertIn("SAFE covers it", tip.detail)
         self.assertAlmostEqual(tip.take, p.fill_to)
         self.assertAlmostEqual(p.fill_to, p.fill_to_one_more)
@@ -124,7 +126,10 @@ class TestExtraLapIsAlwaysStated(unittest.TestCase):
         self.assertTrue(p.is_last_stop)            # the exact load fits...
         self.assertTrue(p.recommended_limited)     # ...the safety lap does not
         self.assertFalse(p.extra_lap_covered)
-        tip = advice(p)
+        # A lap later it does fit, so it is only red once you come in.
+        self.assertTrue(p.waiting_covers)
+        self.assertEqual(advice(p).level, "covered")
+        tip = advice(p.made_now())
         self.assertEqual(tip.level, "risk")
         self.assertIn("cannot hold", tip.detail)
         self.assertIn("full tank", tip.detail)

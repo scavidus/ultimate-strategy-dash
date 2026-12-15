@@ -115,6 +115,10 @@ def stops_from_energy(energy: float, per_lap: float, laps_remaining: float,
     return int(math.ceil((needed - energy) / per_stop)), margin
 
 
+# What a clock that was ticking and stopped means.
+PAUSED = "game paused"
+
+
 @dataclass
 class ClockMonitor:
     """Proves the race clock is real before it is allowed to decide anything.
@@ -194,6 +198,9 @@ class ClockMonitor:
             return None, "race clock not yet verified"
         if -1.35 <= rate <= -0.65:
             return True, ""
+        # Seen ticking, now flat or (the pause still in the window) slow.
+        if self.verified and -0.65 < rate < 0.15:
+            return False, PAUSED
         if abs(rate) < 0.15:
             return False, ("race clock is not counting down - the game is paused, "
                            "or the clock field is wrong")

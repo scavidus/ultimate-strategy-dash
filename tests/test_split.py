@@ -24,7 +24,7 @@ class TestSplitAdvice(unittest.TestCase):
         self.assertAlmostEqual(tip.safe, p.fill_to)
         self.assertAlmostEqual(tip.risky, p.fill_to_exact)
         self.assertGreater(tip.safe, tip.risky)
-        self.assertIn("MAYBE ONE MORE LAP", tip.headline)
+        self.assertEqual(tip.headline, "EXTRA LAP UNLIKELY")
         self.assertIn("SAFE covers it", tip.detail)
         self.assertIn("RISKY runs dry", tip.detail)
         # Each load's meaning on its own line.

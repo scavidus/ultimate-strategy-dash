@@ -20,8 +20,9 @@ from typing import Optional
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lmufuel import ui                                            # noqa: E402
+from tools.testscreen import corner, open_there                  # noqa: E402
 from lmufuel.app import Readout                                   # noqa: E402
-from lmufuel.config import Config
+from lmufuel.config import Config                                 # noqa: E402
 from lmufuel.model import Snapshot                                 # noqa: E402
 from lmufuel.estimator import Estimate                            # noqa: E402
 from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
@@ -176,12 +177,14 @@ def shoot(name: str, r: Readout) -> str:
     cfg = Config(source="rest", log_races=False)
     cfg.window_w, cfg.window_h = 1024, 600
     # The game's pit menu as read: no tyres, and no damage unless given.
+    if r.pit_stop and r.plan is not None:
+        r.plan = r.plan.made_now()          # as the engine does on pit entry
     r.tyres_from = "menu"
     if r.snapshot is None:
         r.snapshot = Snapshot(repair_seconds=0.0, repair_choice="clean")
     app = ui.Overlay(cfg, stop_in=1, autostart=False, fullscreen=True)
     try:
-        app.geometry(f"{cfg.window_w}x{cfg.window_h}+120+120")
+        app.geometry(f"{cfg.window_w}x{cfg.window_h}" + corner(120))
         app.update()
         app._render(r)
         deadline = time.monotonic() + 3
@@ -209,6 +212,7 @@ def main() -> int:
         print("shots.py grabs windows through GDI; Windows only.", file=sys.stderr)
         return 2
     ui.make_process_dpi_aware()
+    open_there()
     os.makedirs(DOCS, exist_ok=True)
     print("writing screenshots to docs/")
     # Lap fractions chosen by sweep, because the odds are what decide which
@@ -229,7 +233,8 @@ def main() -> int:
                                                    repair=30.0))
     # The last stop, with the hose in: held from pit entry.
     shoot("manual-pits.png", strategy_readout(44.3, 2860.0, 0.6, 50,
-                                              pit_stop=True, pit_level=63.0))
+                                              pit_stop=True, pit_level=63.0,
+                                              box_state="left", box_seconds=9.0))
     # The README's picture: the last stop, both loads offered.
     shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.57, 50, 3.04))
     # Before it has learnt enough to say anything.

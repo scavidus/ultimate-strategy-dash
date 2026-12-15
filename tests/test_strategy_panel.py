@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
+from tools.testscreen import corner
 from lmufuel.app import Engine, Readout, resolve_pit_lane
 from lmufuel.config import Config
 from lmufuel.estimator import Estimate, LaneLossLearner
@@ -87,7 +88,7 @@ class TestFuelSave(unittest.TestCase):
 
 class TestLastStop(unittest.TestCase):
     def test_when_this_stop_is_the_last_it_is_this_fill(self):
-        p = plan(44.3, 2860.0, frac=0.6)
+        p = plan(44.3, 2860.0, frac=0.6).made_now()
         ls = p.strategy.last_stop
         self.assertTrue(p.is_last_stop)
         self.assertTrue(ls.is_next)
@@ -139,7 +140,7 @@ class TestStrategyView(unittest.TestCase):
         self.assertIn(f"lap {20 + p.strategy.last_stop.crossing}", v.last_note)
 
     def test_the_last_stop_now_is_marked(self):
-        v = strategy_view(plan(44.3, 2860.0, frac=0.6), estimate())
+        v = strategy_view(plan(44.3, 2860.0, frac=0.6).made_now(), estimate())
         self.assertEqual(v.last_state, "next")
         self.assertTrue(v.last_note.startswith("THIS stop"))
 
@@ -449,7 +450,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def setUp(self):
         from lmufuel.ui import Overlay
         self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
-        self.app.geometry("1280x720+0+0")
+        self.app.geometry("1280x720" + corner())
         self.app.update()
 
     def tearDown(self):
@@ -512,6 +513,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                          f"PIT WINDOW OPENS LAP {2 + p.earliest_last_stop}")
 
     def test_the_pit_window_is_not_cut_off_on_the_dash(self):
+        from tkinter import font as tkfont
         # PIT WINDOW OPEN FROM LAP 18 lost its lap number off the card.
         from lmufuel.config import Config
         from lmufuel.ui import Overlay
@@ -520,13 +522,93 @@ class TestTheWindowShowsIt(unittest.TestCase):
         cfg.window_w, cfg.window_h = 1024, 600
         self.app = app = Overlay(cfg, stop_in=1, autostart=False,
                                  fullscreen=True)
-        app.geometry("1024x600+0+0")
+        app.geometry("1024x600" + corner())
+        self.show(self.early(), estimate(laps_done=2))
+        app.update()
+        for laps in ("33.0", "46.9", "88.8"):
+            app._set_tile(app.tile_laps, laps, f"LAPS TO RUN\n{laps} IF EXTRA LAP")
+            app.update()
+            val, cap = app.tile_laps
+            two = 2 * tkfont.Font(font=cap.cget("font")).metrics("linespace")
+            self.assertLess(cap.winfo_reqheight(), two * 1.3, laps)
+            box = cap.master.master
+            self.assertLessEqual(cap.master.winfo_reqwidth(), box.winfo_width())
         for done in (2, 102):
             self.show(self.early(), estimate(laps_done=done))
             app.update()
             self.assertIn("PIT WINDOW", app.lbl_laps.cget("text"))
             need = app.lbl_laps.winfo_x() + app.lbl_laps.winfo_reqwidth()
             self.assertLessEqual(need, app.col_safe.winfo_width(), done)
+
+    def window(self, energy=51.0, frac=0.0, remaining=3502.0, **kw):
+        """The same race on lap 17, the window just open: the pin jumped to
+        the lap being driven, and the screen went red."""
+        return plan_fastest(
+            now=5400.0 - remaining, time_remaining=remaining,
+            leader=CarTiming(0.3, 97.55, 1, 30.0), me=CarTiming(frac, 107.5),
+            fuel_now=energy, sigma_leader=1.0, sigma_me=1.0, mc_runs=400,
+            seed=3, settings=FuelSettings(
+                fuel_per_lap=3.044, tank_capacity=100.0, reserve=1.0,
+                refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=28.0,
+                pit_lane_fuel=0.3), **kw)
+
+    def test_an_open_window_does_not_move_the_planned_stop(self):
+        p = self.window()
+        self.assertTrue(p.is_last_stop)
+        k = p.latest_possible_stop
+        self.assertGreater(k, 10)
+        self.assertEqual(p.strategy.stop_laps, (k,))
+        self.assertEqual(p.strategy.last_stop.crossing, k)
+        self.assertLess(p.strategy.last_stop.fill_to, p.fill_to)
+        app = self.show(p, estimate(laps_done=16))
+        self.assertEqual(app.lbl_context.cget("text"), "IF YOU STOP NOW")
+        self.assertEqual(app.lbl_last_note.cget("text"), f"~ LAP {16 + k}")
+        self.assertEqual(app.lbl_advice.cget("text"),
+                         f"PIT WINDOW OPEN TO LAP {16 + k}")
+        # The tank is a lap short of safe only if you came in right now.
+        self.assertTrue(p.recommended_limited and p.waiting_covers)
+        self.assertEqual(app.lbl_risk.cget("text"), "EXTRA LAP UNLIKELY")
+        self.assertEqual(app.lbl_tag.cget("text"), "RISKY - FILL TO")
+        from lmufuel.ui import RISKY
+        self.assertEqual(app.tile_laps[0].cget("fg"), RISKY)
+        self.assertFalse([n for n in p.notes if "safety lap" in n])
+
+    def test_the_last_lap_of_the_window_is_the_stop(self):
+        from lmufuel.render import pit_call
+        p = self.window(energy=4.5, frac=0.2, remaining=1900.0)
+        self.assertEqual(p.latest_possible_stop, 1)
+        self.assertTrue(p.strategy.last_stop.is_next)
+        self.assertEqual(pit_call(p, estimate()), "PIT THIS LAP")
+
+    def test_a_lap_you_set_yourself_is_the_planned_one(self):
+        from lmufuel.render import pit_call
+        p = self.window(laps_before_stop=4)
+        self.assertEqual(p.strategy.stop_laps, (4,))
+        self.assertEqual(pit_call(p, estimate(laps_done=16)), "PIT LAP 20")
+
+    def test_coming_in_makes_it_this_stop(self):
+        p = self.window()
+        now = p.made_now()
+        self.assertEqual(now.strategy.stop_laps, (1,))
+        self.assertTrue(now.strategy.last_stop.is_next)
+        self.assertEqual(now.strategy.last_stop.fill_to, p.fill_to)
+        # And the engine does it on pit entry.
+        eng = self.app.engine
+        def frame(in_pits, t):
+            return Readout(ok=True, status="live", plan=p, estimate=SimpleNamespace(
+                in_pits=in_pits, session_elapsed=t, limit_level=40.0))
+        eng._hold_in_the_pits(frame(False, 10.0))
+        held = eng._hold_in_the_pits(frame(True, 11.0))
+        self.assertTrue(held.pit_stop)
+        self.assertEqual(held.plan.strategy.stop_laps, (1,))
+
+    def test_the_planned_stop_is_never_on_the_flag(self):
+        for energy in (20.0, 24.0, 25.2, 27.0):
+            for limit in (0.0, 0.05):
+                p = self.window(energy=energy, remaining=857.0,
+                                stay_out_chance=limit)
+                for k in p.strategy.stop_laps:
+                    self.assertLess(k, p.laps_to_flag, (energy, limit))
 
     def test_from_when_is_the_first_lap_that_works(self):
         k = self.early().earliest_last_stop
@@ -612,7 +694,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_the_last_stop_is_the_headline_and_the_panel_agrees(self):
         from lmufuel.render import fill_percent
         from lmufuel.ui import SAFE
-        p = plan(44.3, 2860.0, frac=0.6)
+        p = plan(44.3, 2860.0, frac=0.6).made_now()
         app = self.show(p)
         self.assertEqual(app.lbl_context.cget("text"), "LAST STOP")
         self.assertEqual(app.lbl_last_value.cget("text"), fill_percent(p.fill_to))
@@ -774,8 +856,10 @@ class TestTheWindowShowsIt(unittest.TestCase):
                  if c.type(i) == "rectangle"}
         self.assertEqual(fills, {ZONE_BAD, ZONE_GOOD})
         (label,) = c.find_withtag("target")
-        self.assertEqual(c.itemcget(label, "text"),
-                         f"VE  IDEAL {g.limit_per_lap:.2f} %VE")
+        # Twice your own burn: not a figure anyone drives to, so not given,
+        # and no arrow measured from it (the owner, 15 Dec 2026).
+        self.assertNotIn("IDEAL", c.itemcget(label, "text"))
+        self.assertEqual(app.lbl_burn_delta.cget("text"), "")
         self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
 
     def test_burning_too_much_to_finish_is_called_out_in_red(self):

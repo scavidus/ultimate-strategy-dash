@@ -22,9 +22,9 @@ from . import __version__
 from .app import Engine, Readout
 from .config import Config
 from .energy import stint_limit
-from .render import (advice, burn_too_high, fill_percent, ratio_advice,
+from .render import (advice, box_call, burn_to_spare, burn_too_high, fill_percent, ratio_advice,
                      repair_tile, fill_second_line,
-                     fill_unit, laps_likely_text, laps_text,
+                     fill_unit, laps_likely_text, laps_text, pit_call,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
                      fuel_laps_text, limit_name,
@@ -881,7 +881,7 @@ class Overlay(tk.Tk):
         box = self._soft(parent)
         box.grid(row=0, column=col, sticky="nsew", padx=self._pad(4))
         inner = tk.Frame(box, bg=TILE)
-        inner.pack(expand=True, pady=self._pad(3), padx=self._pad(8))
+        inner.pack(expand=True, pady=self._pad(3), padx=self._pad(3))
         val = Label(inner, text="--", bg=TILE, fg=FG, font=self.f_big)
         val.pack(side="left")
         cap = Label(inner, text=caption, bg=TILE, fg=DIM, font=self.f_cap,
@@ -1024,6 +1024,9 @@ class Overlay(tk.Tk):
             self._render(self.engine.readout())
         except Exception as exc:
             self._set_status(f"read error: {exc}")
+        # Numbers from before the game went quiet must not pass for live.
+        if self.engine.silent_for > self.engine.SILENT_AFTER:
+            self._blank("no answer from the game")
         self.after(interval, self._tick)
 
     # -- painting ----------------------------------------------------------
@@ -1123,7 +1126,9 @@ class Overlay(tk.Tk):
         box = cap.master.master.winfo_width()
         if box <= 1:                # not laid out yet: a quarter of the window
             box = self._window_width() // 4 - 2 * self._pad(8)
-        room = box - val.winfo_reqwidth() - self._pad(40)
+        # `_tile`'s own gaps: 3 either side, 12 between. More than that kept
+        # back put the LAP of 34.0 IF EXTRA LAP on a third line.
+        room = box - val.winfo_reqwidth() - self._pad(20)
         # Too long for one line: broken where the ">" is, not mid-phrase.
         if tkfont.Font(font=cap.cget("font")).measure(caps(caption)) > room:
             caption = caption.replace("  >  ", "\n")
@@ -1152,7 +1157,7 @@ class Overlay(tk.Tk):
         if not r.ok or r.plan is None:
             self._blank(r.status)
             # While waiting, the source is worth knowing; once live it is not.
-            self._set_status(r.warnings[0] if r.warnings else r.source)
+            self._set_status(r.alert or r.source)
             return
 
         p, e = r.plan, r.estimate
@@ -1176,6 +1181,9 @@ class Overlay(tk.Tk):
             col, tag = SAFE, "NEED TO FINISH"
         elif tip.level == "risk":
             col, tag = BAD, "MAX - FILL TO"
+        elif p.recommended_limited and p.is_last_stop:
+            # Full, and one lap short of safe if you come in now.
+            col, tag = RISKY, "RISKY - FILL TO"
         else:
             # SAFE is a promise about the flag; a tank that does not reach it
             # makes none.
@@ -1189,7 +1197,10 @@ class Overlay(tk.Tk):
         self.lbl_litres.config(text=fill_second_line(headline, e) or "", fg=col)
         self.lbl_laps.config(
             # With no stop left it would only repeat the LAPS TO FLAG tile.
-            text="" if tip.to_finish else f"{to_run_text(p)} laps", fg=col)
+            # A full tank that cannot hold the extra lap does not claim it.
+            text="" if tip.to_finish else
+            f"{laps_likely_text(p) if p.recommended_limited else to_run_text(p)}"
+            f" laps", fg=col)
         if tip.split:
             # With a stop: the gamble. Without: what the extra lap would cost.
             other = tip.risky
@@ -1205,6 +1216,9 @@ class Overlay(tk.Tk):
         self._pill(self.lbl_risk, word, count_colour)
 
         self._set_advice(tip, plan=p)
+        call = box_call(r) if r.pit_stop else pit_call(p, e)
+        if call:
+            self.lbl_advice.config(text=call)
         if burn_too_high(p, e):
             # The band is the call: "NO STOP NEEDED" beside a red BURN TOO
             # HIGH would be two answers to one question.
@@ -1215,8 +1229,11 @@ class Overlay(tk.Tk):
         # under it. It was the other way round, and 9.0 in big type beside
         # EXTRA LAP UNLIKELY read as a contradiction (the owner, 15 Dec 2026).
         caption = FLAG_CAPTION
-        if p.recommended_laps > p.laps_to_flag:
-            caption = f"LAPS TO RUN\n{to_run_text(p)} IF EXTRA LAP"
+        if p.recommended_laps > p.laps_to_flag and p.distribution_available:
+            # Covered without odds of one: it is the tyres or the repair not
+            # being done, which brings you back out a lap sooner.
+            why = "EXTRA LAP" if p.extra_lap_probability > 0 else "SHORT STOP"
+            caption = f"LAPS TO RUN\n{to_run_text(p)} IF {why}"
         self._set_tile(self.tile_laps, laps_likely_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
         # In the pits the number is held from the way in, so its name is too:
@@ -1235,7 +1252,7 @@ class Overlay(tk.Tk):
 
         self._draw_bar(p, e)
         # Warnings only: a clean run shows no strip at all.
-        self._set_status(r.warnings[0] if r.warnings else "")
+        self._set_status(r.alert)
 
     def _set_context(self, r: Readout, p, tip) -> None:
         """Which stop the number is for, in the card's own headline."""
@@ -1268,6 +1285,9 @@ class Overlay(tk.Tk):
                         f"pit window opens lap {lap_number(e, p.earliest_last_stop)}")
             self.lbl_context.config(text=title, fg=FG)
             self.lbl_laps.config(text=text, fg=DIM)
+        elif g is not None and g.if_now is not None:
+            # The window is open, but the planned stop is later.
+            self.lbl_context.config(text="IF YOU STOP NOW", fg=FG)
         else:
             self.lbl_context.config(text="LAST STOP", fg=SAFE
                                     if tip.level != "risk" else BAD)
@@ -1352,7 +1372,10 @@ class Overlay(tk.Tk):
                 w.config(bg=bg)
             cap.config(fg=cfg)
             cell.sep.config(fg=cfg)
-            val.config(text=f"{o.stops} STOP" if o.stops == 1 else f"{o.stops} STOPS", fg=fg)
+            # Two digits leave no room for the word: 24 hours ran off the card.
+            val.config(text=f"{o.stops}" if flat >= 10 else
+                       f"{o.stops} STOP" if o.stops == 1 else f"{o.stops} STOPS",
+                       fg=fg)
 
     def _set_last_stop(self, g, e) -> None:
         ls = g.last_stop
@@ -1396,7 +1419,8 @@ class Overlay(tk.Tk):
             # Fuel limits this stint: the lap and the target in litres.
             last = getattr(e, "fuel_last_lap", None)
             target = target * by.burn_ratio
-        if last is None or not target:
+        if last is None or not target or burn_to_spare(
+                self._strategy_args[0], e):
             self.lbl_burn_delta.config(text="", fg=DIM)
             return
         delta = last - target
@@ -1475,9 +1499,20 @@ class Overlay(tk.Tk):
         c.create_text(fx + 2 * sq, under, text=flag_text, fill=DIM,
                       font=self.f_cap, anchor="n", tags="flag_lap")
         last_is_next = g.last_stop is not None and g.last_stop.is_next
+        # In a long race the pins run into each other (23 stops in 24 hours):
+        # then only the next and the last keep their head and lap number, and
+        # the stops between are ticks on the line.
+        texts = [self.f_cap.measure(str(lap_number(e, k))) for k in stops]
+        need = max([2 * r] + texts) + int(4 * s)
+        at = [x_at(k - frac) for k in stops]
+        crowded = any(b - a < need for a, b in zip(at, at[1:]))
         for i, k in enumerate(stops):
-            x = x_at(k - frac)
+            x = at[i]
             is_last = i == len(stops) - 1
+            if crowded and not is_last and (i > 0 or at[-1] - x < need):
+                c.create_line(x, mid - bar, x, mid + bar, fill=DIM,
+                              width=max(1, int(2 * s)), tags="tick")
+                continue
             colour = (SAFE if last_is_next else FG) if is_last else DIM
             c.create_line(x, head, x, mid + bar / 2, fill=colour,
                           width=max(2, int(3 * s)))
@@ -1557,10 +1592,11 @@ class Overlay(tk.Tk):
         else:
             name, per = {"%VE": ("VE", "%VE"), "L": ("FUEL", "L")}.get(
                 unit, ("TANK", "%"))
-        text = f"{name}  IDEAL {target:.2f}"
+        parts = [] if burn_to_spare(self._strategy_args[0], e) else [
+            f"IDEAL {target:.2f}"]
         if last is not None:
-            text += f"  \u00b7  LAST LAP {last:.2f}"
-        text += f" {per}"
+            parts.append(f"LAST LAP {last:.2f}")
+        text = f"{name}  " + "  \u00b7  ".join(parts) + f" {per}" if parts else ""
         # Kept inside the canvas when the line sits near an edge.
         anchor = "sw" if xt < w * 0.25 else "se" if xt > w * 0.75 else "s"
         c.create_text(xt, top - int(7 * s), text=text,
@@ -1761,7 +1797,9 @@ def pill_colour(plan) -> str:
     if plan.extra_lap_probability <= 0.0:
         return SAFE                                  # LAP COUNT SURE
     # An extra lap is on the cards: red only if the tank cannot carry it.
-    return BAD if plan.recommended_limited else RISKY
+    # at the planned stop either - not just if you came in right now.
+    return BAD if (plan.recommended_limited
+                   and not getattr(plan, "waiting_covers", False)) else RISKY
 
 
 def cfg_source_is_sim(cfg: Config) -> bool:

@@ -9,6 +9,7 @@ import contextlib
 import os
 import unittest
 
+from tools.testscreen import corner
 from lmufuel.render import wrap_width
 from lmufuel import ui as ui_mod
 from lmufuel.ui import FG
@@ -161,7 +162,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
         # The size the layout was drawn at, and a quarter of the 1440p screen
         # it runs on. Anything smaller squeezes it; see TestLayoutAtOtherSizes.
-        self.app.geometry("1280x720+0+0")
+        self.app.geometry("1280x720" + corner())
         self.app.update()
 
     def tearDown(self):
@@ -532,7 +533,16 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertTrue(p.recommended_limited)
         est = Estimate(ok=True, energy=25.0, energy_per_lap=7.4, fuel_ratio=0.84,
                        my_pace=210.0, leader_pace=210.0, time_remaining=2100.0)
+        # Staying out, the planned stop has the room: a risk, not red.
+        from lmufuel.ui import RISKY
         self.app._render(self.readout(ok=True, status="live", plan=p, estimate=est))
+        self.app.update()
+        self.assertTrue(self.app.lbl_tag.cget("text").startswith("RISKY"))
+        for w in (self.app.lbl_add, self.app.lbl_chance, self.app.tile_laps[0]):
+            self.assertEqual(w.cget("fg"), RISKY)
+        # Coming in, it has not.
+        self.app._render(self.readout(ok=True, status="live", plan=p.made_now(),
+                                      estimate=est))
         self.app.update()
         self.assertTrue(self.app.lbl_tag.cget("text").startswith("MAX"))
         self.assertEqual(self.app.lbl_add.cget("fg"), BAD)
@@ -632,7 +642,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             # The plan's layout is the one with a fit to check; with no
             # plan there is only the waiting card.
             app._show_live(True)
-            app.geometry(f"{w}x{h}+0+0")
+            app.geometry(f"{w}x{h}" + corner())
             app.update()
             deadline = time.monotonic() + 3.0
             while app.winfo_width() <= 1 and time.monotonic() < deadline:

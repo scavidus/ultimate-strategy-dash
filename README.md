@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.4.3.** What changed in each version:
+**Version 4.5.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -162,7 +162,7 @@ The window is laid out for a glance on a straight, top to bottom:
    headline says which stop that is: **LAST STOP**, **NEXT STOP** (a full
    tank, `FULL TANK + 1 MORE`), **IF YOU STOP NOW** (one stop to make, but it
    is too early for it: `PIT WINDOW OPENS LAP 18` says from when, and the planned
-   stop is on the right card), **NO STOP LEFT**, or **IN THE PITS**.
+   stop is on the right card; it stays until the lap you plan to stop), **NO STOP LEFT**, or **IN THE PITS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
 3. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
@@ -238,7 +238,9 @@ Three questions, answered all race long, drawn rather than written:
   - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
     a lap and you need a stop more.
   - `BURN / LAP` — burning as now is fine; the line is your present burn.
-  - `FUEL TO SPARE` (green) — the tank already reaches the flag.
+  - `FUEL TO SPARE` (green) — the tank already reaches the flag. With far
+    more than you need, the ideal burn and the arrow are left out: nobody
+    drives to a figure twice their own.
   - `BURN TOO HIGH` (red) — on the last stint, the average of your last
     three laps is more than the tank can keep up to the flag. The call
     changes to `SAVE FUEL TO REACH THE FLAG` and the bottom strip gives the
@@ -268,8 +270,9 @@ Three questions, answered all race long, drawn rather than written:
   flag. While that stop is still stints away it is **projected**: the stops
   before it made as late as the fuel allows, which is how they are made, and
   the number firms up as the race goes on; the lap it comes on is shown
-  beside it. When the next stop *is* the last, it turns green, reads
-  **THIS STOP**, and is the same number as the big one on the left.
+  beside it. An open pit window does not move it: the plan is to empty the
+  tank. On the last lap you can stop, or once you come in, it turns green,
+  reads **THIS STOP**, and is the same number as the big one on the left.
 
 The projection is made with the same lap-count rules as the headline, so it
 covers an extra lap whenever there is any chance of one. It assumes your
@@ -298,16 +301,23 @@ SAFE number read as a contradiction.
 | --- | --- | --- |
 | cell green | no extra lap is possible | `LAP COUNT SETTLED` |
 | cell yellow | an extra lap is possible; SAFE covers it | `MAYBE ONE MORE LAP` - *SAFE covers it (+7.4%, +3.0s in the pits). RISKY runs dry if it happens.* |
-| cell red | an extra lap is possible and the **tank cannot hold** enough for it | `MAYBE ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
+| cell red | an extra lap is possible and the **tank cannot hold** enough for it, at the planned stop either | `MAYBE ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
 
 **The rule is simple: any chance of an extra lap above zero, and the number
 on screen includes it.** A 1% chance is still a chance of running dry on the
 last lap, and the extra energy costs a few seconds of pit time; the app never
 trades one for the other on your behalf.
 
+While a last stop is ahead, the band says when to make it instead:
+**PIT WINDOW OPEN TO LAP 32**, then **PIT THIS LAP**. Before that window, or
+with more stops to come, it is **NEXT STOP BY LAP 34**. In the pits it
+counts the stop down. The table's headlines remain for a stop that cannot be
+timed, and below 5% `MAYBE ONE MORE LAP` reads `EXTRA LAP
+UNLIKELY`, as the pill does.
+
 At low odds the gamble is a legitimate call, though, so **up to a 5% chance
-the overlay shows both levels side by side**: `SAFE - FILL TO 78.7%` (covers
-the extra lap) and `RISKY - FILL TO 71.3%` (exact - runs dry if it happens).
+the overlay shows both levels side by side**: `SAFE - FILL TO 79%` (covers
+the extra lap) and `RISKY - FILL TO 72%` (exact - runs dry if it happens).
 The safe one is the recommendation; the risky one is there so you can take it
 with your eyes open. Above 5% only the safe level is shown. `split_threshold`
 in the config moves the cut-off.
@@ -327,8 +337,11 @@ The confidence setting can only push the count *higher* (a real chance of two
 extra laps); it can never argue the extra lap away.
 
 It also says plainly when there is nothing to decide: `NO STOP NEEDED` if you
-take the flag first, or `not the last stop` if the tank cannot cover the rest
-either way.
+take the flag first.
+
+**Leading overall, the flag is your own**: your first crossing after the
+clock reaches zero. A crossing just before zero means a whole lap more, so
+the lap count gets the same odds and colours as when someone else leads.
 
 **The last stop always gets its odds, however far out.** A stop that is not
 the last waits until about 25 laps from the flag (`mc_max_laps`) before
@@ -495,8 +508,7 @@ Nothing is shown before that, deliberately - a fuel number invented from an
 incomplete lap is worse than no number.
 
 Lap times are the one exception: until someone has turned a clean lap the app
-falls back to the game's own estimate for the circuit, named in the status
-strip. It is replaced by the real
+falls back to the game's own estimate for the circuit. It is replaced by the real
 thing on the first clean lap. Where the game reports one figure for the whole
 session rather than one per car, it is used for your car only — on the grid
 this was checked against, that shared figure was your pace, and handing it to
@@ -618,7 +630,7 @@ into the lane, a second or two, is left out.
 
 **The figure in force is always on screen**, top right of the title bar:
 `PITLANE 36s`. A track it does not recognise falls back to `pit_lane_loss` and
-says so there in yellow — `PITLANE 45s - UNKNOWN TRACK` — as well as in the status strip, until your first stop there
+says so there in yellow — `PITLANE 45s - UNKNOWN TRACK` — until your first stop there
 measures it. Adding the lane length under `pit_lane_lengths`, keyed by any
 fragment of the reported name, fixes it from the start.
 
@@ -715,7 +727,10 @@ not read.
 
 From pit entry to pit exit the plan made on the way in stays on screen:
 **IN THE PITS**, with what is in the tank right now beneath
-it. Nothing learnt while stationary changes what to fill to, but at Watkins
+it. The big line counts the stop down: `STOP TAKES 55s` on the way in, then
+`32s LEFT IN THE BOX` from what is really going in plus the tyres and the
+repair, and `ANY MOMENT NOW` at the end, because the crew can take up to 5 s
+longer over a repair. Nothing learnt while stationary changes what to fill to, but at Watkins
 Glen the call changed four times with the car in the box — the line is
 crossed in the lane there, and once enough was in, the stop still being
 made stopped counting against the lap count. A number that moves while the
@@ -796,7 +811,10 @@ app said 14 laps where the game said 7. So neither input is taken on trust:
   remaining has to count down at one second per second. If it is frozen, in
   the wrong units, counting up, or reads as the full race with laps already
   completed, the app refuses to plan and says why, rather than show a number
-  that is confidently wrong.
+  that is confidently wrong. A clock that was running and stopped is a
+  pause, and reads `GAME PAUSED`.
+- **Old numbers are not left standing.** If the game does not answer for 10
+  seconds the overlay goes back to `WAITING`.
 - **Lap times are timed independently.** As well as reading the API's lap
   time, the app times each lap itself from the session clock at your crossings.
   The API's figure is used while the two agree (it is the more precise); if

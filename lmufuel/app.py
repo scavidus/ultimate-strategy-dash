@@ -7,8 +7,8 @@ from typing import Optional
 
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
-from .estimator import Estimate, Estimator
-from .energy import stint_limit
+from .estimator import PAUSED, Estimate, Estimator
+from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
 from .model import Snapshot, ends_on_the_clock
 from .racelog import RaceLog
@@ -29,6 +29,16 @@ class Readout:
     plan: Optional[StopPlan] = None
     snapshot: Optional[Snapshot] = None
     warnings: list[str] = field(default_factory=list)
+    # Those of `warnings` that ask nothing of the driver. The console prints
+    # them; the strip does not, or a yellow line that is always there hides
+    # the one that matters (it was lit for most of a clean race).
+    background: list[str] = field(default_factory=list)
+
+    @property
+    def alert(self) -> str:
+        """The one line for the strip: the first warning to act on."""
+        return next((w for w in self.warnings if w not in self.background), "")
+
     split_threshold: float = 0.05
     # The lane time the plan was built with and where it came from, e.g.
     # "36s Spa-Francorchamps" or "45s config", and whether the track was
@@ -47,6 +57,9 @@ class Readout:
     # you - and `pit_level` is what is in the tank right now.
     pit_stop: bool = False
     pit_level: float = 0.0
+    # How long the stop being made still takes: `energy.StopClock`.
+    box_state: str = ""
+    box_seconds: float = 0.0
     # What the last pit visit measured, and why it was or was not learned:
     # the stop (standing still, fuelling, the tyre part) and the lane. The
     # same dict until the next visit, so the race log writes each once.
@@ -183,6 +196,7 @@ class Engine:
         self._prev_live: Optional[Readout] = None
         self._prev_in_pits = False
         self._last_read = 0.0
+        self._stop_clock = StopClock()
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
         self._tried: list[str] = []
@@ -254,6 +268,15 @@ class Engine:
                 self._tyres_at_stop = self.tyre_plan()[0]
             self._note_usability(snap)
         return snap
+
+    # Seconds without a reading after which the numbers on screen are taken
+    # away: a fill worked out before the game went quiet still looks live.
+    SILENT_AFTER = 10.0
+
+    @property
+    def silent_for(self) -> float:
+        """Seconds since the game last answered, 0.0 if it never has."""
+        return time.monotonic() - self._last_read if self._last_read else 0.0
 
     def _note_usability(self, snap: Snapshot) -> None:
         """A source that shows cars but never energy is the wrong source."""
@@ -332,6 +355,7 @@ class Engine:
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
         r.tyre_text = (self.tyre_time_for(count)[1] if count
                        else self.tyre_time()[1])
+        r.box_state, r.box_seconds = self._time_the_stop(r, count)
         r.stop_note = self.estimator.service.last_visit
         r.lane_note = self.estimator.lane.last_attempt
         # Nothing to log until a source is attached: an engine built bare,
@@ -339,6 +363,21 @@ class Engine:
         if self.log is not None and self.source is not None:
             self.log.record(r)
         return r
+
+    def _time_the_stop(self, r: Readout, tyres: int) -> tuple[str, float]:
+        """Where the stop being made is, and the seconds it still takes."""
+        snap, est = r.snapshot, r.estimate
+        me = snap.player if snap is not None else None
+        if not r.pit_stop or r.plan is None or me is None:
+            self._stop_clock.reset()
+            return "", 0.0
+        repair = snap.repair_booked
+        work = max(self.cfg.other_service_time, self.tyre_time_for(tyres)[0])
+        return self._stop_clock.update(
+            est.session_elapsed, r.pit_level, r.plan.fill_to, est.refuel_rate,
+            self.cfg.refuel_overhead,
+            # 0.0 is a repair the game has put no time on.
+            None if repair == 0.0 else work + (repair or 0.0), me.lap_distance)
 
     def _hold_in_the_pits(self, r: Readout) -> Readout:
         """From pit entry to pit exit, show the plan made on the way in.
@@ -360,7 +399,11 @@ class Engine:
         else:
             if (self._pit_frozen is None and not self._prev_in_pits
                     and self._prev_live is not None):
-                self._pit_frozen = self._prev_live
+                # Coming in IS the stop, whatever lap it was planned for.
+                p = self._prev_live.plan
+                if isinstance(p, StopPlan):
+                    p = p.made_now()
+                self._pit_frozen = replace(self._prev_live, plan=p)
             held = self._pit_frozen
             if (held is not None and held.estimate is not None
                     and est.session_elapsed + 30.0 < held.estimate.session_elapsed):
@@ -392,6 +435,7 @@ class Engine:
         # with the car is worth saying while the app is still learning pace,
         # not only once it has a number to show.
         base_warnings = list(self.warnings)
+        background: list[str] = []
         # ...and only for a car that has one. LMP2 and LMP3 carry no virtual
         # energy, so there is no ratio to read and nothing to convert: the
         # plan is already in the litres the pit menu wants.
@@ -443,10 +487,13 @@ class Engine:
                                 snap.track_length if snap else 0.0,
                                 measured=self.learned.lane_loss(track_name))
         if not lane.known and track_name:
-            base_warnings.append(
+            # In the title bar too, as PITLANE 45s - UNKNOWN TRACK.
+            background.append(
                 f"pit lane time for '{track_name}' not known - using "
                 f"{lane.seconds:.0f}s from config until your first stop here "
                 f"measures it")
+
+        base_warnings += background
 
         # Practice and qualifying end on the clock, not on a leader: nothing
         # about another car may hold the plan up or warn about itself.
@@ -464,16 +511,20 @@ class Engine:
                 status="waiting for " + ", ".join(missing),
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
+                warnings=base_warnings, background=background,
+                pit_lane_text=lane.text, pit_lane_known=lane.known,
             )
 
         if est.clock_ok is False:
             # Every lap count derives from this clock. Better nothing than 2x.
             return Readout(
-                ok=False, status=f"not trusting the race clock: {est.clock_problem}",
+                ok=False, status=(
+                    PAUSED if est.clock_problem == PAUSED else
+                    f"not trusting the race clock: {est.clock_problem}"),
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
-                warnings=base_warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
+                warnings=base_warnings, background=background,
+                pit_lane_text=lane.text, pit_lane_known=lane.known,
             )
 
         # A clock at zero is NOT a reason to stop planning. The race ends on
@@ -533,6 +584,10 @@ class Engine:
                 confidence=cfg.confidence, mc_runs=cfg.mc_runs,
                 mc_max_laps=cfg.mc_max_laps,
                 stay_out_chance=cfg.split_threshold,
+                # The same draws every frame: with new ones the odds wander a
+                # few points four times a second, and near the 5% limit the
+                # pill, the two fills and even the stop went with them.
+                seed=1,
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )
@@ -540,10 +595,11 @@ class Engine:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,
                            source=self.source.describe() if self.source else "",
-                           warnings=base_warnings, pit_lane_text=lane.text,
+                           warnings=base_warnings, background=background, pit_lane_text=lane.text,
                            pit_lane_known=lane.known)
 
         warnings = base_warnings + list(plan.notes)
+        background += [n for n in plan.notes if n not in plan.alerts]
         from .render import burn_too_high, limit_warnings   # render imports us
         hot = burn_too_high(plan, est)
         warnings = limit_warnings(plan, est) + warnings
@@ -553,11 +609,12 @@ class Engine:
                             "race clock has run out - the flag falls on the "
                             "leader's next crossing")
         if est.clock_ok is None:
-            warnings.append("race clock not yet verified against wall time")
+            background.append("race clock not yet verified against wall time")
         for who, mm in (("your", est.my_pace_mismatch),
                         ("the leader's", est.leader_pace_mismatch)):
             if mm and not (timed and who != "your"):
-                warnings.insert(0, (
+                # Dealt with already, by using the timed one.
+                background.append((
                     f"{who} reported lap time ({mm[0]:.1f}s) disagrees with "
                     f"the timed one ({mm[1]:.1f}s) - using the timed one"
                 ))
@@ -577,13 +634,14 @@ class Engine:
             warnings.append(f"{what} use still settling - only "
                             f"{est.limit_samples} lap(s) measured")
         if not est.refuel_measured:
-            warnings.append(
+            background.append(
                 f"refuel rate is the {est.refuel_seconds_per_percent:.2f} "
                 f"s/{'%VE' if est.uses_energy else 'L'} baseline - it refines "
                 f"once a stop is seen")
         if est.uses_energy and est.ratio_source == "inferred":
             warnings.append("fuel ratio guessed from the tank size - litres are "
                             "approximate until the car reports it")
+        warnings += [w for w in background if w not in warnings]
         g = getattr(plan, "strategy", None)
         if repair and g is not None and g.stops_left == 0 and not est.in_pits:
             # The plan has no stop, so the repair is not in it: say its price.
@@ -596,7 +654,8 @@ class Engine:
             ok=True, status="live", estimate=est, plan=plan,
             snapshot=self._last_snapshot, split_threshold=cfg.split_threshold,
             source=self.source.describe() if self.source else "",
-            warnings=warnings, pit_lane_text=lane.text, pit_lane_known=lane.known,
+            warnings=warnings, background=background,
+            pit_lane_text=lane.text, pit_lane_known=lane.known,
         )
 
     def close(self) -> None:

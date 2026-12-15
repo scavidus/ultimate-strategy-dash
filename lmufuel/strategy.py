@@ -144,8 +144,16 @@ def predict_race_end(
     if on_the_clock:
         leader_finish, leader_laps, i_am_leader = zero_hour, 0, False
 
-    # Me: first crossing at or after the leader took the flag.
+    # Me: first crossing at or after the leader took the flag. Leading, that
+    # is my own first crossing after zero - with my own stops in it, which
+    # the leader's timeline above knows nothing of.
     if i_am_leader:
+        mine = crossing_times(
+            now, me, min(int(max(time_remaining, 0.0) / me.lap_time) + 3,
+                         _MAX_LAPS), my_stop_delays)
+        leader_laps, leader_finish = next(
+            ((i, t) for i, t in enumerate(mine, start=1) if t >= zero_hour),
+            (len(mine), mine[-1]))
         return RaceEnd(
             leader_finish_time=leader_finish,
             leader_laps_remaining=leader_laps,
@@ -268,6 +276,15 @@ class StopPlan:
     # The first crossing a stop could be the last one at: a full tank from
     # there reaches the flag. None when the fuel aboard does not get that far.
     earliest_last_stop: Optional[int] = None
+    # The tank cannot take the extra lap at THIS stop, but can at the planned
+    # one further on. Nothing is wrong then, so nothing on screen is red.
+    waiting_covers: bool = False
+
+    def made_now(self) -> "StopPlan":
+        """This plan once you come in: the stop is this one, whatever lap it
+        was planned for, and what does not fit now does not fit."""
+        return replace(self, waiting_covers=False, strategy=(
+            self.strategy.made_now() if self.strategy is not None else None))
     # Laps of DRIVING still to do, the part-lap in progress included: at 0.7
     # round with 11 crossings left, 10.3. `laps_to_flag` is the count of
     # crossings; this is the distance, and it is what the energy has to cover.
@@ -304,6 +321,8 @@ class StopPlan:
     recommended_add: float = 0.0
     confidence: float = 0.0
     notes: list[str] = field(default_factory=list)
+    # The notes to act on. The rest only say again what the cards show.
+    alerts: list[str] = field(default_factory=list)
     strategy: Optional[Strategy] = None
 
 
@@ -369,6 +388,9 @@ class Strategy:
     # the crossings to the flag, for the timeline.
     stop_laps: tuple = ()
     flag_laps: int = 0
+    # The last stop if you come in at the stop being planned, when that is
+    # sooner than the planned one. Takes over on pit entry: `made_now`.
+    if_now: Optional[LastStop] = None
     # Flat out, save 1 lap, save 2 laps a stint: the stops each one needs.
     options: tuple = ()
     best: int = 0              # the fastest of them, by index
@@ -376,6 +398,13 @@ class Strategy:
     # (plan_fastest): the stops, fills and timeline are the saving plan's.
     following_save: bool = False
     flat_stops: int = 0        # the stops flat out, when following_save
+
+    def made_now(self) -> "Strategy":
+        """The same race with the stop being made now, not when planned."""
+        if self.if_now is None:
+            return self
+        return replace(self, last_stop=self.if_now, if_now=None,
+                       stop_laps=(self.if_now.crossing,))
 
     @property
     def only_if_saving(self) -> bool:
@@ -717,6 +746,7 @@ def plan_stop(
     i_am_leader = i_am_leader and not on_the_clock
 
     notes: list[str] = []
+    alerts: list[str] = []
     pit_loss = (settings.pit_lane_loss + settings.other_service_time
                 + settings.repair_time)
     race_end = None
@@ -827,13 +857,17 @@ def plan_stop(
     # only your own pace against the clock, so there is nothing to wait for
     # (the owner, 15 Dec 2026: "too early to tell" for a whole practice session).
     final_stint = not tank_limited
-    distribution_available = not i_am_leader and (
+    #
+    # Leading is no certainty either: the flag is your own first crossing
+    # after zero, and one just before it is a whole lap more. It was taken as
+    # sure: with no stop left, NEED TO FINISH covered no extra lap at a 40%
+    # chance of one. The sum is
+    # the practice one - your crossings against the clock, nobody else's.
+    distribution_available = (
         laps_to_flag <= mc_max_laps
         or ((final_stint or on_the_clock)
             and laps_to_flag <= MC_LAST_STOP_MAX_LAPS))
-    if i_am_leader:
-        dist = {laps_to_flag: 1.0}
-    elif distribution_available:
+    if distribution_available:
         # Fewer runs the further out, so a frame costs about the same.
         runs = (mc_runs if laps_to_flag <= mc_max_laps else
                 max(300, int(mc_runs * mc_max_laps / laps_to_flag)))
@@ -842,7 +876,7 @@ def plan_stop(
             my_stop_delays=delays,
             runs=runs, seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
-            on_the_clock=on_the_clock,
+            on_the_clock=on_the_clock or i_am_leader,
         )
     else:
         dist = {}
@@ -925,6 +959,10 @@ def plan_stop(
     # crossings, so the lap in progress counts as a whole one; what the
     # energy has to cover is the part of it that is left.
     laps_of_driving_left = max(0.0, laps_to_flag - me.lap_fraction)
+    waiting_covers = (
+        rec_limited and not tank_limited and latest > laps_before_stop
+        and not _add_for(rec_laps, latest, _fuel_at_stop(
+            fuel_now, me.lap_fraction, latest, settings), settings)[2])
     # Costed on the RECOMMENDED count, not the expected one: any chance of an
     # extra lap above zero is covered everywhere else in here, and "you can
     # get to the line on this" is the last claim that should quietly drop it.
@@ -944,11 +982,12 @@ def plan_stop(
         notes.append("Tank cannot hold enough: another stop is needed."
                      if stops_after <= 1 else
                      f"Tank cannot hold enough: {stops_after} more stops after this one.")
-    elif rec_limited:
-        notes.append("Tank cannot hold the safety lap - save energy on track.")
+    elif rec_limited and not waiting_covers:
+        alerts.append("Tank cannot hold the safety lap - save energy on track.")
     if fuel_at_stop < 0:
-        notes.append("You run dry before reaching the pits at this stop lap.")
-    if not distribution_available and not i_am_leader:
+        alerts.append("You run dry before reaching the pits at this stop lap.")
+    notes += alerts
+    if not distribution_available:
         notes.append(
             f"Still {laps_to_flag} laps from the flag - too far out to put odds "
             f"on the lap count."
@@ -1015,12 +1054,14 @@ def plan_stop(
         distribution_available=distribution_available,
         latest_possible_stop=latest,
         earliest_last_stop=earliest_last,
+        waiting_covers=waiting_covers,
         is_last_stop=not tank_limited,
         lap_probabilities=dist,
         recommended_laps=rec_laps,
         recommended_add=rec_add,
         confidence=confidence,
         notes=notes,
+        alerts=alerts,
     )
 
 
@@ -1134,15 +1175,22 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                           - (unrepaired if k == 0 else 0.0)),
         )
 
-    last = None
+    last = if_now = None
     stop_laps: tuple = ()
     if stops_left == 1 and this_is_last:
-        last = LastStop(laps_before_stop, fill_safe, fill_exact,
-                        is_next=True, projected=False)
+        if_now = LastStop(laps_before_stop, fill_safe, fill_exact,
+                          is_next=True, projected=False)
+        # A stop on the flag itself is none: it has to be a crossing sooner.
+        latest = max(laps_before_stop, min(latest, laps_to_flag - 1))
+    if if_now is not None and (laps_before_stop > 1 or latest <= 1):
+        # This lap is the last the fuel allows, or you set the lap yourself.
+        last, if_now = if_now, None
         stop_laps = (laps_before_stop,)
     elif stops_left >= 1:
         # Projected from the next stop made as late as the fuel allows,
-        # which is how the stops are actually made. Also when there is only
+        # which is how the stops are actually made. The pit window being open
+        # changes nothing about that: the pin used to jump to the lap you were
+        # on the moment it opened (the owner, 15 Dec 2026). Also when there is only
         # one stop left but the one being planned comes too early to be it:
         # "stop on the next crossing" fourteen laps before the window would
         # otherwise show the full tank a premature stop needs, not the
@@ -1164,7 +1212,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
-                    flag_laps=laps_to_flag, options=options, best=best)
+                    flag_laps=laps_to_flag, options=options, best=best,
+                    if_now=if_now)
 
 
 def plan_fastest(**kwargs) -> StopPlan:

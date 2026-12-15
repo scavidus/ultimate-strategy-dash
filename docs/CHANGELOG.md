@@ -10,6 +10,51 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.5.0 — 2026-12-15
+
+- When the pit window opens, the planned stop stays where it was: on the lap
+  that empties the tank. The pin used to jump to the lap you were on. It
+  turns into `THIS STOP` on the last lap you can stop, or when you come in.
+- The left card says `IF YOU STOP NOW` while the planned stop is later.
+- The big line says what to do: `PIT WINDOW OPEN TO LAP 32`, then `PIT THIS
+  LAP`. It used to say `MAYBE ONE MORE LAP` beside `EXTRA LAP UNLIKELY`. How
+  sure the lap count is, is for the pill and the `EXTRA LAP` box.
+- No more red when a full tank is a lap short only if you stop right now.
+  It is yellow (`RISKY - FILL TO`), and red once no stop can cover it or
+  you come in anyway.
+- `34.0 IF EXTRA LAP` on the laps tile no longer runs onto a third line.
+
+From going over the whole screen as a solo endurance driver:
+
+- With more than one stop to go, or before the pit window opens, the big
+  line says when: `NEXT STOP BY LAP 34`. On the last lap in the tank it says
+  `PIT THIS LAP`. It read `NOT THE LAST STOP` even then.
+- When you lead overall the lap count is no longer taken as certain. Cross
+  the line just before the clock runs out and there is a whole lap more;
+  with no stop left the app did not warn of it. You now get the same odds
+  and colours as when you are not leading, and your own stop is counted.
+- Leading with no stop left, the left card says `NEED TO FINISH` instead of
+  `LAST STOP`, `FILL TO`.
+- The yellow strip is only for what you have to act on. It was lit for most
+  of a clean race with things the cards already show (`TANK CANNOT HOLD
+  ENOUGH: ANOTHER STOP IS NEEDED`, the refuel rate baseline). Those are
+  still in the console.
+- The odds no longer wander between one frame and the next, which near 5%
+  made the pill and the two fills flip back and forth.
+- If the game stops answering for 10 seconds the numbers are taken away. The
+  old ones stayed up as if they were live.
+- `GAME PAUSED` when you pause, instead of a warning about the race clock.
+- In very long races the pins and lap numbers no longer run into each other:
+  the stops between the next and the last are ticks on the line.
+- In the pits the big line counts the stop down: `STOP TAKES 55s` on the way
+  in, `32s LEFT IN THE BOX`, then `ANY MOMENT NOW`. It follows what is
+  really going in, plus the tyres and the repair. It only repeated the pill
+  before.
+- With plenty of fuel to spare the gauge no longer gives an ideal burn such
+  as `IDEAL 6.15` beside a lap of 3.02, nor an arrow measured from it.
+- `IF SHORT STOP` on the laps tile when the lap more comes from leaving the
+  tyres or the repair, not from the leader.
+
 ## 4.4.3 — 2026-12-15
 
 - `PIT WINDOW FROM LAP 18` now reads `PIT WINDOW OPENS LAP 18`.

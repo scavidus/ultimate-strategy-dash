@@ -369,6 +369,64 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
                         note, last_state, last_value, last_note)
 
 
+def pit_call(plan, est) -> Optional[str]:
+    """When to make the next stop, for the band: None when there is none.
+
+    The band used to say MAYBE ONE MORE LAP for any chance above zero, beside
+    a pill saying EXTRA LAP UNLIKELY (the owner, 15 Dec 2026). The pill and the
+    EXTRA LAP cell say how sure the lap count is; the band says what to do.
+    """
+    g = getattr(plan, "strategy", None)
+    if (g is None or g.stops_left < 1 or g.last_stop is None
+            or plan.finishes_before_stop):
+        return None
+    # No lap after this one in the tank: the one call that cannot wait,
+    # whichever stop it is and whatever lap was set with +/-.
+    if getattr(plan, "laps_can_stay_out", 1.0) < 1.0:
+        return "PIT THIS LAP"
+    if g.stops_left > 1 or not plan.is_last_stop:
+        # It read NOT THE LAST STOP, with no word on when - down to the lap
+        # the tank ran dry on.
+        if not g.stop_laps:
+            return None
+        return f"NEXT STOP BY LAP {lap_number(est, g.stop_laps[0])}"
+    k = g.last_stop.crossing
+    if not g.last_stop.is_next:
+        return f"PIT WINDOW OPEN TO LAP {lap_number(est, k)}"
+    return "PIT THIS LAP" if k <= 1 else f"PIT LAP {lap_number(est, k)}"
+
+
+def box_call(r) -> Optional[str]:
+    """The band in the pits: how long the stop still takes.
+
+    It only said the pill over again. Rounded up, and never a "go": the crew
+    can take up to 5 s longer over a repair, unannounced.
+    """
+    state = getattr(r, "box_state", "")
+    seconds = math.ceil(getattr(r, "box_seconds", 0.0) - 1e-6)
+    if state == "before":
+        return f"STOP TAKES {seconds}s"
+    if state == "left":
+        return f"{seconds}s LEFT IN THE BOX" if seconds > 0 else "ANY MOMENT NOW"
+    return "STOP DONE" if state == "done" else None
+
+
+# Over this many times your own burn, the most the finish allows is not a
+# figure anyone drives to.
+PLENTY = 1.15
+
+
+def burn_to_spare(plan, est) -> bool:
+    """So much fuel over that an ideal burn means nothing (IDEAL 6.15 beside
+    a lap of 3.02): the gauge then gives the last lap only."""
+    g = getattr(plan, "strategy", None)
+    if g is None:
+        return False
+    limit, mode = g.target_per_lap
+    return (mode == "free" and limit > PLENTY * g.now_per_lap
+            and not burn_too_high(plan, est))
+
+
 def clock(seconds: float) -> str:
     """Race clock: h:mm:ss, or m:ss when under an hour."""
     if seconds is None:
@@ -534,8 +592,17 @@ def advice(plan, ratio: Optional[float] = None,
     nth = f"{plan.laps_to_flag + 1}th"
     # The percentage itself has a cell of its own; the headline just names
     # what it is the chance OF.
-    headline = "MAYBE ONE MORE LAP"
+    # The pill's own words for a small chance: never two answers.
+    headline = (risk_label(plan)[0] if p_extra < 0.05
+                else "MAYBE ONE MORE LAP")
     odds = dict(chance=p_extra, chance_text=chance_label(p_extra))
+
+    if plan.recommended_limited and getattr(plan, "waiting_covers", False):
+        # Only at THIS stop: the planned one is later, and has the room.
+        return Advice(
+            "covered", headline,
+            f"stopping now, the tank cannot hold a {nth} lap - the planned "
+            f"stop can.", plan.fill_to, **odds)
 
     if plan.recommended_limited:
         # The only way to be uncovered now: the tank physically cannot take
@@ -727,7 +794,8 @@ def format_readout(r: Readout, width: int = 66) -> str:
                        f"{view.last_note}")
     if getattr(r, "pit_stop", False):
         out.append(f"  IN THE PITS - plan held from pit entry; in the tank "
-                   f"now {r.pit_level:.1f}")
+                   f"now {r.pit_level:.1f}"
+                   + (f" - {box_call(r)}" if box_call(r) else ""))
     out.append("")
 
     if p.tank_limited:

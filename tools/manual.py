@@ -283,14 +283,19 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("LAST STOP - FILL TO - the level for the stop that takes you "
                "to the flag. Projected while it is stints away, with the stops "
                "before it made as late as the fuel allows, and marked with "
-               "the lap it comes on; green and marked THIS STOP once the next "
-               "stop is the last, when it matches the big number.")
+               "the lap it comes on. An open pit window does not move it: the "
+               "plan is to empty the tank. Green and marked THIS STOP on the "
+               "last lap you can stop or once you come in, when it matches "
+               "the big number. The line at the bottom says the same: PIT "
+               "WINDOW OPEN TO LAP 32, then PIT THIS LAP. Before the window "
+               "opens, or with more stops to come: NEXT STOP BY LAP 34.")
     shot(pdf, "manual-projected.png",
          "Two stops, neither avoidable. The first is a full tank; the last "
          "is projected to need 48%, and firms up as the race goes on.")
     pdf.para(
         "In the pits the plan made on the way in stays put - fill to that, "
-        "with what is in the tank now underneath it. At Watkins Glen the "
+        "with what is in the tank now underneath it. The big line counts the "
+        "stop down: 32s LEFT IN THE BOX. At Watkins Glen the "
         "call changed four times with the car in the box; it no longer can.")
     shot(pdf, "manual-pits.png",
          "IN THE PITS: held from pit entry to pit exit.")
@@ -337,7 +342,9 @@ def reading_it(pdf: Pdf) -> None:
              "TO FLAG and EXTRA LAP, so a marker in the red zone at a 2% "
              "chance is yellow, not alarming. Until the lap count can be "
              "called the bar is grey and says TOO EARLY TO TELL. When you "
-             "lead, the race ends on your own flag and the bar says so.")
+             "lead, the race ends on your own flag and the bar says so; a "
+             "line crossed just before the clock runs out is still a lap "
+             "more, so the odds stay on.")
     pdf.para("Practice and qualifying end on the clock, not on a leader: the "
              "lap you are on when it runs out is your last. The lap count is "
              "called from up to 80 laps out there, and the captions speak of "
@@ -692,7 +699,7 @@ def limits(pdf: Pdf) -> None:
     pdf.subheading("It says \"not trusting the race clock\"")
     pdf.para(
         "The app checks the game's time remaining against wall time before it "
-        "will plan anything. If the game is paused, this is expected. During "
+        "will plan anything. A paused game reads GAME PAUSED instead. During "
         "green running, run discover.bat and send discover.txt - it lists the "
         "session fields the game is serving.")
     pdf.subheading("run.bat shows a simulated race")

@@ -209,8 +209,8 @@ class RaceLog:
                 if g.last_stop is not None:
                     out["last_fill"] = [g.last_stop.crossing,
                                         round(g.last_stop.fill_to, 1)]
-        if r.warnings:
-            out["warn"] = r.warnings[0][:120]
+        if r.alert:
+            out["warn"] = r.alert[:120]      # what the strip showed
         return out
 
     def close(self) -> None:

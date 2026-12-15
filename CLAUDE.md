@@ -70,12 +70,13 @@ lmufuel/learned.py       lane loss per track + tyre-stop time per class, kept be
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
+tools/testscreen.py        puts test and screenshot windows on the AOC above the racing screens
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   706 tests. UI tests need a display and skip without one.
+tests/                   732 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -179,7 +180,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
    as NEED TO FINISH / IF EXTRA LAP. Above it the lap must be covered, by a
    save if fastest, else a stop. Decided once, so both cards always agree. Red = only when the tank cannot hold
-   the safe load (`recommended_limited`).
+   the safe load (`recommended_limited`) at the planned stop either
+   (`waiting_covers`: short only if you came in now -> yellow).
 6. **Never trust the inputs blindly.** The race clock is verified against wall
    time (`ClockMonitor`) and the app refuses to plan if it is wrong - a missing
    elapsed-time field once doubled every lap count. Lap times are also timed
@@ -444,10 +446,14 @@ These were each arrived at the hard way. Do not relax them without asking.
     plan's (the burn you are on). Options are 0, 1 and `fuel_save_max_laps`
     - never a save beyond the limit. The race log has opts/best/follow_save.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
-    line to a sentence, and keep explanations in the console. The last stop is `is_next` only when the
-    planned stop really is the last (`not tank_limited`); one stop left but
-    planned too early is *projected* from `stop_chain`, or the panel shows
-    the full tank the premature stop needs. All text in
+    line to a sentence, and keep explanations in the console. The last stop is `is_next` only on
+    the last lap the fuel allows, on a lap set with +/-, or once in the pits
+    (`StopPlan.made_now`, applied at pit entry). Until then it is *projected*
+    from `stop_chain` at the latest lap, window open or not (the owner, 15 Dec
+    2026: the pin jumped to the current lap). The left card is then IF YOU
+    STOP NOW (`Strategy.if_now`), and the band is `render.pit_call`: PIT
+    WINDOW OPEN TO LAP n / PIT THIS LAP (always, with no lap after this one
+    in the tank) / NEXT STOP BY LAP n - never odds beside the pill's odds. All text in
     `render.strategy_view`, testable without a window.
 22. **The last stop always gets odds.** `distribution_available` is true
     on the final stint at up to `MC_LAST_STOP_MAX_LAPS` (80), not just
@@ -536,7 +542,29 @@ to a quarter of that monitor. Two things about this machine bite:
   100% today, so this buys nothing visible yet - it is what stops the window
   going blurry the day one of them is not.
 
+## From the sanity check (15 Dec 2026)
+
+- **Leading is not a certain lap count.** The flag is the player's own first
+  crossing after zero, own stops included, with the same odds as practice
+  (`on_the_clock or i_am_leader` in the Monte Carlo).
+- **The strip shows `Readout.alert`**: the first warning not in
+  `Readout.background`. A new warning that asks nothing of the driver goes
+  in `background` (plan: in `notes`, not `alerts`). The console has all.
+- **The app's Monte Carlo has a fixed seed**, so odds near a limit do not
+  flip the pill, the fills or the stop between frames.
+- `Engine.silent_for` > 10 s without a reading blanks the numbers.
+- **In the pits the band counts the stop down** (`energy.StopClock`,
+  `render.box_call`; the owner, 15 Dec 2026): timed by the level rising, not by
+  standing still, with the overhead before the hose and nothing after it.
+  Fits the one real stop logged to about a second. Never says "go".
+- **No ideal burn with fuel to spare**: mode "free" and the limit over
+  `render.PLENTY` (1.15) x your own burn -> LAST LAP only, no arrow.
+
 ## Testing conventions
+
+- **Windows opened by tests and tools go on the AOC above the racing
+  screens** (the owner, 15 Dec 2026): `tools/testscreen.py`, `corner()` instead
+  of `+0+0`. Never over the game or on the dash screen.
 
 - Never pin a Monte Carlo percentage in a test; derive it from the plan
   (`plan.extra_lap_probability`, `chance_label(...)`). Bitten twice.
@@ -595,7 +623,13 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   Glen, because sampling that coarse under-counts the stationary time. Live,
   at 4 Hz, it should land on ~30 s: confirm against `learned.json` after the
   next race there.
-- **Repair time is unverified live.** After a race with damage, compare
+- **Repairs and tyres add up, seen once live** (practice, 15 Dec 2026, log
+  193652): hose out ~1430.5, 30 s body repair + 4 tyres (13 s), away ~1473.
+  But `stop_note` for it reads fuelling 23.4 / service 12.6 where the log
+  shows ~9 s of fuelling: `ServiceLearner` times the creep to a full tank and
+  a position that moved with the hose in. Check it on the next tyre stop
+  without a repair before trusting a learned tyre time.
+- **More repairs to check.** After a race with damage, compare
   `repair_s`/`repair_set` with `stop_note` (`service` less tyres against
   `repair`) in the race log. Unknown: whether `damage` follows Repair Body /
   Do Not Repair, or is always the full repair.

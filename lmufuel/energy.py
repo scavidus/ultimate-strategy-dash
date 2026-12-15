@@ -401,6 +401,63 @@ class RefuelRateLearner:
 
 
 @dataclass
+class StopClock:
+    """Seconds left in the stop being made, for the band (the owner, 15 Dec 2026).
+
+    The crew fuels, then repairs and changes tyres, one after the other. On
+    the owner's stop of 15 Dec 2026 the hose stopped at about 1430.5 and the car
+    left at about 1473: 30 s of repair and 13 s of tyres, nothing on top. So
+    the overhead is counted before the hose starts and not after it ends.
+
+    Times the fuelling by the level, not by the car standing still: on that
+    stop the position moved a metre or two with the hose already in.
+    """
+
+    _prev: Optional[tuple[float, float]] = None      # (time, level)
+    _rose_at: Optional[float] = None                 # last seen rising
+    _work: float = 0.0                               # tyres and repair
+    _box: Optional[float] = None                     # metres, hose in
+
+    def reset(self) -> None:
+        self._prev = self._rose_at = self._box = None
+        self._work = 0.0
+
+    def update(self, now: float, level: float, target: float, rate: float,
+               overhead: float, work: Optional[float],
+               metres: float) -> tuple[str, float]:
+        """("before", whole stop), ("left", seconds), ("done", 0) or ("", 0).
+
+        `work` is tyres plus repair, None when the repair time is unknown.
+        It is read until the hose goes in: the game takes the repair off the
+        car as soon as it is made.
+        """
+        if rate <= 0:
+            return "", 0.0
+        prev, self._prev = self._prev, (now, level)
+        if prev is not None and now > prev[0]:
+            # A hose, not the last hundredths creeping up to a full tank.
+            if (level - prev[1]) / (now - prev[0]) > 0.2 * rate:
+                self._rose_at, self._box = now, metres
+        to_add = max(0.0, target - level) / rate
+        if self._rose_at is None:
+            if work is None:
+                self._work = -1.0
+                return "", 0.0
+            self._work = work
+            return "before", to_add + (overhead if to_add else 0.0) + work
+        if self._work < 0:
+            return "", 0.0
+        since = now - self._rose_at
+        if since < 1.0 and to_add > 0.1:
+            return "left", to_add + self._work
+        if abs(metres - self._box) > 5.0:
+            return "done", 0.0
+        # Less than planned in the tank and the hose out: the menu asked for
+        # less, so the fuelling is over all the same.
+        return "left", max(0.0, self._work - since)
+
+
+@dataclass
 class StopRecord:
     """What one of your real stops looked like."""
 

@@ -221,8 +221,8 @@ IF IT SAYS "NOT TRUSTING THE RACE CLOCK"
 ----------------------------------------
    The app checks that the game's time remaining counts down at one second
    per second before it will plan anything - a wrong clock doubles the lap
-   count while looking perfectly plausible. If the game is paused this is
-   expected. If it happens during green running, run discover.bat and send
+   count while looking perfectly plausible. A paused game reads GAME PAUSED
+   instead. If it happens during green running, run discover.bat and send
    discover.txt: it lists the session fields the game is serving.
 
 
