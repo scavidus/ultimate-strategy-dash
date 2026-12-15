@@ -104,7 +104,7 @@ class Snapshot:
     fuel_is_reported: bool = False
     fuel_ratio: Optional[float] = None   # litres per 1% VE, when the source knows
     # Tyres the pit menu is set to change at the next stop, 0-4. None when the
-    # menu could not be read, and the driver's T key decides instead.
+    # menu could not be read; no tyres are planned then.
     pit_menu_tyres: Optional[int] = None
     # Seconds the game says repairing the car's damage takes, 0 when there is
     # none, None when it does not say. Fixed time, random crew delay excluded.

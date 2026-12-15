@@ -60,8 +60,8 @@ PIT_MENU_PATH = "/rest/garage/PitMenu/receivePitMenu"
 # figure reads 0, because that stop is only the penalty.
 PIT_ESTIMATE_PATH = "/rest/strategy/pitstop-estimate"
 MAX_REPAIR_SECONDS = 3600.0
-# How long the last repair figure stands when the game stops answering.
-REPAIR_KEEP_SECONDS = 15.0
+# How long the last reading stands when the game stops answering.
+KEEP_SECONDS = 15.0
 TYRE_CORNERS = ("FL", "FR", "RL", "RR")
 NO_CHANGE_TEXTS = {"nochange", "na", "none", ""}
 
@@ -86,8 +86,8 @@ def tyres_in_pit_menu(rows: Any) -> Optional[int]:
     Reads the per-corner rows ("FL TIRE:" ...) when there are any, and the
     all-round "TIRES:" row otherwise - all four or none. "No Change" is no
     change; any other choice is a new tyre. None when the payload is not a
-    pit menu or has no tyre row, so the caller falls back to the T key
-    rather than assuming tyres stay on.
+    pit menu or has no tyre row, so the screen can say it was not read
+    rather than that tyres stay on.
     """
     if not isinstance(rows, list):
         return None
@@ -419,6 +419,7 @@ class LmuRestSource(TelemetrySource):
         self._ratio_backoff = 5.0
         self.pit_menu_tyres: Optional[int] = None
         self._menu_at = -1e9
+        self._menu_ok_at = -1e9
         self._menu_backoff = 3.0
         self.repair_choice: Optional[str] = None
         self.repair_seconds: Optional[float] = None
@@ -581,7 +582,8 @@ class LmuRestSource(TelemetrySource):
 
         Every 2 s in the pits, where it is changed, and 5 s elsewhere. A
         menu that cannot be read is asked less and less often, up to once a
-        minute, and reads as None - the T key decides until it answers.
+        minute, and reads as None. One missed answer does not drop the tyres
+        from the plan: the last reading stands for a quarter of a minute.
         """
         interval = 2.0 if in_pits else 5.0
         if self.pit_menu_tyres is None:
@@ -597,11 +599,14 @@ class LmuRestSource(TelemetrySource):
         except Exception:
             pass
         found = tyres_in_pit_menu(rows)
-        self.repair_choice = repair_in_pit_menu(rows)
         if found is None:
+            if now - self._menu_ok_at <= KEEP_SECONDS:
+                return self.pit_menu_tyres
             self._menu_backoff = min(self._menu_backoff * 2, 60.0)
         else:
+            self._menu_ok_at = now
             self._menu_backoff = 3.0
+        self.repair_choice = repair_in_pit_menu(rows)
         self.pit_menu_tyres = found
         return found
 
@@ -628,7 +633,7 @@ class LmuRestSource(TelemetrySource):
         except Exception:
             pass
         if found is None:
-            if now - self._repair_ok_at > REPAIR_KEEP_SECONDS:
+            if now - self._repair_ok_at > KEEP_SECONDS:
                 self.repair_seconds = None
                 self._repair_backoff = min(self._repair_backoff * 2, 60.0)
             return self.repair_seconds

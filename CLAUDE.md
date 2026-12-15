@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   677 tests. UI tests need a display and skip without one.
+tests/                   678 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -209,12 +209,11 @@ These were each arrived at the hard way. Do not relax them without asking.
    `rest.tyres_in_pit_menu` -> `Snapshot.pit_menu_tyres`, 0-4, None if
    unreadable; row names "TIRES:"/"FL TIRE:" with "No Change" are from
    simdex-org/pit-wall and NOT yet verified on a live game). NEVER call or
-   GET `loadPitMenu` - it writes the menu. Only when the menu is None does
-   the `t` key decide (`Engine.tyres`: 0 -> 4 -> 2 -> 0 via
-   `cycle_key_tyres`, off by default, never persisted); `Engine.tyre_plan` picks. The third tile states it -
-   a count and a caption like the other tiles (`4` `TYRES +13s > PIT MENU`,
-   `NO` `TYRE CHANGE > T TO SWITCH`; shortened
-   from "...PLANNED"/"PRESS T"/"FROM" on 14 Dec 2026 for bigger type). One or two tyres cost `tyre_change_time_two` (5 s)
+   GET `loadPitMenu` - it writes the menu. The menu alone
+   decides (`Engine.tyre_plan` -> (count, "menu"/"unread")); unread plans no
+   tyres. There is NO `t` key: removed 15 Dec 2026 (the owner). The third tile
+   states it - `4` `TYRES +13s`, `NO` `TYRE CHANGE`, `--` `TYRES > NOT READ`.
+   One or two tyres cost `tyre_change_time_two` (5 s)
    and are not learned; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still
    AFTER fuelling and overhead - the tyre change itself - not the whole
@@ -236,7 +235,9 @@ These were each arrived at the hard way. Do not relax them without asking.
    the estimate: the last figure is kept. A repair-only stop is not
    `phantom`. SAFE covers the repair being called off only where the tank
    has room. Skipping the last stop never counts the repair as time gained.
-   `ServiceLearner` drops any visit with a repair. Pill: `render.repair_text`.
+   `ServiceLearner` drops any visit with a repair. Shown in the FOURTH
+   tile, beside the tyres (the owner, 15 Dec 2026; it was a title-bar pill for
+   one version): `render.repair_tile`.
    From other projects' recordings, NOT yet seen on the owner's game.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, blue = strategy (a stop that

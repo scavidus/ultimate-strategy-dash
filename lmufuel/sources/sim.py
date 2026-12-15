@@ -194,6 +194,7 @@ class SimSource(TelemetrySource):
             fuel_capacity=VE_FULL * self.fuel_ratio,
             virtual_energy=me.energy,
             fuel_ratio=self.fuel_ratio,
+            pit_menu_tyres=0,
             repair_seconds=me.repair,
             repair_choice="all" if me.repair > 0 else "clean",
             cars=cars,

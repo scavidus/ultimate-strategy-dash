@@ -23,7 +23,7 @@ from .app import Engine, Readout
 from .config import Config
 from .energy import stint_limit
 from .render import (advice, burn_too_high, fill_percent, ratio_advice,
-                     repair_text, fill_second_line,
+                     repair_tile, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
@@ -691,9 +691,6 @@ class Overlay(tk.Tk):
         self.lbl_risk = Pill(bar, "", DIM, self.f_cap, under=BG)
         self.lbl_risk.pack(side="left", padx=self._pad(6) if sim
                            else self._pad(12, 6), pady=self._pad(6))
-        # Damage, only when there is some: what the repair adds to the stop.
-        self.lbl_repair = Pill(bar, "", WARN, self.f_cap, under=BG)
-        self.lbl_repair.pack(side="left", padx=self._pad(4))
         close = self._label(bar, "✕", self.f_cap, DIM, bg=BG, cursor="hand2")
         close.pack(side="right", padx=self._pad(12))
         close.bind("<Button-1>", lambda e: self._quit())
@@ -860,17 +857,18 @@ class Overlay(tk.Tk):
         self._strategy_args = None
 
     def _build_tiles(self) -> None:
-        """Three things worth a glance, in a row under the cards: the laps
-        to the flag, the laps in the tank, and the tyres at the stop. All
-        three the same shape - a number with its caption beside it."""
+        """Four things worth a glance, in a row under the cards: the laps to
+        the flag, the laps in the tank, and the tyres and the repair at the
+        stop. All the same shape - a number with its caption beside it."""
         tiles = tk.Frame(self.main, bg=BG)
         tiles.grid(row=1, column=0, columnspan=2, sticky="nsew",
                    pady=self._pad(4, 4))
-        for col in range(3):
+        for col in range(4):
             tiles.columnconfigure(col, weight=1, uniform="tile")
         self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
         self.tile_stay = self._tile(tiles, 1, "LAPS OF FUEL")
         self.tile_tyres = self._tile(tiles, 2, "TYRE CHANGE")
+        self.tile_repair = self._tile(tiles, 3, "DAMAGE")
 
     def _tile(self, parent, col, caption):
         """Number left, caption beside it on the number's baseline: wide
@@ -951,7 +949,6 @@ class Overlay(tk.Tk):
         self.bind("<Key-bracketright>", lambda e: self._bump_conf(0.02))
         self.bind("<Key-bracketleft>", lambda e: self._bump_conf(-0.02))
         self.bind("<Key-l>", lambda e: self._cycle_leader_stops())
-        self.bind("<Key-t>", lambda e: self._toggle_tyres())
         self.bind("<Key-q>", lambda e: self._quit())
         self.bind("<Escape>", lambda e: self._quit())
         self.protocol("WM_DELETE_WINDOW", self._quit)
@@ -987,18 +984,6 @@ class Overlay(tk.Tk):
         current = self.cfg.leader_stops
         index = cycle.index(current) if current in cycle else 0
         self.cfg.leader_stops = cycle[(index + 1) % len(cycle)]
-
-    def _toggle_tyres(self) -> None:
-        """Tyres at the stops ahead, or not - only while the pit menu, which
-        otherwise decides, cannot be read. Your call, not the app's guess.
-
-        Not persisted, for the same reason as L: it is a decision about this
-        race, and a habit carried silently into the next one is how a stop
-        gets planned fifty seconds long when it will be twenty.
-        """
-        if getattr(self, "_tyres_from_menu", False):
-            return          # the pit menu decides while it can be read
-        self.engine.cycle_key_tyres()
 
     def _quit(self) -> None:
         # Fullscreen, the position is the display's corner, not a place the
@@ -1067,7 +1052,7 @@ class Overlay(tk.Tk):
         return text.rstrip(" -;,") + "…"
 
     def _set_tyres(self, r: Readout) -> None:
-        """Whether a tyre change is planned at the stop, and what it adds.
+        """Whether the pit menu changes tyres at the stop, and what it adds.
 
         The same shape as the other tiles: how many tyres (or NO), with the
         rest as the caption. Bright when tyres are on, since that is the
@@ -1075,20 +1060,17 @@ class Overlay(tk.Tk):
         a choice only shown when it is on reads the same as one that was
         never made. Set in every state, waiting included.
         """
-        from_menu = getattr(r, "tyres_from", "key") == "menu"
-        self._tyres_from_menu = from_menu
-        # Where the call comes from: the pit menu when it can be read - set
-        # it there, T does nothing - and the T key when it cannot.
-        how = "PIT MENU" if from_menu else "T TO SWITCH"
-        if r.tyres:
+        if getattr(r, "tyres_from", "unread") != "menu":
+            self._set_tile(self.tile_tyres, "--", "TYRES  >  NOT READ", DIM)
+        elif r.tyres:
             count = getattr(r, "tyre_count", 4)
             n = count if 0 < count < 4 else 4
             # The seconds only ("+13s"); measured or config is in the console.
             secs = f"  +{r.tyre_text.split(' ')[0]}" if r.tyre_text else ""
             self._set_tile(self.tile_tyres, str(n),
-                           f"{'TYRE' if n == 1 else 'TYRES'}{secs}  >  {how}", FG)
+                           f"{'TYRE' if n == 1 else 'TYRES'}{secs}", FG)
         else:
-            self._set_tile(self.tile_tyres, "NO", f"TYRE CHANGE  >  {how}", DIM)
+            self._set_tile(self.tile_tyres, "NO", "TYRE CHANGE", DIM)
 
     def _pill(self, label, text: str, colour: str) -> None:
         label.config(text=text, fg=ON_COLOUR if text else colour,
@@ -1114,7 +1096,8 @@ class Overlay(tk.Tk):
         """The lane time in force, in the title bar, whatever the state."""
         self._set_ratio(r.estimate, r.plan if r.ok else None)
         self._set_tyres(r)
-        self._pill(self.lbl_repair, repair_text(r.snapshot) or "", WARN)
+        value, caption, damaged = repair_tile(r.snapshot)
+        self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
             return
@@ -1130,11 +1113,13 @@ class Overlay(tk.Tk):
         val.config(text=value, fg=colour)
         # What the tile has left beside the number.
         box = cap.master.master.winfo_width()
-        if box <= 1:                # not laid out yet: a third of the window
-            box = self._window_width() // 3 - 2 * self._pad(8)
-        room = box - val.winfo_reqwidth()
-        cap.config(text=caption,
-                   wraplength=max(room - self._pad(40), int(160 * self.ui_scale)))
+        if box <= 1:                # not laid out yet: a quarter of the window
+            box = self._window_width() // 4 - 2 * self._pad(8)
+        room = box - val.winfo_reqwidth() - self._pad(40)
+        # Too long for one line: broken where the ">" is, not mid-phrase.
+        if tkfont.Font(font=cap.cget("font")).measure(caps(caption)) > room:
+            caption = caption.replace("  >  ", "\n")
+        cap.config(text=caption, wraplength=max(room, int(90 * self.ui_scale)))
 
     def _blank(self, status: str) -> None:
         """Nothing worth showing yet: dashes everywhere, and why."""
@@ -1225,7 +1210,8 @@ class Overlay(tk.Tk):
             self._set_tile(self.tile_stay, stay_out_text(p),
                            "LAPS OF FUEL  >  FLAG", GOOD)
         elif stay < 0.05:
-            self._set_tile(self.tile_stay, "PIT NOW", "LAPS OF FUEL", BAD)
+            # No caption: it says it all, and fills a quarter of the row.
+            self._set_tile(self.tile_stay, "PIT NOW", "", BAD)
         else:
             self._set_tile(self.tile_stay, stay_out_text(p),
                            "LAPS OF FUEL",

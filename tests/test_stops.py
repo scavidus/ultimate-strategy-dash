@@ -260,19 +260,10 @@ class TestSessions(unittest.TestCase):
         self.assertEqual(t.stint_laps, 20)
 
 
-class TestTheTyreKey(unittest.TestCase):
-    def test_tyres_are_off_until_asked_for(self):
+class TestTheTyreTime(unittest.TestCase):
+    def test_it_starts_from_the_config_figure(self):
         eng = Engine(Config(source="sim", log_races=False))
-        self.assertEqual(eng.tyres, 0)
         self.assertEqual(eng.tyre_time(), (13.0, "13s config"))
-
-    def test_t_cycles_none_four_two_none(self):
-        eng = Engine(Config(source="sim", log_races=False))
-        seen = [eng.cycle_key_tyres() for _ in range(4)]
-        self.assertEqual(seen, [4, 2, 0, 4])
-        eng.tyres = 2
-        self.assertEqual(eng.tyre_plan(), (2, "key"))
-        self.assertEqual(eng.tyre_time_for(2), (5.0, "5s config"))
 
     def test_a_measured_tyre_stop_replaces_the_config_figure(self):
         eng = Engine(Config(source="sim", log_races=False))
@@ -299,19 +290,14 @@ class TestThePitMenuDecidesTyres(unittest.TestCase):
         eng._last_snapshot = Snapshot(pit_menu_tyres=menu)
         return eng
 
-    def test_the_menu_beats_the_key(self):
-        eng = self.engine(4)
-        self.assertEqual(eng.tyre_plan(), (4, "menu"))
-        eng.tyres = 4
+    def test_the_menu_decides(self):
+        self.assertEqual(self.engine(4).tyre_plan(), (4, "menu"))
         self.assertEqual(self.engine(0).tyre_plan(), (0, "menu"))
 
-    def test_the_key_only_stands_in_when_the_menu_cannot_be_read(self):
-        eng = self.engine(None)
-        self.assertEqual(eng.tyre_plan(), (0, "key"))
-        eng.tyres = 4
-        self.assertEqual(eng.tyre_plan(), (4, "key"))
-        eng.tyres = 2
-        self.assertEqual(eng.tyre_plan(), (2, "key"))
+    def test_an_unread_menu_plans_none_and_says_so(self):
+        # There is no key to stand in for it any more (the owner, 15 Dec 2026).
+        self.assertEqual(self.engine(None).tyre_plan(), (0, "unread"))
+        self.assertFalse(hasattr(self.engine(None), "cycle_key_tyres"))
 
     def test_two_tyres_take_the_two_tyre_time(self):
         eng = self.engine(2)

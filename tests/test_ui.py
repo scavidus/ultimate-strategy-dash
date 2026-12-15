@@ -188,50 +188,61 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update_idletasks()
         self.app.update()
 
-    def test_t_cycles_tyres_and_the_tile_says_so(self):
-        self.assertEqual(self.app.engine.tyres, 0)
-        # Off is stated too, not left blank, with the key that changes it.
-        self.app._render(self.app.engine.readout())
-        self.app.update()
-        val, cap = self.app.tile_tyres
-        # The same shape as the other tiles: a number (or NO), then the rest.
-        self.assertEqual(val.cget("text"), "NO")
-        self.assertEqual(cap.cget("text"), "TYRE CHANGE  >  T TO SWITCH")
-        # Key events need focus, which a test window may not get; the
-        # binding is checked and its handler called directly.
-        self.assertTrue(self.app.bind("<Key-t>"))
-        self.app._toggle_tyres()
-        self.assertEqual(self.app.engine.tyres, 4)
-        self.app._render(self.app.engine.readout())
-        self.app.update()
-        self.assertEqual(val.cget("text"), "4")
-        self.assertEqual(cap.cget("text"), "TYRES  +13s  >  T TO SWITCH")
-        # Then two tyres, at the two-tyre time...
-        self.app._toggle_tyres()
-        self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "2")
-        self.assertEqual(cap.cget("text"), "TYRES  +5s  >  T TO SWITCH")
-        # ...then none again.
-        self.app._toggle_tyres()
-        self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO")
-        # And it is no longer in the title bar.
-        self.assertFalse(hasattr(self.app, "lbl_tyres"))
+    def tile(self, tile):
+        """(value, caption) as one line each, however the caption broke."""
+        val, cap = tile
+        return val.cget("text"), cap.cget("text").replace("\n", "  >  ")
 
-    def test_the_pit_menu_sets_the_tyres_and_t_does_nothing(self):
+    def test_the_pit_menu_sets_the_tyres(self):
         from lmufuel.model import Snapshot
-        self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=2)
-        self.app._render(self.app.engine.readout())
-        self.app.update()
-        val, cap = self.app.tile_tyres
-        self.assertEqual(val.cget("text"), "2")
-        self.assertEqual(cap.cget("text"), "TYRES  +5s  >  PIT MENU")
-        self.app._toggle_tyres()
-        self.assertEqual(self.app.engine.tyres, 0)
-        self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=0)
-        self.app._render(self.app.engine.readout())
-        self.assertEqual(val.cget("text"), "NO")
-        self.assertEqual(cap.cget("text"), "TYRE CHANGE  >  PIT MENU")
+        for menu, want in ((4, ("4", "TYRES  +13s")), (2, ("2", "TYRES  +5s")),
+                           (1, ("1", "TYRE  +5s")), (0, ("NO", "TYRE CHANGE")),
+                           (None, ("--", "TYRES  >  NOT READ"))):
+            self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=menu)
+            self.app._render(self.app.engine.readout())
+            self.assertEqual(self.tile(self.app.tile_tyres), want)
+        # And there is no key for it any more.
+        self.assertFalse(self.app.bind("<Key-t>"))
+
+    def test_the_fourth_tile_is_the_damage(self):
+        from lmufuel.model import Snapshot
+        from lmufuel.ui import DIM, WARN
+        for seconds, choice, want, colour in (
+                (113.4, "all", ("+113s", "REPAIR ALL"), WARN),
+                (30.0, "body", ("+30s", "REPAIR BODY"), WARN),
+                (30.0, "none", ("NO", "REPAIR  >  CAR DAMAGED"), WARN),
+                (0.0, "clean", ("NO", "DAMAGE"), DIM),
+                (None, None, ("--", "DAMAGE  >  NOT READ"), DIM)):
+            self.app._render(self.readout(
+                ok=False, status="waiting for energy per lap",
+                snapshot=Snapshot(repair_seconds=seconds, repair_choice=choice)))
+            self.assertEqual(self.tile(self.app.tile_repair), want)
+            self.assertEqual(self.app.tile_repair[0].cget("fg"), colour)
+
+    def test_no_tile_is_wider_than_its_quarter(self):
+        # The longest things each can say, all at once.
+        from lmufuel.model import Snapshot
+        r = self.live(0.60)
+        r.tyres, r.tyre_count, r.tyres_from, r.tyre_text = True, 4, "menu", "13s config"
+        for snap in (Snapshot(repair_seconds=113.4, repair_choice="body"),
+                     Snapshot(repair_choice="all"),
+                     Snapshot(repair_seconds=30.0, repair_choice="none")):
+            r.snapshot = snap
+            self.app._render(r)
+            self.settle()
+            for val, cap in (self.app.tile_laps, self.app.tile_stay,
+                             self.app.tile_tyres, self.app.tile_repair):
+                self.assertLessEqual(cap.master.winfo_reqwidth(),
+                                     cap.master.master.winfo_width(),
+                                     (val.cget("text"), cap.cget("text")))
+        r.plan.laps_can_stay_out = 0.0
+        r.plan.finishes_on_this_tank = False
+        self.app._render(r)
+        self.settle()
+        val, cap = self.app.tile_stay
+        self.assertEqual((val.cget("text"), cap.cget("text")), ("PIT NOW", ""))
+        self.assertLessEqual(cap.master.winfo_reqwidth(),
+                             cap.master.master.winfo_width())
 
     def test_the_waiting_state_wraps_as_text_not_as_a_column(self):
         self.app._render(self.readout(ok=False, status="waiting for energy per lap"))
@@ -370,11 +381,11 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(hasattr(self.app, "tile_earlier"))
         self.assertFalse(hasattr(self.app, "lbl_margin"))
 
-    def test_the_tile_row_is_three_across(self):
+    def test_the_tile_row_is_four_across(self):
         self.app._render(self.live())
         self.app.update()
         tiles = self.app.tile_laps[0].master.master.master
-        self.assertEqual(len(tiles.grid_slaves()), 3)
+        self.assertEqual(len(tiles.grid_slaves()), 4)
 
     def test_the_status_strip_appears_only_for_warnings(self):
         clean = self.live()

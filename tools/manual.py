@@ -292,7 +292,7 @@ def reading_it(pdf: Pdf) -> None:
     shot(pdf, "manual-pits.png",
          "IN THE PITS: held from pit entry to pit exit.")
 
-    pdf.subheading("The three tiles")
+    pdf.subheading("The four tiles")
     pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
                "the lap you are on included. It is the count you are carrying "
                "energy for - the same one the big number shows - so when an "
@@ -303,9 +303,12 @@ def reading_it(pdf: Pdf) -> None:
                "It reads > FLAG once the tank reaches the line.")
     pdf.bullet("4 TYRES (or 2) or NO TYRE CHANGE - whether the stop is planned "
                "with a tyre change, and what that adds to it (+13s). Read "
-               "from the game's pit menu - PIT MENU - so set tyres there as "
-               "usual. Only when the menu cannot be read does it say T TO "
-               "SWITCH, and T decides.")
+               "from the game's pit menu, so set tyres there as usual. TYRES "
+               "> NOT READ means the menu could not be read, and no tyres "
+               "are planned.")
+    pdf.bullet("+113s REPAIR ALL, +30s REPAIR BODY or NO DAMAGE - what the "
+               "repair adds to the next stop, in yellow. NO REPAIR > CAR "
+               "DAMAGED means the pit menu is set to leave the damage.")
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
@@ -423,12 +426,6 @@ def keys(pdf: Pdf) -> None:
                     "laps beyond the extra one, never argue one away."),
         ("l", "Pin the leader's remaining stops: auto, 0, 1, 2, auto. Not "
               "saved - it is a fact about this race."),
-        ("t", "Only when the pit menu cannot be read: tyres at the stops "
-              "ahead, cycling none, 4 tyres, 2 tyres, none. Off by default and not "
-              "saved. While on, each stop is charged at the tyre time - your "
-              "own measured tyre changes, this race or earlier ones, or 13 s until "
-              "there are any. The third tile says which: 4 TYRES or NO TYRE "
-              "CHANGE."),
         ("drag", "Move the window."),
         ("q  or Esc", "Quit."),
     ]
@@ -618,7 +615,7 @@ def assumptions(pdf: Pdf) -> None:
         "tile follows - 4 TYRES, or 2 TYRES when only two - "
         "and the stop is charged the tyre change on top of its fuelling. The "
         "menu is only read, never changed. If it cannot be read, the tile "
-        "says T TO SWITCH and T decides instead. The fuel still covers a "
+        "says TYRES > NOT READ and none are planned. The fuel still covers a "
         "stop without them, in case you leave them on. How long your tyre "
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
@@ -626,9 +623,9 @@ def assumptions(pdf: Pdf) -> None:
 
     pdf.subheading("Damage repairs")
     pdf.para(
-        "With damage on the car, a yellow pill in the title bar says what "
-        "the next stop does about it: REPAIR ALL +113s, REPAIR BODY +30s, or "
-        "DAMAGE - NO REPAIR SET when the pit menu says to leave it. The "
+        "The fourth tile says what the next stop does about damage: +113s "
+        "REPAIR ALL, +30s REPAIR BODY, or NO REPAIR > CAR DAMAGED when the "
+        "pit menu says to leave it. The "
         "seconds are the game's own estimate. They are charged once, at the "
         "next stop, on top of the fuel and the tyres; the crew can take up "
         "to about 5 s longer. A long repair can take a lap off your race, "
@@ -662,10 +659,10 @@ def limits(pdf: Pdf) -> None:
     pdf.bullet("Litres are only as right as the fuel ratio. The %VE is not "
                "affected either way.")
     pdf.bullet("It reads telemetry and does arithmetic. It does not know "
-               "about damage, penalties, or a driver change you have not told "
-               "it about (other_service_time). Tyres come from the pit "
-               "menu; if the tile says T TO SWITCH, it cannot read the "
-               "menu, and T stands in.")
+               "what damage costs you a lap, or about penalties, or a driver "
+               "change you have not told it about (other_service_time). Tyres "
+               "and repairs come from the pit menu; NOT READ on a tile means "
+               "it cannot read them, and none are planned.")
     pdf.bullet("Lap-limited races are not the target: everything here assumes "
                "a timed race ending on the leader's crossing.")
 

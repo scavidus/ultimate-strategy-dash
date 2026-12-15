@@ -538,7 +538,7 @@ class TestTyresInThePitMenu(unittest.TestCase):
                                      menu_row("rr tyre:", TYRE_CHOICES, 0)]), 1)
 
     def test_anything_that_is_not_a_readable_menu_is_none(self):
-        # None, not 0: the T key decides, rather than assuming tyres stay on.
+        # None, not 0: the tile says NOT READ, rather than that tyres stay on.
         for bad in (None, {}, "<HTTP 404>", [],
                     [menu_row("DAMAGE:", ["Do Not Repair"], 0)],
                     [{"name": "TIRES:", "currentSetting": 9,
@@ -572,6 +572,15 @@ class TestThePitMenuIsReadNeverWritten(unittest.TestCase):
         src.read()
         src.discover()
         self.assertFalse(any("loadPitMenu" in p for p in src.asked), src.asked)
+
+    def test_one_missed_answer_keeps_the_tyres_and_silence_drops_them(self):
+        src = self.source([menu_row("TIRES:", TYRE_CHOICES, 1)])
+        self.assertEqual(src.refresh_pit_menu(100.0), 4)
+        real, src.get = src.get, lambda path: "<HTTP 500>"
+        self.assertEqual(src.refresh_pit_menu(106.0), 4)
+        self.assertIsNone(src.refresh_pit_menu(130.0))
+        src.get = real
+        self.assertEqual(src.refresh_pit_menu(200.0), 4)
 
     def test_an_unreadable_menu_is_asked_less_often(self):
         src = self.source("<HTTP 404>")

@@ -10,6 +10,19 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.0.0 — 2026-12-15
+
+- A fourth tile for damage, beside the tyres: `+113s` `REPAIR ALL`, `+30s`
+  `REPAIR BODY`, `NO` `REPAIR > CAR DAMAGED` when the pit menu is set to
+  leave it, or `NO` `DAMAGE`. It replaces the yellow pill in the title bar.
+- The `t` key is gone: the game's pit menu alone says whether tyres are
+  changed. If the menu cannot be read the tile says `TYRES > NOT READ` and
+  no tyres are planned.
+- One missed answer from the game no longer drops the tyres from the plan:
+  the last reading stands for 15 seconds.
+- A tile caption too long for one line breaks at the `>`, and `PIT NOW`
+  stands alone.
+
 ## 3.4.0 — 2026-12-15
 
 - Damage repair time. When the car is damaged, a yellow pill in the title

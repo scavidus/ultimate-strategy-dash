@@ -12,7 +12,7 @@ from lmufuel.config import Config
 from lmufuel.energy import ServiceLearner
 from lmufuel.model import Snapshot
 from lmufuel.racelog import RaceLog
-from lmufuel.render import repair_text
+from lmufuel.render import repair_tile
 from lmufuel.sources.rest import (PIT_ESTIMATE_PATH, parse_pit_estimate,
                                   repair_in_pit_menu)
 from lmufuel.sources.sim import SimSource
@@ -120,15 +120,16 @@ class TestWhatIsBooked(unittest.TestCase):
         self.assertEqual(booked(None, "all"), 0.0)       # set, length unknown
 
     def test_the_words(self):
-        def text(seconds, choice):
-            return repair_text(Snapshot(repair_seconds=seconds, repair_choice=choice))
-        self.assertEqual(text(113.4, "all"), "REPAIR ALL +113s")
-        self.assertEqual(text(30.0, None), "REPAIR +30s")     # menu unreadable
-        self.assertEqual(text(30.0, "body"), "REPAIR BODY +30s")
-        self.assertEqual(text(30.0, "none"), "DAMAGE - NO REPAIR SET")
-        self.assertEqual(text(None, "all"), "REPAIR ALL - TIME UNKNOWN")
-        self.assertIsNone(text(0.0, "clean"))
-        self.assertIsNone(repair_text(None))
+        def tile(seconds, choice):
+            return repair_tile(Snapshot(repair_seconds=seconds, repair_choice=choice))
+        self.assertEqual(tile(113.4, "all"), ("+113s", "REPAIR ALL", True))
+        self.assertEqual(tile(30.0, "body"), ("+30s", "REPAIR BODY", True))
+        self.assertEqual(tile(30.0, None), ("+30s", "REPAIR", True))
+        self.assertEqual(tile(30.0, "none"), ("NO", "REPAIR  >  CAR DAMAGED", True))
+        self.assertEqual(tile(None, "all"), ("?", "REPAIR ALL  >  TIME UNKNOWN", True))
+        self.assertEqual(tile(0.0, "clean"), ("NO", "DAMAGE", False))
+        self.assertEqual(tile(0.0, None), ("NO", "DAMAGE", False))
+        self.assertEqual(repair_tile(None), ("--", "DAMAGE  >  NOT READ", False))
 
 
 def settings(**kw):
@@ -253,8 +254,8 @@ class TestInTheApp(unittest.TestCase):
         clean, hurt = self.readout(0.0), self.readout(60.0)
         self.assertAlmostEqual(hurt.plan.pit_loss - clean.plan.pit_loss, 60.0,
                                delta=8.0)      # a lap less fuel, at most
-        self.assertEqual(repair_text(hurt.snapshot), "REPAIR ALL +60s")
-        self.assertIsNone(repair_text(clean.snapshot))
+        self.assertEqual(repair_tile(hurt.snapshot)[:2], ("+60s", "REPAIR ALL"))
+        self.assertEqual(repair_tile(clean.snapshot)[:2], ("NO", "DAMAGE"))
         logged = RaceLog.row(hurt)
         self.assertEqual((logged["repair_s"], logged["repair_set"]), (60.0, "all"))
 

@@ -37,11 +37,11 @@ class Readout:
     pit_lane_known: bool = False
     # Tyres planned at the stops ahead, and the time the change adds with
     # where that came from: "13s measured x2", "12s config". How many, and
-    # whether the pit menu said so ("menu") or the T key did ("key").
+    # whether the pit menu said so ("menu") or could not be read ("unread").
     tyres: bool = False
     tyre_text: str = ""
     tyre_count: int = 0
-    tyres_from: str = "key"
+    tyres_from: str = "unread"
     # True from pit entry to pit exit, when the plan shown is the one made on
     # the way in - held, so the number you are filling to cannot move under
     # you - and `pit_level` is what is in the tank right now.
@@ -170,11 +170,6 @@ class Engine:
             default_litre_rate=max(0.1, cfg.refuel_litres_per_second),
         )
         self.laps_before_stop = 1
-        # Tyres at the stops ahead by the T key - 0, 4 or 2 - used only while
-        # the pit menu cannot be read. The driver's call, so it is asked rather
-        # than guessed. Off is the safe side for fuel - a stop planned short
-        # can only overstate the laps, never leave you a lap light.
-        self.tyres = 0
         # The tyres planned while the car was in the pits, so a stop
         # changing only two is not remembered as a full change.
         self._tyres_at_stop: Optional[int] = None
@@ -292,30 +287,18 @@ class Engine:
         return self.cfg.tyre_change_time, f"{self.cfg.tyre_change_time:.0f}s config"
 
     def tyre_plan(self) -> tuple[int, str]:
-        """(tyres to change at the next stop, "menu" or "key").
+        """(tyres to change at the next stop, "menu" or "unread").
 
-        The pit menu, when it can be read, is what the crew will actually do,
-        so it decides. The T key only stands in when the menu cannot be read.
+        The pit menu is what the crew will actually do, so it alone decides.
+        When it cannot be read no tyres are planned and the tile says so:
+        that is the safe side for fuel - a stop planned short can only
+        overstate the laps, never leave you a lap light.
         """
         snap = self._last_snapshot
         menu = snap.pit_menu_tyres if snap is not None else None
-        if menu is not None:
-            return max(0, min(4, int(menu))), "menu"
-        return max(0, min(4, self.tyre_plan_key())), "key"
-
-    # What T steps through: none, all four, two, none. Four first, as the
-    # usual change; two is one press further.
-    TYRE_KEY_CYCLE = {0: 4, 4: 2, 2: 0}
-
-    def cycle_key_tyres(self) -> int:
-        """The T key: none -> four -> two -> none. Returns the new count."""
-        self.tyres = self.TYRE_KEY_CYCLE.get(self.tyre_plan_key(), 0)
-        return self.tyres
-
-    def tyre_plan_key(self) -> int:
-        """The T key's count; an on/off from older callers reads as 4 or 0."""
-        key = self.tyres
-        return (4 if key else 0) if isinstance(key, bool) else int(key)
+        if menu is None:
+            return 0, "unread"
+        return max(0, min(4, int(menu))), "menu"
 
     def tyre_time_for(self, count: int) -> tuple[float, str]:
         """Seconds changing `count` tyres adds to a stop, and the source."""

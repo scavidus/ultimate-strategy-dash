@@ -21,7 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lmufuel import ui                                            # noqa: E402
 from lmufuel.app import Readout                                   # noqa: E402
-from lmufuel.config import Config                                 # noqa: E402
+from lmufuel.config import Config
+from lmufuel.model import Snapshot                                 # noqa: E402
 from lmufuel.estimator import Estimate                            # noqa: E402
 from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
 
@@ -137,13 +138,14 @@ def litres_readout() -> Readout:
 
 def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                      laps_done: int, last_lap: Optional[float] = None,
-                     **kw) -> Readout:
+                     repair: float = 0.0, **kw) -> Readout:
     """A GT3 race long enough for the strategy to matter: 3.1% a lap on a
     full 100% tank, 109.5 s laps, a 29 s lane."""
     settings = FuelSettings(fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0,
                             refuel_rate=2.45, refuel_overhead=3.0,
                             pit_lane_loss=29.0, pit_exit_fraction=0.05,
-                            pit_lane_fuel=0.3, pit_loss_sigma=5.0)
+                            pit_lane_fuel=0.3, pit_loss_sigma=5.0,
+                            repair_time=repair)
     plan = plan_fastest(now=0.0, time_remaining=remaining,
                      leader=CarTiming(0.4, 94.5, 1, 34.0),
                      me=CarTiming(my_fraction, 109.5), fuel_now=fuel,
@@ -164,13 +166,19 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                    burn_ratio=0.99, burn_ratio_source="api", menu_ratio=0.99)
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s measured x2",
-                   pit_lane_known=True, split_threshold=0.10, **kw)
+                   pit_lane_known=True, split_threshold=0.10,
+                   snapshot=Snapshot(repair_seconds=repair, repair_choice=(
+                       "all" if repair else "clean")), **kw)
 
 
 def shoot(name: str, r: Readout) -> str:
     # As it is seen: fullscreen on the 1024x600 dash screen, type grown.
     cfg = Config(source="rest", log_races=False)
     cfg.window_w, cfg.window_h = 1024, 600
+    # The game's pit menu as read: no tyres, and no damage unless given.
+    r.tyres_from = "menu"
+    if r.snapshot is None:
+        r.snapshot = Snapshot(repair_seconds=0.0, repair_choice="clean")
     app = ui.Overlay(cfg, stop_in=1, autostart=False, fullscreen=True)
     try:
         app.geometry(f"{cfg.window_w}x{cfg.window_h}+120+120")
@@ -217,7 +225,8 @@ def main() -> int:
     # Two stops at race pace, one if each stint runs 1.5 laps longer.
     shoot("manual-save.png", strategy_readout(96.0, 7100.0, 0.3, 4, 3.02))
     # Two stops, neither avoidable: the last one projected with its fill.
-    shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20, 3.21))
+    shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20, 3.21,
+                                                   repair=30.0))
     # The last stop, with the hose in: held from pit entry.
     shoot("manual-pits.png", strategy_readout(44.3, 2860.0, 0.6, 50,
                                               pit_stop=True, pit_level=63.0))

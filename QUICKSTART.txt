@@ -137,7 +137,6 @@ REST API is on localhost, so it cannot watch the game from another machine.
      +  /  -     plan for a stop one lap later / earlier
      [  /  ]     lower / raise the confidence level
      l           pin the leader's remaining stops: auto, 0, 1, 2, auto
-     t           tyres, only when the pit menu cannot be read
      q  or Esc   quit
 
    About "l": whether the leader stops again decides a whole lap of yours.

@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.4.0.** What changed in each version:
+**Version 4.0.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -163,11 +163,11 @@ The window is laid out for a glance on a straight, top to bottom:
    tank, `FULL TANK + 1 MORE`), **NO STOP LEFT**, or **IN THE PITS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).
-3. **Three tiles** — laps to the flag (coloured by how sure that is), laps
-   of fuel: how many more laps you can stay out, and the tyres at the stop:
-   **`4` `TYRES +13s`** or **`NO` `TYRE CHANGE`**, read from the game's pit
-   menu (`> PIT MENU`), or set with `t` when the menu cannot be read
-   (`> T TO SWITCH`).
+3. **Four tiles** — laps to the flag (coloured by how sure that is), laps
+   of fuel: how many more laps you can stay out, the tyres at the stop
+   (**`4` `TYRES +13s`** or **`NO` `TYRE CHANGE`**) and the damage repair
+   (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
+   from the game's pit menu.
 4. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
 5. **The bar** — where your finish sits between one lap more and one lap
@@ -488,7 +488,6 @@ a Hypercar leader would move their flag by a minute over a stint.
 | `+` / `-` | Pit on a later / earlier crossing of the line |
 | `[` / `]` | Lower / raise the confidence level (only ever adds laps beyond the extra one) |
 | `l` | Pin the leader's remaining stops: auto → 0 → 1 → 2 → auto. Not saved; it is a fact about this race |
-| `t` | Tyres at the stops ahead — **only when the pit menu cannot be read**; otherwise the pit menu decides and `t` does nothing. Cycles none → 4 tyres → 2 tyres → none. Off by default and not saved. The third tile reads `TYRE CHANGE` with what it adds (`+13s`), or `NO TYRE CHANGE` |
 | drag | Move the window |
 | `q` / `Esc` | Quit (position is saved) |
 
@@ -519,7 +518,7 @@ run.bat --write-config
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
-| `tyre_change_time` | How long the tyre change itself takes, added after the fuelling while `t` is on, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
+| `tyre_change_time` | How long the tyre change itself takes, added after the fuelling when the pit menu has them, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
 | `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
 | `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. Default 0.08 - from published guidance, time your own |
@@ -644,12 +643,12 @@ all four takes about 13 s (two take about 5 s).
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
 while you are in the pits. Set tyres in the pit menu as you normally would and
-the third tile follows: **`4` `TYRES +13s > PIT MENU`** (`2` `TYRES +5s` when
+the third tile follows: **`4` `TYRES +13s`** (`2` `TYRES +5s` when
 only two) or **`NO` `TYRE CHANGE`**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
-or a game build that names its rows differently — the tile says `T TO SWITCH`
-and **`t`** decides instead, cycling none → four tyres → two tyres →
-none.
+or a game build that names its rows differently — the tile says
+`TYRES > NOT READ` and no tyres are planned: a stop planned too short only
+ever makes the app ask for more fuel, never less.
 
 - The stop is then charged the fuelling plus the tyre change:
   `tyre_change_time_two` (5 s) for one or two tyres, and for three or four
@@ -664,16 +663,18 @@ none.
 - One more lap of fuel costs its flow time with tyres as well as without:
   the tyres come after the fuel, so they hide none of it.
 
-**Damage repairs.** When the car is damaged, a yellow pill in the title bar
-says what the next stop will do about it:
+**Damage repairs.** The fourth tile says what the next stop will do about
+damage, in yellow when there is any:
 
-| Pill | Means |
+| Tile | Means |
 | --- | --- |
-| `REPAIR ALL +113s` | The pit menu is set to repair everything; this much is in the plan |
-| `REPAIR BODY +30s` | Set to repair the body only |
-| `DAMAGE - NO REPAIR SET` | The car is damaged and the menu says do not repair; nothing is charged |
-| `REPAIR +30s` | The pit menu cannot be read; the game's repair time is in the plan |
-| `REPAIR ALL - TIME UNKNOWN` | A repair is set but the game has not said how long it takes; nothing is charged |
+| `+113s` `REPAIR ALL` | The pit menu is set to repair everything; this much is in the plan |
+| `+30s` `REPAIR BODY` | Set to repair the body only |
+| `NO` `REPAIR > CAR DAMAGED` | The car is damaged and the menu says do not repair; nothing is charged |
+| `+30s` `REPAIR` | The pit menu cannot be read; the game's repair time is in the plan |
+| `?` `REPAIR ALL > TIME UNKNOWN` | A repair is set but the game has not said how long it takes; nothing is charged |
+| `NO` `DAMAGE` | Nothing to repair |
+| `--` `DAMAGE > NOT READ` | The game does not say |
 
 The seconds are the game's own estimate for the damage on the car, read
 every two seconds. They are charged once, at the next stop, on top of fuel
@@ -685,9 +686,7 @@ strip says what coming in for the repair would cost. Whether a repair is
 worth it is your call: the app does not know what the damage costs you a lap.
 `practice.bat --damage 30` rehearses it with 30 s of damage.
 
-With `t` it is off by default and not saved, because it is your decision on the day,
-and a stop planned too short only ever makes the app ask for more fuel, never
-less. The time a tyre change **takes** is remembered, though, per class, in
+The time a tyre change **takes** is remembered per class, in
 `learned.json`: the next race starts from your own crew's figure (`+13s
 REMEMBERED x3`) instead of the config's. Tyre times remembered before this
 change were whole stops, timed as if tyres and fuel ran together; they are
@@ -888,7 +887,7 @@ leader's next crossing` in the strip while it does.
 - Tyres come from the pit menu as the game's REST API serves it. Its row
   names ("TIRES:", "FL TIRE:" ...) are taken from another open-source LMU
   tool and have not been checked against a live game here yet; if the tile
-  says `T TO SWITCH` with the game running, they differ — run
+  says `TYRES > NOT READ` with the game running, they differ — run
   `discover.bat` and the pit menu pages it saves will show how.
 - The repair time (`damage` in the game's stop estimate) and the pit menu's
   `DAMAGE` row are as other open-source LMU tools recorded them, and have not

@@ -844,9 +844,10 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertEqual(soft.outline, "")
             self.assertEqual(soft.fill, TILE)
 
-    def test_the_three_tiles_are_one_shape(self):
-        app = self.show(plan(96.0, 7100.0))
-        vals = [t[0] for t in (app.tile_laps, app.tile_stay, app.tile_tyres)]
+    def test_the_four_tiles_are_one_shape(self):
+        app = self.show(plan(96.0, 7100.0), tyres_from="menu")
+        vals = [t[0] for t in (app.tile_laps, app.tile_stay, app.tile_tyres,
+                               app.tile_repair)]
         self.assertEqual(len({str(v.cget("font")) for v in vals}), 1)
         self.assertEqual(app.tile_tyres[0].cget("text"), "NO")
         self.assertTrue(app.tile_tyres[1].cget("text").startswith("TYRE CHANGE"))
