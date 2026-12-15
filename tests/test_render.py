@@ -200,7 +200,7 @@ class TestEarlyLabel(unittest.TestCase):
             mc_runs=200, seed=5,
         )
         word, _ = risk_label(p)
-        self.assertEqual(word, "TOO EARLY TO TELL")
+        self.assertEqual(word, "LAP COUNT ESTIMATED")
 
 
 class TestTankLimitedHonesty(unittest.TestCase):

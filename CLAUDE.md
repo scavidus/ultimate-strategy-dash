@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   702 tests. UI tests need a display and skip without one.
+tests/                   706 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -253,7 +253,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    `SAVE_COLOUR`. Blue is never used for anything else.
    The lap-count pill is coloured by its own word (`ui.pill_colour`), never
    by the advice band's level: SURE green, EXTRA LAP yellow (red if the tank
-   cannot hold it), TOO EARLY grey. The LAPS TO FLAG tile number likewise.
+   cannot hold it), LAP COUNT ESTIMATED grey (was TOO EARLY TO TELL). The LAPS TO FLAG tile number likewise.
    **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
    on which grey text and dark tints vanish. Text is white or near-white
    (`DIM` is a light grey, `FAINT` = `DIM`), pills are solid colour with
@@ -387,7 +387,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     were removed 14 Dec 2026 (the owner: "forget the details view") when the
     overlay went fullscreen on the 1024x600 dash. The diagnostics live in
     `--console` (`format_readout`, which gained the no-VE `Tank` line).
-    Labels are kept SHORT so the type can be big ("NEXT STOP", "IN THE
+    Labels are kept SHORT so the type can be big ("NEXT STOP", "IF YOU STOP NOW" - one stop
+    left but too early, `plan.earliest_last_stop` says from when - "IN THE
     PITS", "FULL TANK + 1 MORE", "MAYBE ONE MORE LAP", "LAP COUNT SETTLED",
     "PITLANE 29s" - source in the console, "+13s" on the tyre tile). Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors

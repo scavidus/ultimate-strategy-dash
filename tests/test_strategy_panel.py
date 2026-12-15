@@ -16,7 +16,7 @@ from lmufuel.estimator import Estimate, LaneLossLearner
 from lmufuel.learned import KEEP, LearnedStore
 from lmufuel.render import strategy_view
 from lmufuel.strategy import (MAX_SAVE_LAPS_PER_STINT, CarTiming, FuelSettings,
-                              plan_stop)
+                              plan_fastest, plan_stop)
 
 SETTINGS = FuelSettings(
     fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0, refuel_rate=2.45,
@@ -487,6 +487,56 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(label, [f"VE  IDEAL {target:.2f} %VE"])
         # Not the last stop: the headline is the full tank, and says so.
         self.assertEqual(app.lbl_context.cget("text"), "NEXT STOP")
+
+    def early(self, **kw):
+        """Watkins Glen, 15 Dec 2026, lap 3 of a 90-minute race: one stop to
+        make, but not for another fifteen laps."""
+        return plan_fastest(
+            now=364.0, time_remaining=5036.0,
+            leader=CarTiming(0.58, 97.55, 1, 30.0), me=CarTiming(0.14, 108.6),
+            fuel_now=93.5, sigma_leader=1.0, sigma_me=1.0, mc_runs=200, seed=3,
+            settings=FuelSettings(
+                fuel_per_lap=3.106, tank_capacity=100.0, reserve=1.0,
+                refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=28.0,
+                pit_lane_fuel=0.3), **kw)
+
+    def test_too_early_for_the_last_stop_says_from_when(self):
+        p = self.early()
+        self.assertEqual(p.strategy.stops_left, 1)
+        app = self.show(p, estimate(laps_done=2))
+        self.assertEqual(app.lbl_risk.cget("text"), "LAP COUNT ESTIMATED")
+        self.assertEqual(app.lbl_context.cget("text"), "IF YOU STOP NOW")
+        self.assertEqual(app.lbl_tag.cget("text"), "FILL TO")
+        self.assertEqual(app.lbl_add.cget("text"), "100")
+        self.assertEqual(app.lbl_laps.cget("text"),
+                         f"PIT WINDOW FROM LAP {2 + p.earliest_last_stop}")
+
+    def test_the_pit_window_is_not_cut_off_on_the_dash(self):
+        # PIT WINDOW OPEN FROM LAP 18 lost its lap number off the card.
+        from lmufuel.config import Config
+        from lmufuel.ui import Overlay
+        self.app.destroy()
+        cfg = Config(log_races=False)
+        cfg.window_w, cfg.window_h = 1024, 600
+        self.app = app = Overlay(cfg, stop_in=1, autostart=False,
+                                 fullscreen=True)
+        app.geometry("1024x600+0+0")
+        for done in (2, 102):
+            self.show(self.early(), estimate(laps_done=done))
+            app.update()
+            self.assertIn("PIT WINDOW", app.lbl_laps.cget("text"))
+            need = app.lbl_laps.winfo_x() + app.lbl_laps.winfo_reqwidth()
+            self.assertLessEqual(need, app.col_safe.winfo_width(), done)
+
+    def test_from_when_is_the_first_lap_that_works(self):
+        k = self.early().earliest_last_stop
+        self.assertGreater(k, 1)
+        self.assertFalse(self.early(laps_before_stop=k - 1).is_last_stop)
+        self.assertTrue(self.early(laps_before_stop=k).is_last_stop)
+
+    def test_a_stop_set_for_later_is_not_called_now(self):
+        app = self.show(self.early(laps_before_stop=5), estimate(laps_done=2))
+        self.assertEqual(app.lbl_context.cget("text"), "IF YOU STOP LAP 7")
 
     def test_the_last_lap_over_the_target_reads_red_and_up(self):
         from lmufuel.ui import BAD, UP

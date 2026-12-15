@@ -791,7 +791,7 @@ class TestPillColour(unittest.TestCase):
         from lmufuel.render import risk_label
         from lmufuel.ui import BAD, DIM, RISKY, SAFE, pill_colour
         for p, word, colour in (
-                (self.plan(0.0, available=False), "TOO EARLY TO TELL", DIM),
+                (self.plan(0.0, available=False), "LAP COUNT ESTIMATED", DIM),
                 (self.plan(0.0), "LAP COUNT SURE", SAFE),
                 (self.plan(0.02), "EXTRA LAP UNLIKELY", RISKY),
                 (self.plan(0.20), "EXTRA LAP POSSIBLE", RISKY),

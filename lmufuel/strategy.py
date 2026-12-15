@@ -265,6 +265,9 @@ class StopPlan:
     covers_without_service: bool = False
     finishes_before_stop: bool = False
     latest_possible_stop: int = 1  # last crossing you can pit on and still get there
+    # The first crossing a stop could be the last one at: a full tank from
+    # there reaches the flag. None when the fuel aboard does not get that far.
+    earliest_last_stop: Optional[int] = None
     # Laps of DRIVING still to do, the part-lap in progress included: at 0.7
     # round with 11 crossings left, 10.3. `laps_to_flag` is the count of
     # crossings; this is the distance, and it is what the energy has to cover.
@@ -913,6 +916,10 @@ def plan_stop(
         return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
 
     latest = latest_stop_crossing(fuel_now, me.lap_fraction, settings)
+    earliest_last = next(
+        (k for k in range(laps_before_stop, latest + 1)
+         if not _add_for(laps_to_flag, k, _fuel_at_stop(
+             fuel_now, me.lap_fraction, k, settings), settings)[2]), None)
 
     # The distance still to run, and what it costs. `laps_to_flag` counts
     # crossings, so the lap in progress counts as a whole one; what the
@@ -1007,6 +1014,7 @@ def plan_stop(
         recommended_limited=rec_limited,
         distribution_available=distribution_available,
         latest_possible_stop=latest,
+        earliest_last_stop=earliest_last,
         is_last_stop=not tank_limited,
         lap_probabilities=dist,
         recommended_laps=rec_laps,

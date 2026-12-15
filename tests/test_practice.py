@@ -113,9 +113,9 @@ class TestTheOdds(unittest.TestCase):
 
     def test_a_long_practice_is_called_where_a_race_is_not(self):
         self.assertEqual(risk_label(self.plan(3575.8, False))[0],
-                         "TOO EARLY TO TELL")
+                         "LAP COUNT ESTIMATED")
         p = self.plan(3575.8, True)
-        self.assertNotEqual(risk_label(p)[0], "TOO EARLY TO TELL")
+        self.assertNotEqual(risk_label(p)[0], "LAP COUNT ESTIMATED")
         self.assertFalse(any("too far out" in n for n in p.notes))
         self.assertAlmostEqual(sum(p.lap_probabilities.values()), 1.0, places=6)
 

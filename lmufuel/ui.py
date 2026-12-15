@@ -1177,7 +1177,10 @@ class Overlay(tk.Tk):
         elif tip.level == "risk":
             col, tag = BAD, "MAX - FILL TO"
         else:
-            col, tag = SAFE, "SAFE - FILL TO"
+            # SAFE is a promise about the flag; a tank that does not reach it
+            # makes none.
+            col = SAFE
+            tag = "SAFE - FILL TO" if p.is_last_stop else "FILL TO"
         unit = fill_unit(e)
         self.lbl_unit.config(text=unit)
         self.lbl_unit_risky.config(text=unit)
@@ -1250,12 +1253,21 @@ class Overlay(tk.Tk):
         elif tip.to_finish:
             self.lbl_context.config(text="NO STOP LEFT", fg=SAFE)
         elif not p.is_last_stop:
-            self.lbl_context.config(text="NEXT STOP", fg=FG)
             left = g.stops_left if g else 2
-            self.lbl_laps.config(
-                text=("too early to be the last"
-                      if left <= 1 else f"full tank + {left - 1} more"),
-                fg=DIM)
+            if left > 1:
+                title, text = "NEXT STOP", f"full tank + {left - 1} more"
+            else:
+                # One stop left, but not this early: the number is for coming
+                # in now, the planned stop is on the other card. NEXT STOP
+                # with 100% read as that plan (the owner, 15 Dec 2026).
+                e, k = r.estimate, p.laps_before_stop
+                title = ("IF YOU STOP NOW" if k <= 1 else
+                         f"IF YOU STOP LAP {lap_number(e, k)}")
+                text = ("pit window not open yet"
+                        if p.earliest_last_stop is None else
+                        f"pit window from lap {lap_number(e, p.earliest_last_stop)}")
+            self.lbl_context.config(text=title, fg=FG)
+            self.lbl_laps.config(text=text, fg=DIM)
         else:
             self.lbl_context.config(text="LAST STOP", fg=SAFE
                                     if tip.level != "risk" else BAD)
@@ -1648,7 +1660,7 @@ class Overlay(tk.Tk):
             return
 
         frac = margin_position(end.buffer, lap)
-        # Too far out to call the lap count: the pill says TOO EARLY TO TELL
+        # Too far out to call the lap count: the pill says LAP COUNT ESTIMATED
         # and EXTRA LAP shows "--", so the bar shows no position or lap
         # counts either - a grey bar, saying the same.
         callable_ = plan.distribution_available
@@ -1745,7 +1757,7 @@ def pill_colour(plan) -> str:
     whenever the band said NOT THE LAST STOP - the same certainty in two
     colours (the owner, 14 Dec 2026). The LAPS TO FLAG tile uses it too."""
     if not plan.distribution_available:
-        return DIM                                   # TOO EARLY TO TELL
+        return DIM                                   # LAP COUNT ESTIMATED
     if plan.extra_lap_probability <= 0.0:
         return SAFE                                  # LAP COUNT SURE
     # An extra lap is on the cards: red only if the tank cannot carry it.

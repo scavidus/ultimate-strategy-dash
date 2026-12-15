@@ -575,7 +575,9 @@ def risk_label(plan) -> tuple[str, str]:
     # (the owner, 14 Dec 2026): "SETTLED" or "LIKELY" alone read as riddles. This keeps the chip consistent with the advice
     # band: it cannot read "not in doubt" while the band names a 1% risk.
     if not plan.distribution_available:
-        return "TOO EARLY TO TELL", "too far from the flag to call the lap count"
+        # There is a count on screen, so the pill says what it is. "TOO EARLY
+        # TO TELL" beside it read as a contradiction (the owner, 15 Dec 2026).
+        return "LAP COUNT ESTIMATED", "too far from the flag to call the lap count"
     p_extra = plan.extra_lap_probability
     if p_extra <= 0.0:
         return "LAP COUNT SURE", "no extra lap possible"

@@ -208,7 +208,10 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "Its headline says which stop the number is for. LAST STOP is the one "
         "the race is decided on. NEXT STOP means a full tank and another "
-        "stop after it (FULL TANK + 1 MORE). IN THE PITS is the plan "
+        "stop after it (FULL TANK + 1 MORE). IF YOU STOP NOW means there is "
+        "one stop to make but it is too early for it: the number is for coming "
+        "in this lap, PIT WINDOW FROM LAP 18 says from when one stop is enough, "
+        "and the planned stop is on the right card. IN THE PITS is the plan "
         "made on the way in, held until you leave.")
 
     pdf.subheading("SAFE and RISKY")
@@ -363,7 +366,7 @@ def reading_it(pdf: Pdf) -> None:
         "circuit's - until your first stop there measures it. Top left, next "
         "to the name, is how exposed the lap count is: LAP COUNT SURE, EXTRA LAP "
         "UNLIKELY (under 5%), EXTRA LAP POSSIBLE (under 35%) or EXTRA LAP "
-        "50/50 - and TOO EARLY TO TELL while the flag is still far off.")
+        "50/50 - and LAP COUNT ESTIMATED while the flag is still far off.")
 
     pdf.subheading("When there is no stop left")
     pdf.para(
