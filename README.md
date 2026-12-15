@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.4.2.** What changed in each version:
+**Version 4.4.3.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -161,7 +161,7 @@ The window is laid out for a glance on a straight, top to bottom:
    not the amount added. Litres beneath it are what will be in the tank. Its
    headline says which stop that is: **LAST STOP**, **NEXT STOP** (a full
    tank, `FULL TANK + 1 MORE`), **IF YOU STOP NOW** (one stop to make, but it
-   is too early for it: `PIT WINDOW FROM LAP 18` says from when, and the planned
+   is too early for it: `PIT WINDOW OPENS LAP 18` says from when, and the planned
    stop is on the right card), **NO STOP LEFT**, or **IN THE PITS**.
 2. **The strategy** (right card) — pit stops left, fuel save, and the last
    stop's fill (below).

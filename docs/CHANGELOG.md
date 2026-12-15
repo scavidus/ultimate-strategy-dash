@@ -10,6 +10,10 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.4.3 — 2026-12-15
+
+- `PIT WINDOW FROM LAP 18` now reads `PIT WINDOW OPENS LAP 18`.
+
 ## 4.4.2 — 2026-12-15
 
 - Early in a race the left card no longer looks like your planned stop. With

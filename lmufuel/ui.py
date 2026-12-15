@@ -1265,7 +1265,7 @@ class Overlay(tk.Tk):
                          f"IF YOU STOP LAP {lap_number(e, k)}")
                 text = ("pit window not open yet"
                         if p.earliest_last_stop is None else
-                        f"pit window from lap {lap_number(e, p.earliest_last_stop)}")
+                        f"pit window opens lap {lap_number(e, p.earliest_last_stop)}")
             self.lbl_context.config(text=title, fg=FG)
             self.lbl_laps.config(text=text, fg=DIM)
         else:

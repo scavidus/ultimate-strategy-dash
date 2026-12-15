@@ -210,7 +210,7 @@ def reading_it(pdf: Pdf) -> None:
         "the race is decided on. NEXT STOP means a full tank and another "
         "stop after it (FULL TANK + 1 MORE). IF YOU STOP NOW means there is "
         "one stop to make but it is too early for it: the number is for coming "
-        "in this lap, PIT WINDOW FROM LAP 18 says from when one stop is enough, "
+        "in this lap, PIT WINDOW OPENS LAP 18 says from when one stop is enough, "
         "and the planned stop is on the right card. IN THE PITS is the plan "
         "made on the way in, held until you leave.")
 

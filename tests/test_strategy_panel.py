@@ -509,7 +509,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_tag.cget("text"), "FILL TO")
         self.assertEqual(app.lbl_add.cget("text"), "100")
         self.assertEqual(app.lbl_laps.cget("text"),
-                         f"PIT WINDOW FROM LAP {2 + p.earliest_last_stop}")
+                         f"PIT WINDOW OPENS LAP {2 + p.earliest_last_stop}")
 
     def test_the_pit_window_is_not_cut_off_on_the_dash(self):
         # PIT WINDOW OPEN FROM LAP 18 lost its lap number off the card.
