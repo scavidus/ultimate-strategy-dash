@@ -215,7 +215,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "SAFE covers one more lap than expected. RISKY covers exactly the "
         "expected count and nothing more. Both are shown only while the chance "
-        "of that extra lap is 10% or less, which is when the gamble is a real "
+        "of that extra lap is 5% or less, which is when the gamble is a real "
         "option. Above that you get SAFE alone - the app is not going to offer "
         "you a bet it thinks you lose one time in five.")
     shot(pdf, "manual-safe.png",
@@ -373,10 +373,10 @@ def reading_it(pdf: Pdf) -> None:
         "for the likely lap count. While an extra lap is possible, IF EXTRA "
         "LAP beside it says what that one would need.")
     pdf.para(
-        "No stop is planned only for an extra lap with a chance of 10% or "
+        "No stop is planned only for an extra lap with a chance of 5% or "
         "less: a stop costs half a minute. If that lap comes after all you "
         "have to save fuel, and the laps left are yellow to say so. Above "
-        "10% it has to be covered, by saving a little or with a stop.")
+        "5% it has to be covered, by saving a little or with a stop.")
     shot(pdf, "manual-finish.png",
          "NEED TO FINISH: the energy the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")
@@ -505,9 +505,9 @@ def choices(pdf: Pdf) -> None:
         "can never argue one away.")
     pdf.para(
         "That is for a stop you make anyway. A tank that already reaches the "
-        "likely flag does not stop for a chance of 10% or less. In the three "
+        "likely flag does not stop for a chance of 5% or less. In the three "
         "finished races logged from 23 September to 13 December 2026 the "
-        "likely count was never a lap short at such odds; in two earlier "
+        "likely count was never a lap short at odds of 10% or less; in two earlier "
         "ones, logged with lap-count faults since fixed, it was. Three races "
         "is not many, so the chance and the extra lap's figure stay on "
         "screen.")

@@ -165,7 +165,7 @@ class Config:
     # Up to this chance of an extra lap, the overlay shows BOTH loads - the safe
     # one that covers it and the risky exact one - so the gamble is yours to
     # take. Above it, only the safe load is shown.
-    split_threshold: float = 0.10
+    split_threshold: float = 0.05
     mc_runs: int = 1500
     mc_max_laps: int = 25       # only put odds on the lap count inside this
 

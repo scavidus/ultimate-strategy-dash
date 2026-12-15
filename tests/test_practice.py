@@ -212,10 +212,19 @@ class TestTheCardsAgree(unittest.TestCase):
                          and not p.strategy.only_if_saving)
         self.assertTrue(p.strategy.options[0].stops)
 
+    def test_the_limit_is_five_percent(self):
+        # the owner, 15 Dec 2026: lowered from 10%. One figure for both uses.
+        self.assertEqual(Config().split_threshold, 0.05)
+        self.assertEqual(Readout(ok=False, status="").split_threshold, 0.05)
+        p = self.plan(25.2, 862.0)          # 8.3 laps aboard, 8 likely
+        self.assertTrue(0.05 < p.extra_lap_probability <= 0.10)
+        self.assertFalse(p.short_if_extra_lap)
+        self.assertTrue(p.strategy.options[0].stops)
+
     def test_the_two_cards_never_disagree(self):
         for remaining in (857.0, 862.0, 866.0):
             for energy in (5.0, 12.0, 20.0, 24.0, 25.2, 27.0, 28.0, 40.0):
-                for limit in (0.0, 0.10):
+                for limit in (0.0, 0.05, 0.10):
                     p = self.plan(energy, remaining, stay_out_chance=limit)
                     self.assertEqual(advice(p).to_finish,
                                      p.strategy.stops_left == 0,

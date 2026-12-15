@@ -698,7 +698,7 @@ def plan_stop(
     max_save_laps: float = MAX_SAVE_LAPS_PER_STINT,
     save_cost: float = SAVE_COST_PER_PERCENT,
     on_the_clock: bool = False,
-    stay_out_chance: float = 0.10,
+    stay_out_chance: float = 0.05,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 

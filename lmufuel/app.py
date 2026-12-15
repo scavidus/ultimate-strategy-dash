@@ -29,7 +29,7 @@ class Readout:
     plan: Optional[StopPlan] = None
     snapshot: Optional[Snapshot] = None
     warnings: list[str] = field(default_factory=list)
-    split_threshold: float = 0.10
+    split_threshold: float = 0.05
     # The lane time the plan was built with and where it came from, e.g.
     # "36s Spa-Francorchamps" or "45s config", and whether the track was
     # recognised at all - the overlay colours it on that.

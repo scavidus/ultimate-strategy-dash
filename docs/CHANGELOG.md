@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.4.1 — 2026-12-15
+
+- The limit for an unlikely extra lap is 5%, down from 10%. Above it the
+  extra lap has to be covered, by a small fuel save or a stop, and only the
+  SAFE fill is shown. `split_threshold` in the config still moves it.
+
 ## 4.4.0 — 2026-12-15
 
 - The laps tile shows the likely count, with the other one under it:

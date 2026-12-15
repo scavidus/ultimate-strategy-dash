@@ -449,7 +449,7 @@ def chance_label(p_extra: Optional[float]) -> str:
 
 
 def advice(plan, ratio: Optional[float] = None,
-           split_threshold: float = 0.10, unit: str = "%") -> Advice:
+           split_threshold: float = 0.05, unit: str = "%") -> Advice:
     """The call, as reasoning rather than numbers.
 
     The loads themselves are on screen in large type already, so the band

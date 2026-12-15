@@ -183,7 +183,7 @@ THE ADVICE BAND
      GREEN   safe.   The SAFE level; the big chance number when it is 0%.
      YELLOW  a risk exists.   The RISKY level, and the big chance number
              whenever the odds are above zero - they are the same fact.
-             Up to a 10% chance you see both levels; above that, SAFE only.
+             Up to a 5% chance you see both levels; above that, SAFE only.
      RED     danger.   The tank cannot hold enough for the extra lap. The
              single level is then tagged MAX: take it and save energy.
 

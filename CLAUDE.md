@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   701 tests. UI tests need a display and skip without one.
+tests/                   702 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -172,7 +172,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    because that is what LMU's pit menu asks for. `plan.fill_to*`, not `plan.add`.
 5. **Any chance of an extra lap above 0% -> the recommended load covers it.**
    Decided in `strategy.plan_stop`, not in the display. `confidence` can only
-   push the count higher. Up to `split_threshold` (10%) both SAFE and RISKY
+   push the count higher. Up to `split_threshold` (5%; was 10% until the owner lowered it, 15 Dec 2026) both SAFE and RISKY
    levels are shown; above it, SAFE only. **That is for a FILL. No stop is
    planned only for an extra lap at or under `split_threshold`**
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;

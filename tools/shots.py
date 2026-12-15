@@ -109,7 +109,7 @@ def readout(my_fraction: float, fuel: float, remaining: float = 2100.0
                    refuel_stops_seen=1)
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s Spa-Francorchamps",
-                   pit_lane_known=True, split_threshold=0.10)
+                   pit_lane_known=True, split_threshold=0.05)
 
 
 def litres_readout() -> Readout:
@@ -133,7 +133,7 @@ def litres_readout() -> Readout:
                    refuel_measured=True, refuel_stops_seen=1)
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s Spa-Francorchamps",
-                   pit_lane_known=True, split_threshold=0.10)
+                   pit_lane_known=True, split_threshold=0.05)
 
 
 def strategy_readout(fuel: float, remaining: float, my_fraction: float,
@@ -166,7 +166,7 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                    burn_ratio=0.99, burn_ratio_source="api", menu_ratio=0.99)
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s measured x2",
-                   pit_lane_known=True, split_threshold=0.10,
+                   pit_lane_known=True, split_threshold=0.05,
                    snapshot=Snapshot(repair_seconds=repair, repair_choice=(
                        "all" if repair else "clean")), **kw)
 
@@ -215,7 +215,7 @@ def main() -> int:
     # state the display is in - see `Testing conventions` in CLAUDE.md.
     # 0.65 leaves a 2% chance: low enough that both loads are offered.
     shoot("manual-split.png", readout(0.65, 25.0))
-    # 0.75 is about a coin flip, well above the 10% threshold: SAFE only.
+    # 0.75 is about a coin flip, well above the 5% threshold: SAFE only.
     shoot("manual-safe.png", readout(0.75, 25.0))
     # Enough in the tank to reach the line: no stop left to plan.
     shoot("manual-finish.png", readout(0.35, 60.0, remaining=500.0))
@@ -231,7 +231,7 @@ def main() -> int:
     shoot("manual-pits.png", strategy_readout(44.3, 2860.0, 0.6, 50,
                                               pit_stop=True, pit_level=63.0))
     # The README's picture: the last stop, both loads offered.
-    shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.6, 50, 3.04))
+    shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.57, 50, 3.04))
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",
