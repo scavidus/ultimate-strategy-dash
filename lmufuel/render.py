@@ -464,13 +464,20 @@ def advice(plan, ratio: Optional[float] = None,
         litres = fill_litres(ve, ratio)
         return f"{fill_percent(ve)}%" + (f" / {litres}" if litres else "")
 
+    # With no stop left, what the run to the line costs: for the expected
+    # count, and beside it for the extra lap when one is possible.
+    extra = plan.recommended_laps > plan.laps_to_flag
+    finish = dict(
+        take=plan.energy_to_finish_likely if extra else plan.energy_to_finish,
+        risky=plan.energy_to_finish if extra else None,
+        split=extra, to_finish=True)
+
     if plan.finishes_before_stop:
         # The flag comes before the stop being planned, so there is no load
         # to choose and the odds on the lap count are moot.
         return Advice("info", "NO STOP NEEDED",
-                      f"{to_run_text(plan)} laps to run - you take the flag "
-                      f"before this stop comes round",
-                      plan.energy_to_finish, to_finish=True)
+                      f"{laps_likely_text(plan)} laps to run - you take the flag "
+                      f"before this stop comes round", **finish)
 
     if not plan.is_last_stop:
         return Advice("info", "NOT THE LAST STOP",
@@ -489,17 +496,19 @@ def advice(plan, ratio: Optional[float] = None,
     if plan.finishes_on_this_tank:
         # The question stops being "what do I fill to" and becomes "does
         # what I have reach the line". The number shown is the energy the
-        # rest of the race costs, covering the extra lap if one is on the
-        # cards - not a level to set in a pit menu you will not open.
+        # rest of the race costs - not a level to set in a pit menu you will
+        # not open.
         # Only because the plan follows a fuel save: at today's burn there
         # is still a stop. Said as a condition, never as a fact.
         g = getattr(plan, "strategy", None)
         saving = g is not None and g.only_if_saving
         return Advice("ok", "NO STOP IF YOU SAVE" if saving else "NO STOP NEEDED",
-                      f"{to_run_text(plan)} laps to run needs "
-                      f"{amount(plan.energy_to_finish)} - the tank has it"
-                      + (" ONLY at the saving burn." if saving else "."),
-                      plan.energy_to_finish, to_finish=True,
+                      f"{laps_likely_text(plan)} laps to run needs "
+                      f"{amount(finish['take'])} - the tank has it"
+                      + (" ONLY at the saving burn." if saving else ".")
+                      + (f" An extra lap would need "
+                         f"{amount(plan.energy_to_finish)}." if extra else ""),
+                      **finish,
                       chance=plan.extra_lap_probability,
                       chance_text=chance_label(plan.extra_lap_probability))
 
@@ -680,7 +689,11 @@ def format_readout(r: Readout, width: int = 66) -> str:
     marker = {"risk": "!!", "covered": " *", "ok": "  ", "info": "  "}[tip.level]
     out.append(line)
     # Levels to fill TO, as the pit menu asks; the add is shown as a delta.
-    if tip.split:
+    if tip.to_finish:
+        out.append(f"  NEED TO FINISH {fill(tip.take)}"
+                   + (f"    IF EXTRA LAP {fill(tip.risky)}" if tip.split else "")
+                   + f"      [{word}]")
+    elif tip.split:
         out.append(f"  FILL TO  SAFE {fill(tip.safe)}"
                    f"    RISKY {fill(tip.risky)}"
                    f"      [{word}]")

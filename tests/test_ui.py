@@ -564,7 +564,9 @@ class TestOverlayRenders(unittest.TestCase):
                 self.assertEqual(headline, f"{tile} LAPS")
                 self.assertEqual(tile, to_run_text(r.plan))
 
-    def test_the_expected_count_is_still_named_when_it_is_lower(self):
+    def test_the_tile_is_the_likely_count_with_the_extra_lap_under_it(self):
+        # It was the other way round: 9.0 in big type beside EXTRA LAP
+        # UNLIKELY read as a contradiction (the owner, 15 Dec 2026).
         # 0.60 is where this fixture straddles a crossing: 9 expected, 10
         # covered. Found by sweep, like the other scenario positions.
         from lmufuel.render import to_run_text, laps_likely_text
@@ -573,10 +575,9 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(r)
         self.app.update()
         caption = self.app.tile_laps[1].cget("text")
-        self.assertIn(f"{laps_likely_text(r.plan)} LIKELY", caption)
-        # ...beside the covered count, which is the tile's own number.
+        self.assertIn(f"{to_run_text(r.plan)} IF EXTRA LAP", caption)
         self.assertEqual(self.app.tile_laps[0].cget("text"),
-                         to_run_text(r.plan))
+                         laps_likely_text(r.plan))
 
     def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
         # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.

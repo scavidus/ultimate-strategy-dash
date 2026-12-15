@@ -294,10 +294,9 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.subheading("The four tiles")
     pdf.bullet("LAPS TO RUN TO FLAG - the distance left, the rest of the lap "
-               "you are on included. It is the count you are carrying "
-               "energy for - the same one the big number shows - so when an "
-               "extra lap is on the cards it is included, and the expected "
-               "count is named under it as \"10.8 LIKELY\". "
+               "you are on included. It is the likely count. When an "
+               "extra lap is possible, that count is named under it, as in "
+               "\"9.0 IF EXTRA LAP\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
     pdf.bullet("LAPS OF VE (or FUEL) LEFT IN CAR - whichever runs out first, and how "
@@ -371,8 +370,13 @@ def reading_it(pdf: Pdf) -> None:
         "Once what is in the tank reaches the line, the question stops being "
         "\"what do I fill to\" and becomes \"does what I have get me there\". "
         "The headline changes with it, to the %VE the rest of the race costs, "
-        "and the RISKY column disappears - there is no load left to gamble "
-        "on.")
+        "for the likely lap count. While an extra lap is possible, IF EXTRA "
+        "LAP beside it says what that one would need.")
+    pdf.para(
+        "No stop is planned only for an extra lap with a chance of 10% or "
+        "less: a stop costs half a minute. If that lap comes after all you "
+        "have to save fuel, and the laps left are yellow to say so. Above "
+        "10% it has to be covered, by saving a little or with a stop.")
     shot(pdf, "manual-finish.png",
          "NEED TO FINISH: the energy the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")
@@ -492,7 +496,7 @@ def choices(pdf: Pdf) -> None:
         "stay out an extra lap and arrive lower, filling to the same level "
         "still leaves you with what you need.")
 
-    pdf.subheading("Any chance of an extra lap above 0% is covered")
+    pdf.subheading("A fill covers any chance of an extra lap above 0%")
     pdf.para(
         "Not 5%, not 1% - any. Running dry on the last lap is the one outcome "
         "this app exists to prevent, and it is never worth the few seconds of "
@@ -500,12 +504,13 @@ def choices(pdf: Pdf) -> None:
         "count higher still, if there is a real chance of TWO extra laps. It "
         "can never argue one away.")
     pdf.para(
-        "Every lap count on screen is that covered count, not the bare "
-        "expected one. The two differ by one whenever an extra lap is "
-        "possible, and the expected figure sits on the wrong side of the "
-        "boundary often enough that it is not worth showing on its own - "
-        "replayed against a real race it matched what was actually run on "
-        "18% of frames, against 84% for the covered count.")
+        "That is for a stop you make anyway. A tank that already reaches the "
+        "likely flag does not stop for a chance of 10% or less. In the three "
+        "finished races logged from 23 September to 13 December 2026 the "
+        "likely count was never a lap short at such odds; in two earlier "
+        "ones, logged with lap-count faults since fixed, it was. Three races "
+        "is not many, so the chance and the extra lap's figure stay on "
+        "screen.")
 
     pdf.subheading("It refuses to show a number it cannot stand behind")
     pdf.para(

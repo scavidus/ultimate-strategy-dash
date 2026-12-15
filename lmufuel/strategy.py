@@ -272,7 +272,14 @@ class StopPlan:
     # %VE needed from right now to reach the line without stopping again,
     # reserve included. Below `fuel_now` there is no stop left to make.
     energy_to_finish: float = 0.0
+    # The same for the expected count, without the possible extra lap.
+    energy_to_finish_likely: float = 0.0
     finishes_on_this_tank: bool = False
+    # Crossings the tank aboard has to reach for no stop to be needed: the
+    # expected count while an extra lap is unlikely, else the covered one.
+    laps_to_reach: int = 0
+    # No stop, but not enough for the extra lap if it comes after all.
+    short_if_extra_lap: bool = False
     # How much longer the tank allows you to stay out, in laps of driving
     # beyond the one in progress. The continuous form of
     # `latest_possible_stop - 1`, which is a whole number of crossings.
@@ -691,6 +698,7 @@ def plan_stop(
     max_save_laps: float = MAX_SAVE_LAPS_PER_STINT,
     save_cost: float = SAVE_COST_PER_PERCENT,
     on_the_clock: bool = False,
+    stay_out_chance: float = 0.10,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -881,6 +889,25 @@ def plan_stop(
     refuel_time, stop_time = service_time(add, settings)
     stop_time += settings.repair_time
 
+    # A FILL covers any chance of an extra lap, since the stop is made anyway.
+    # A stop only for the extra lap is another matter: thirty seconds, for a
+    # 1% chance (the owner, 15 Dec 2026: LAST STOP on one card, 0 STOPS on the
+    # other). Up to `stay_out_chance` the tank has to reach the expected flag
+    # only; above it, the extra lap too - by saving, or with a stop.
+    def to_line(laps: int) -> float:
+        return (max(0.0, laps - me.lap_fraction) * settings.fuel_per_lap
+                + settings.finish_reserve)
+
+    laps_to_reach = laps_to_flag if p_extra <= stay_out_chance else rec_laps
+    reaches = fuel_now >= to_line(laps_to_reach) - 1e-9
+    short_if_extra = reaches and fuel_now < to_line(rec_laps) - 1e-9
+    plan_delays = delays if stopping else {}
+    if (not stopping and not reaches and distribution_available
+            and fuel_now >= to_line(laps_to_flag) - 1e-9):
+        plan_delays = stop_delays(rec_laps, laps_before_stop, fuel_at_stop,
+                                  rec_add, settings)
+        pit_loss = plan_delays[laps_before_stop]
+
     def fill_level(extra: float) -> float:
         level = max(fuel_at_stop, 0.0) + extra
         return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
@@ -894,9 +921,8 @@ def plan_stop(
     # Costed on the RECOMMENDED count, not the expected one: any chance of an
     # extra lap above zero is covered everywhere else in here, and "you can
     # get to the line on this" is the last claim that should quietly drop it.
-    energy_to_finish = (max(0.0, rec_laps - me.lap_fraction)
-                        * settings.fuel_per_lap + settings.finish_reserve)
-    finishes_on_this_tank = fuel_now >= energy_to_finish - 1e-9
+    energy_to_finish = to_line(rec_laps)
+    finishes_on_this_tank = reaches
     laps_can_stay_out = max(
         0.0,
         (fuel_now - settings.pit_lane_fuel) / settings.fuel_per_lap
@@ -930,12 +956,15 @@ def plan_stop(
         )
 
     strategy = _strategy(
-        timeline=timeline, delays=delays if stopping else {},
+        timeline=timeline, delays=plan_delays,
         fuel_now=fuel_now, me=me, s=settings, laps_to_flag=laps_to_flag,
-        rec_laps=rec_laps, laps_before_stop=laps_before_stop, latest=latest,
+        rec_laps=rec_laps if plan_delays else laps_to_reach, laps_before_stop=laps_before_stop, latest=latest,
         fill_safe=fill_level(rec_add), fill_exact=fill_level(add),
-        this_is_last=stopping and not tank_limited,
+        this_is_last=bool(plan_delays) and not tank_limited,
         max_save_laps=max_save_laps, save_cost=save_cost)
+    if short_if_extra:
+        # Enough, but only just: the burn is one to hold, never "to spare".
+        strategy.hold_per_lap = strategy.limit_per_lap
 
     return StopPlan(
         strategy=strategy,
@@ -966,7 +995,10 @@ def plan_stop(
         finishes_before_stop=finishes_before_stop,
         laps_of_driving_left=laps_of_driving_left,
         energy_to_finish=energy_to_finish,
+        energy_to_finish_likely=to_line(laps_to_flag),
         finishes_on_this_tank=finishes_on_this_tank,
+        laps_to_reach=laps_to_reach,
+        short_if_extra_lap=short_if_extra,
         laps_can_stay_out=laps_can_stay_out,
         laps_of_fuel=max(0.0, (fuel_now - settings.pit_lane_fuel)
                          / settings.fuel_per_lap),
@@ -1124,7 +1156,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
-                    flag_laps=rec_laps, options=options, best=best)
+                    flag_laps=laps_to_flag, options=options, best=best)
 
 
 def plan_fastest(**kwargs) -> StopPlan:

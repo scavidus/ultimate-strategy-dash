@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   697 tests. UI tests need a display and skip without one.
+tests/                   701 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -173,7 +173,12 @@ These were each arrived at the hard way. Do not relax them without asking.
 5. **Any chance of an extra lap above 0% -> the recommended load covers it.**
    Decided in `strategy.plan_stop`, not in the display. `confidence` can only
    push the count higher. Up to `split_threshold` (10%) both SAFE and RISKY
-   levels are shown; above it, SAFE only. Red = only when the tank cannot hold
+   levels are shown; above it, SAFE only. **That is for a FILL. No stop is
+   planned only for an extra lap at or under `split_threshold`**
+   (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
+   the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
+   as NEED TO FINISH / IF EXTRA LAP. Above it the lap must be covered, by a
+   save if fastest, else a stop. Decided once, so both cards always agree. Red = only when the tank cannot hold
    the safe load (`recommended_limited`).
 6. **Never trust the inputs blindly.** The race clock is verified against wall
    time (`ClockMonitor`) and the app refuses to plan if it is wrong - a missing
@@ -315,16 +320,14 @@ These were each arrived at the hard way. Do not relax them without asking.
     tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
     or more to spare at the flag, yellow = less (as HOLD THE BURN), red = up
     to a lap short (not while in the pits), white = further off.
-20. **Every lap count on screen is `recommended_laps`, never `laps_to_flag`.**
-    The headline has always shown the count energy was taken for; the tile
-    showed the bare expected one, and the two differ by one whenever there
-    is any chance of an extra lap. So the screen said "12 laps" beside a
-    tile reading 11, and the tile was the one that was wrong - replayed
-    against a real race it was right on 18% of frames against 84% for the
-    covered count, and 0% against 81% before the stop. `to_run_text`
-    is what goes on screen, `laps_likely_text` names the expected count
-    underneath when it is lower. The point estimate sits on the wrong side
-    of a boundary often enough that it is not a number to show on its own.
+20. **The laps tile is the LIKELY count, the covered one under it** ("8.0
+    LAPS TO RUN / 9.0 IF EXTRA LAP"; the owner, 15 Dec 2026). It was the other
+    way round, since on a September race the bare count was right on 18% of
+    frames and the covered one on 84% - but that was before rules 17 and 18.
+    Replayed with today's maths, the three finished races since then never
+    had the likely count short at odds of 10% or less. The SAFE fill still
+    names the covered count (`to_run_text`); the timeline's flag is the
+    likely one.
 17. **Never divide time-into-lap by the LAST lap time.** That ratio pins at
     1.0 for the whole of any lap slower than the one before it, so a car
     reads as being at the line with fifteen seconds still to run. It can

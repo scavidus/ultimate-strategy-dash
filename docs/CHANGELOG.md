@@ -10,6 +10,21 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.4.0 — 2026-12-15
+
+- The laps tile shows the likely count, with the other one under it:
+  `8.0` `LAPS TO RUN / 9.0 IF EXTRA LAP`. It was the other way round, which
+  read as a contradiction beside `EXTRA LAP UNLIKELY`.
+- No more `LAST STOP - FILL TO` on one card beside `0 STOPS` on the other. If
+  the tank reaches the likely flag and an extra lap has a chance of 10% or
+  less, no stop is planned for that lap. The card shows `NEED TO FINISH`
+  with `IF EXTRA LAP` beside it, and the laps left are yellow when they do
+  not cover the extra lap. If it comes after all, you have to save fuel.
+- Above 10% the extra lap has to be covered: by a small fuel save when that
+  is fastest (`NO STOP IF YOU SAVE`), otherwise with a stop. Both cards say
+  the same.
+- A stop you make anyway still covers any chance of an extra lap.
+
 ## 4.3.1 — 2026-12-15
 
 - No more `SAVE FUEL TO REACH THE FLAG`, `BURN TOO HIGH` or `NO STOP IF YOU

@@ -532,6 +532,7 @@ class Engine:
                 sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
                 confidence=cfg.confidence, mc_runs=cfg.mc_runs,
                 mc_max_laps=cfg.mc_max_laps,
+                stay_out_chance=cfg.split_threshold,
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )

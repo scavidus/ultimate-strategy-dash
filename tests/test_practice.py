@@ -3,11 +3,12 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from lmufuel.app import Engine
+from lmufuel.app import Engine, Readout
 from lmufuel.config import Config
+from lmufuel.estimator import Estimate
 from lmufuel.model import ends_on_the_clock
 from lmufuel.racelog import RaceLog
-from lmufuel.render import burn_too_high, format_readout, risk_label
+from lmufuel.render import advice, burn_too_high, format_readout, risk_label
 from lmufuel.sources.rest import LmuRestSource
 from lmufuel.sources.sim import SimSource
 from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest, plan_stop, predict_race_end
@@ -172,6 +173,60 @@ class TestTheReserveIsNotAnAlarm(unittest.TestCase):
             p = self.plan(laps * 3.059 + 0.3, True)
             self.assertEqual(p.laps_of_fuel >= p.laps_of_driving_left - 1e-9,
                              p.strategy.options[0].stops == 0, laps)
+
+
+class TestTheCardsAgree(unittest.TestCase):
+    """15 Dec 2026, 8.3 laps aboard, 8 likely, a 1% chance of 9: one card said
+    LAST STOP - FILL TO 28, the other 0 STOPS."""
+
+    def plan(self, energy, remaining=857.0, **kw):
+        me = CarTiming(0.0, 108.5)
+        return plan_fastest(
+            now=2743.0, time_remaining=remaining, leader=me, me=me,
+            fuel_now=energy, sigma_leader=1.0, sigma_me=1.5,
+            settings=FuelSettings(
+                fuel_per_lap=2.99, tank_capacity=100.0, reserve=1.0,
+                refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=28.0,
+                pit_loss_sigma=5.0),
+            mc_runs=1500, seed=3, on_the_clock=True, **kw)
+
+    def test_no_stop_for_an_unlikely_lap(self):
+        p = self.plan(25.2)
+        self.assertEqual(p.recommended_laps, p.laps_to_flag + 1)
+        self.assertLessEqual(p.extra_lap_probability, 0.10)
+        if not has_display():
+            self.skipTest('no display')
+        from lmufuel.ui import RISKY, fuel_colour
+        tip = advice(p)
+        self.assertTrue(tip.to_finish and tip.split)
+        self.assertEqual(p.strategy.stops_left, 0)
+        self.assertAlmostEqual(tip.take, p.laps_to_flag * 2.99 + 0.3)
+        self.assertAlmostEqual(tip.risky, (p.laps_to_flag + 1) * 2.99 + 0.3)
+        self.assertTrue(p.short_if_extra_lap)
+        self.assertEqual(fuel_colour(p), RISKY)
+        self.assertEqual(p.strategy.target_per_lap[1], "hold")
+
+    def test_above_the_limit_the_lap_has_to_be_covered(self):
+        p = self.plan(25.2, stay_out_chance=0.0)
+        self.assertFalse(p.finishes_on_this_tank
+                         and not p.strategy.only_if_saving)
+        self.assertTrue(p.strategy.options[0].stops)
+
+    def test_the_two_cards_never_disagree(self):
+        for remaining in (857.0, 862.0, 866.0):
+            for energy in (5.0, 12.0, 20.0, 24.0, 25.2, 27.0, 28.0, 40.0):
+                for limit in (0.0, 0.10):
+                    p = self.plan(energy, remaining, stay_out_chance=limit)
+                    self.assertEqual(advice(p).to_finish,
+                                     p.strategy.stops_left == 0,
+                                     (remaining, energy, limit))
+
+    def test_the_console_says_it_too(self):
+        text = format_readout(Readout(
+            ok=True, status="live", plan=self.plan(25.2), estimate=Estimate(
+                ok=True, energy=25.2, energy_per_lap=2.99)))
+        self.assertIn("NEED TO FINISH", text)
+        self.assertIn("IF EXTRA LAP", text)
 
 
 class TestInTheApp(unittest.TestCase):

@@ -156,12 +156,10 @@ REST API is on localhost, so it cannot watch the game from another machine.
    (laps to flag / laps of fuel / tyres / damage), the call in
    colour across the bottom, and the margin bar.
 
-   LAPS TO FLAG is the number of times you still cross the line - the lap
-   you are on counts as one - with the laps still to DRIVE underneath it,
-   to a tenth. It is the count you are CARRYING ENERGY FOR, the same one
-   the big number shows, so when an extra lap is on the cards it includes
-   it and says "11 likely, 12 covered" underneath. CAN STAY OUT is also to
-   a tenth and falls all the way round.
+   LAPS TO RUN is the distance left to the flag, to a tenth, the rest of
+   this lap included. It is the likely count; when an extra lap is
+   possible it says "9.0 IF EXTRA LAP" underneath. LAPS OF VE (or FUEL)
+   LEFT IN CAR is counted the same way, so compare the two.
 
    Top right of the title bar is the pit lane time being used, e.g.
    "PITLANE 36s". If it turns yellow and says "unknown track", the app fell back to the generic figure from your config -
@@ -169,7 +167,8 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    Near the end, once the tank can reach the line, the big number changes
    to "NEED TO FINISH": the %VE the rest of the race costs, not a level
-   to set in the pit menu. The RISKY column disappears with it.
+   to set in the pit menu. IF EXTRA LAP beside it is what one more lap
+   would need.
 
    The number to read is the big one: the % VE to FILL TO - the level you
    leave the pit stall with, which is exactly what LMU's pit menu asks for.

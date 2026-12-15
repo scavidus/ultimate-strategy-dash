@@ -215,11 +215,13 @@ class TestNoStopLeft(unittest.TestCase):
         tip = advice(p)
         self.assertTrue(tip.to_finish)
         self.assertIn("NO STOP NEEDED", tip.headline)
-        self.assertAlmostEqual(tip.take, p.energy_to_finish)
+        self.assertAlmostEqual(tip.take, p.energy_to_finish_likely)
         # Not a fill-to level, which is what it would otherwise have been.
         self.assertNotAlmostEqual(tip.take, p.fill_to)
-        self.assertIsNone(tip.risky)
-        self.assertFalse(tip.split)
+        # The extra lap, when there may be one, has a figure of its own.
+        self.assertGreater(p.recommended_laps, p.laps_to_flag)
+        self.assertTrue(tip.split)
+        self.assertAlmostEqual(tip.risky, p.energy_to_finish)
 
     def test_it_covers_the_extra_lap_like_everything_else(self):
         # Rule: any chance above zero is carried. The last claim in the app

@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.3.1.** What changed in each version:
+**Version 4.4.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -310,6 +310,13 @@ The safe one is the recommendation; the risky one is there so you can take it
 with your eyes open. Above 10% only the safe level is shown. `split_threshold`
 in the config moves the cut-off.
 
+**A stop is never planned only for an unlikely extra lap.** When the tank
+already reaches the likely flag and the chance is 10% or less (the same
+`split_threshold`), the call is `NO STOP NEEDED`: a stop costs half a minute.
+If the lap comes after all you have to save fuel, so the card shows what it
+would take (`IF EXTRA LAP`) and the laps left turn yellow. Above 10% the lap
+has to be covered, by saving a little or with a stop.
+
 Both are **levels to fill to**, because that is what LMU's pit menu asks for.
 The band still quotes the extra energy as a delta (`+7.4%`), since that is
 what covering the extra lap costs you.
@@ -537,7 +544,7 @@ run.bat --write-config
 | `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\lmufuel\logs`) |
 | `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
-| `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together. Default 0.10 |
+| `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together, and no stop is planned only for that lap. Default 0.10 |
 | `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
 | `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — see the table above for what is known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
@@ -871,10 +878,9 @@ pit lane that is never entered still pushed a crossing past the flag.
 
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
-with it: **TO FINISH — NEED** and the %VE the rest of the race costs, with the
-litres under it, and no RISKY column — there is no load to gamble
-on. The figure covers the recommended lap count, so it carries the extra lap
-if one is still on the cards.
+with it: **NEED TO FINISH** and the %VE the rest of the race costs, with the
+litres under it. The figure is for the likely lap count; while an extra lap
+is possible, **IF EXTRA LAP** beside it says what that one would need.
 
 The last laps are run on an expired clock — a timed race ends on the leader's
 next crossing *after* the clock reaches zero — and the overlay keeps planning

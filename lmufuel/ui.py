@@ -1188,10 +1188,16 @@ class Overlay(tk.Tk):
             # With no stop left it would only repeat the LAPS TO FLAG tile.
             text="" if tip.to_finish else f"{to_run_text(p)} laps", fg=col)
         if tip.split:
-            self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
+            # With a stop: the gamble. Without: what the extra lap would cost.
+            other = tip.risky
+            self.lbl_tag_risky.config(text="IF EXTRA LAP" if tip.to_finish
+                                      else "RISKY - FILL TO")
+            self.lbl_add_risky.config(text=fill_percent(other), fg=RISKY)
             self.lbl_litres_risky.config(
-                text=fill_second_line(p.fill_to_exact, e) or "", fg=RISKY)
-            self.lbl_laps_risky.config(text=f"{laps_likely_text(p)} laps", fg=RISKY)
+                text=fill_second_line(other, e) or "", fg=RISKY)
+            self.lbl_laps_risky.config(
+                text="" if tip.to_finish else f"{laps_likely_text(p)} laps",
+                fg=RISKY)
         self._set_context(r, p, tip)
         self._pill(self.lbl_risk, word, count_colour)
 
@@ -1202,14 +1208,13 @@ class Overlay(tk.Tk):
             self.lbl_advice.config(text="SAVE FUEL TO REACH THE FLAG")
         self._set_strategy(p, e)
 
-        # The count the load is for, matching the headline. When the expected
-        # count is lower it is named too, rather than shown instead.
+        # The count to expect, as on the bar's marker, with the other one
+        # under it. It was the other way round, and 9.0 in big type beside
+        # EXTRA LAP UNLIKELY read as a contradiction (the owner, 15 Dec 2026).
         caption = FLAG_CAPTION
         if p.recommended_laps > p.laps_to_flag:
-            # The tile's number is the covered count; the likely one is
-            # named beside it. One line: two would cost the cards height.
-            caption = f"LAPS TO FLAG\n{laps_likely_text(p)} likely"
-        self._set_tile(self.tile_laps, to_run_text(p), caption, count_colour)
+            caption = f"LAPS TO RUN\n{to_run_text(p)} IF EXTRA LAP"
+        self._set_tile(self.tile_laps, laps_likely_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
         # In the pits the number is held from the way in, so its name is too:
         # the hose can change which of the two is short.
@@ -1720,9 +1725,11 @@ def fuel_colour(plan, in_pits: bool = False) -> str:
     """
     g = getattr(plan, "strategy", None)
     if plan.finishes_on_this_tank and not (g is not None and g.only_if_saving):
-        return RISKY if g is not None and g.spare_laps < 1.0 else GOOD
+        # ...or not enough for the extra lap, should it come.
+        return RISKY if plan.short_if_extra_lap or (
+            g is not None and g.spare_laps < 1.0) else GOOD
     over = plan.laps_of_fuel - (plan.laps_of_driving_left + max(
-        0, plan.recommended_laps - plan.laps_to_flag))
+        0, plan.laps_to_reach - plan.laps_to_flag))
     if over >= 0.0:
         return RISKY            # there, but into the reserve
     # Not while the hose is in: the plan is held, and the shortage being fixed.
