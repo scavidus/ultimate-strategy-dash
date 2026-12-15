@@ -720,11 +720,20 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append("")
 
     end = p.race_end
-    out.append(f"  Leader ({e.leader_class or '?'}) takes the flag on their "
-               f"lap {e.leader_laps_completed + end.leader_laps_remaining}")
-    out.append(f"  Clock left {clock(e.time_remaining)}"
-               f"   leader finishes in {clock(end.leader_finish_time - e.session_elapsed)}")
-    if not end.i_am_leader:
+    if end.on_the_clock:
+        out.append("  Practice or qualifying: the lap you are on when the "
+                   "clock runs out is the last")
+        out.append(f"  Clock left {clock(e.time_remaining)}")
+        save = end.save_lap_threshold
+        save_txt = "n/a" if save == float("inf") else f"{save:.0f}s slower"
+        out.append(f"  One MORE lap if you are {end.buffer:.0f}s faster"
+                   f"   |   one FEWER if {save_txt}")
+    else:
+        out.append(f"  Leader ({e.leader_class or '?'}) takes the flag on their "
+                   f"lap {e.leader_laps_completed + end.leader_laps_remaining}")
+        out.append(f"  Clock left {clock(e.time_remaining)}"
+                   f"   leader finishes in {clock(end.leader_finish_time - e.session_elapsed)}")
+    if not end.i_am_leader and not end.on_the_clock:
         out.append(f"  You take the flag {end.buffer:.0f}s after them")
         save = end.save_lap_threshold
         save_txt = "n/a" if save == float("inf") else f"{save:.0f}s earlier"
@@ -777,7 +786,7 @@ def format_readout(r: Readout, width: int = 66) -> str:
         else:
             out.append("  Tank size unknown - set tank_capacity for litres")
     out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")
-    if e.leader_stops_uncertain:
+    if e.leader_stops_uncertain and not end.on_the_clock:
         out.append("    ...too close to call - the odds count one more stop "
                    "as a coin flip (L to set it)")
     for w in r.warnings[:4]:

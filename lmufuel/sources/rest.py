@@ -15,7 +15,7 @@ from typing import Any, Iterable, Optional
 
 from ..config import capacity_for_class
 from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
-from ..model import CarSnapshot, Snapshot
+from ..model import CarSnapshot, Snapshot, ends_on_the_clock
 from .base import SourceError, TelemetrySource
 
 DEFAULT_BASE = "http://localhost:6397"
@@ -263,6 +263,30 @@ def find_key(obj: dict, candidates: Iterable[str], default: Any = None) -> Any:
         if _norm(cand) in normed:
             return normed[_norm(cand)]
     return default
+
+
+def practice_remaining(session: dict) -> Optional[float]:
+    """Seconds left in a practice or qualifying session, or None.
+
+    `endEventTime` is the length of the RACE in every session of the event.
+    Read live at Watkins Glen (15 Dec 2026), 2452.8 s into a one-hour
+    practice: endEventTime 5400, maxTime 3600, timeRemainingInGamePhase
+    1153.2. The dash said 34 laps where 17 were left. Races are timed on
+    endEventTime as ever: four logged ones ran to it exactly.
+    """
+    length = _num(find_key(session, ("maxTime",)))
+    left = find_key(session, ("timeRemainingInGamePhase",))
+    phase = find_key(session, ("gamePhase",))
+    # Phase 5 is green. In any other the countdown is for something else.
+    if left is not None and _num(phase, -1.0) == 5.0:
+        left = _num(left, -1.0)
+        if left >= 0.0 and (length <= 0.0 or left <= length + 60.0):
+            return left
+    now = find_key(session, LmuRestSource.SESSION_FIELDS["elapsed"])
+    if length > 0.0 and now is not None:
+        return max(0.0, _num(find_key(session, ("startEventTime",)))
+                   + length - _num(now))
+    return None
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -712,6 +736,10 @@ class LmuRestSource(TelemetrySource):
             # Do NOT treat a missing elapsed time as zero: that reports the
             # full race length as remaining and doubles every lap count.
             remaining = 0.0
+        if ends_on_the_clock(find_key(session, sf["session"], "")):
+            own = practice_remaining(session)
+            if own is not None:
+                remaining, end = own, elapsed + own
         self.session_keys = sorted(session.keys()) if isinstance(session, dict) else []
         self.clock_fields = {
             "elapsed": raw_elapsed is not None,

@@ -72,6 +72,19 @@ class CarSnapshot:
         return self.lap_fraction_direct is not None or track_length > 0
 
 
+def ends_on_the_clock(session_type: str) -> bool:
+    """Practice, qualifying, warm-up, test day: no leader to wait for.
+
+    The REST field reads "PRACTICE1" (seen live, 15 Dec 2026); the shared
+    memory gives a number, 0 test day, 1-4 practice, 5-8 qualifying, 9 warm-up
+    and 10 up a race. Anything not recognised is treated as a race.
+    """
+    text = str(session_type or "").strip().upper()
+    if text.isdigit():
+        return int(text) < 10
+    return text.startswith(("PRACTICE", "QUAL", "WARM", "TEST"))
+
+
 @dataclass
 class Snapshot:
     """Everything the strategy maths needs, at one instant."""

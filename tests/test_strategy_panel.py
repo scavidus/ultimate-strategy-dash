@@ -402,7 +402,8 @@ class TestPlanHeldInThePits(unittest.TestCase):
     def frame(self, eng, in_pits, elapsed, fill, level=40.0):
         est = SimpleNamespace(in_pits=in_pits, session_elapsed=elapsed,
                               limit_level=level)
-        p = SimpleNamespace(fill_to=fill)
+        p = SimpleNamespace(race_end=SimpleNamespace(on_the_clock=False),
+                            fill_to=fill)
         return eng._hold_in_the_pits(Readout(ok=True, estimate=est, plan=p))
 
     def test_held_from_entry_to_exit(self):

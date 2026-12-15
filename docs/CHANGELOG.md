@@ -10,6 +10,24 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.1.0 — 2026-12-15
+
+- The practice and qualifying clock was wrong. The game's `endEventTime` is
+  the length of the race in every session, so a one-hour practice before a
+  90-minute race counted 34 laps where 17 were left. Practice and qualifying
+  now use the game's own countdown for the session. Races were, and are,
+  timed correctly.
+- Practice and qualifying are no longer planned as a race. They end on the
+  clock: the lap you are on when it runs out is your last, whatever the
+  leader does. The lap count and its odds are shown from up to 80 laps out
+  instead of `TOO EARLY TO TELL`.
+- There the captions under the bar read `18 LAPS IF YOU GAIN 40s` and
+  `16 LAPS IF YOU LOSE 68s`, not `IF LEADER`.
+- Parked in the garage in practice or qualifying, the plan goes live again a
+  minute after the planned stop would have been over. It used to stay frozen
+  while the clock ran on.
+- The race log names the session (`session`).
+
 ## 4.0.1 — 2026-12-15
 
 - The time a tyre change adds is now the big number in its tile: `+13s`

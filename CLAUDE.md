@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   678 tests. UI tests need a display and skip without one.
+tests/                   690 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -235,6 +235,9 @@ These were each arrived at the hard way. Do not relax them without asking.
    the estimate: the last figure is kept. A repair-only stop is not
    `phantom`. SAFE covers the repair being called off only where the tank
    has room. Skipping the last stop never counts the repair as time gained.
+   A booked repair does NOT force the stop: LMU books one by itself on any
+   damage and the driver can still change it, so it is never a final
+   decision. Saving to skip the last stop stays on offer (the owner, 15 Dec 2026).
    `ServiceLearner` drops any visit with a repair. Shown in the FOURTH
    tile, beside the tyres (the owner, 15 Dec 2026; it was a title-bar pill for
    one version): `render.repair_tile`.
@@ -437,6 +440,15 @@ These were each arrived at the hard way. Do not relax them without asking.
     on the final stint at up to `MC_LAST_STOP_MAX_LAPS` (80), not just
     `mc_max_laps` (25). At Watkins Glen the last stop came 26 laps out and
     the band read TOO EARLY right up to pit entry.
+    **Practice and qualifying end on the clock** (`model.ends_on_the_clock`,
+    `on_the_clock` through `strategy`): flag = clock at zero, the leader is
+    ignored, odds up to 80 laps out (the owner, 15 Dec 2026). REST `session` reads
+    "PRACTICE1" (live). **`endEventTime` is the RACE length in every
+    session**: practice uses `rest.practice_remaining`
+    (timeRemainingInGamePhase, else startEventTime + maxTime). The shared
+    memory fallback still uses mEndET, unchecked in practice. Unknown session = race. That you may finish the lap
+    you are on at zero is ASSUMED, not yet seen in a log. There the plan held
+    in the pits is released `pit_loss` + 60 s after entry (car parked).
 23. **From pit entry to pit exit the plan is held** (`Engine._hold_in_the_pits`,
     `Readout.pit_stop`). The line can be crossed in the lane (Watkins Glen),
     which moves "the next crossing" to the stop after this one; and a stop
@@ -547,7 +559,7 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   served for all 36), `fuelFraction`, `pitting`, `player`, `slotID`.
 - **The fuel ratio is found** at `/rest/garage/UIScreen/RepairAndRefuel`
   (0.83), so the garage-endpoint route works.
-- **There is no `timeRemaining` field.** `clock_fields` came back
+- **There is no `timeRemaining` field** (but see rule 22 for practice)**.** `clock_fields` came back
   `{elapsed: True, end: True, remaining: False}`, so the race clock is
   derived as `end - elapsed` in `read`. That path is load-bearing — do not
   "simplify" it away, and note the deliberate refusal to treat a missing

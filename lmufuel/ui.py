@@ -1684,10 +1684,17 @@ class Overlay(tk.Tk):
         def laps(n: int) -> str:
             return f"{n} LAP" if n == 1 else f"{n} LAPS"
 
-        later = (f"{laps(likely + 1)} IF LEADER "
+        # Practice and qualifying have no leader: it is your own pace, over
+        # what is left, that moves you across the line in time or not.
+        timed = end.on_the_clock
+        later = (f"{laps(likely + 1)} IF YOU GAIN {end.buffer:.0f}s  \u25b6"
+                 if timed else
+                 f"{laps(likely + 1)} IF LEADER "
                  f"{end.buffer:.0f}s LATER  \u25b6")
         save = end.save_lap_threshold
         earlier = ("\u25c0  NO FEWER LAPS POSSIBLE" if save == float("inf")
+                   else f"\u25c0  {laps(max(likely - 1, 0))} IF YOU LOSE "
+                        f"{save:.0f}s" if timed
                    else f"\u25c0  {laps(max(likely - 1, 0))} IF LEADER "
                         f"{save:.0f}s EARLIER")
         # Lit in the colour of their zone when the marker is in it.

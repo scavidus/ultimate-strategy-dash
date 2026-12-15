@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.0.1.** What changed in each version:
+**Version 4.1.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -325,6 +325,13 @@ judging the lap count, because nothing earlier can change it. The last one
 cannot wait: at Watkins Glen the final stop came 26 laps from the end and the
 band read `TOO EARLY TO CALL` right up to the pit entry - the
 one moment the call mattered.
+
+**Practice and qualifying end on the clock.** There is no leader to wait for:
+the lap you are on when the clock reaches zero is your last. So the odds are
+shown from up to 80 laps out, and the captions under the bar say what *your*
+time does: `18 LAPS IF YOU GAIN 40s`. The count assumes you keep driving, with
+the stops the fuel needs; every minute in the garage comes off it. The session
+is read from the game; one it does not recognise is planned as a race.
 
 ## What it shows
 
@@ -701,6 +708,9 @@ Glen the call changed four times with the car in the box — the line is
 crossed in the lane there, and once enough was in, the stop still being
 made stopped counting against the lap count. A number that moves while the
 hose is in is worse than no number.
+
+In practice and qualifying you may simply be parked, so there the plan goes
+live again a minute after the planned stop would have been over.
 
 ### Every stop is counted
 

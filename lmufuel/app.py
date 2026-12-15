@@ -10,7 +10,7 @@ from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import Estimate, Estimator
 from .energy import stint_limit
 from .learned import LearnedStore, default_learned_path
-from .model import Snapshot
+from .model import Snapshot, ends_on_the_clock
 from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_fastest
@@ -349,6 +349,9 @@ class Engine:
         in, the stop still being made stopped costing anything. Nothing
         learnt while stationary changes what to fill to, so nothing shown
         is allowed to.
+
+        In practice and qualifying a car also just parks, and the clock runs
+        on while the lap count stays up, frozen. Once a minute over the stop that was planned, it is parked and the plan is live.
         """
         est = r.estimate
         in_pits = bool(est is not None and est.in_pits)
@@ -362,6 +365,11 @@ class Engine:
             if (held is not None and held.estimate is not None
                     and est.session_elapsed + 30.0 < held.estimate.session_elapsed):
                 self._pit_frozen = held = None      # a new session, not a stop
+            if (held is not None and held.plan is not None
+                    and held.plan.race_end.on_the_clock
+                    and est.session_elapsed - held.estimate.session_elapsed
+                    > held.plan.pit_loss + 60.0):
+                self._pit_frozen = held = None      # parked, not a stop
             if held is not None:
                 r = replace(held, estimate=est, snapshot=r.snapshot,
                             pit_stop=True, pit_level=est.limit_level)
@@ -440,11 +448,15 @@ class Engine:
                 f"{lane.seconds:.0f}s from config until your first stop here "
                 f"measures it")
 
+        # Practice and qualifying end on the clock, not on a leader: nothing
+        # about another car may hold the plan up or warn about itself.
+        timed = snap is not None and ends_on_the_clock(snap.session_type)
+
         missing = [name for name, value in (
             ("fuel per lap" if not est.uses_energy else "energy per lap",
              energy_per_lap),
             ("your lap time", my_pace),
-            ("leader lap time", leader_pace),
+            ("leader lap time", leader_pace or timed),
         ) if not value]
         if missing:
             return Readout(
@@ -493,14 +505,14 @@ class Engine:
                            else cfg.pit_lane_litres),
             pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
         )
-        leader = CarTiming(
+        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
+        leader = me if timed else CarTiming(
             lap_fraction=est.leader_fraction,
             lap_time=leader_pace,
             pit_stops_remaining=est.leader_stops_estimated,
             pit_loss=lane.leader_seconds,
             pit_stops_uncertain=est.leader_stops_uncertain,
         )
-        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
 
         # A car with virtual energy stops when its energy OR its fuel is
         # gone. Planned on the lesser, as energy: with the fuel short, the
@@ -516,7 +528,7 @@ class Engine:
                 leader=leader, me=me,
                 fuel_now=level, settings=settings,
                 laps_before_stop=self.laps_before_stop,
-                i_am_leader=est.i_am_leader,
+                i_am_leader=est.i_am_leader, on_the_clock=timed,
                 sigma_leader=est.leader_sigma, sigma_me=est.my_sigma,
                 confidence=cfg.confidence, mc_runs=cfg.mc_runs,
                 mc_max_laps=cfg.mc_max_laps,
@@ -535,19 +547,22 @@ class Engine:
         hot = burn_too_high(plan, est)
         warnings = limit_warnings(plan, est) + warnings
         if est.clock_expired:
-            warnings.insert(0, "race clock has run out - the flag falls on the "
-                               "leader's next crossing")
+            warnings.insert(0, "time is up - the lap you are on is the last"
+                            if timed else
+                            "race clock has run out - the flag falls on the "
+                            "leader's next crossing")
         if est.clock_ok is None:
             warnings.append("race clock not yet verified against wall time")
         for who, mm in (("your", est.my_pace_mismatch),
                         ("the leader's", est.leader_pace_mismatch)):
-            if mm:
+            if mm and not (timed and who != "your"):
                 warnings.insert(0, (
                     f"{who} reported lap time ({mm[0]:.1f}s) disagrees with "
                     f"the timed one ({mm[1]:.1f}s) - using the timed one"
                 ))
         estimated = [who for who, flag in (("your", est.my_pace_estimated),
-                                           ("the leader's", est.leader_pace_estimated))
+                                           ("the leader's", est.leader_pace_estimated
+                                            and not timed))
                      if flag]
         if estimated:
             warnings.append(

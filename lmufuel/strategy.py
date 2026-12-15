@@ -101,6 +101,9 @@ class RaceEnd:
     # spared this last lap. A small number here means you are carrying a whole
     # lap of fuel you nearly did not need.
     i_am_leader: bool = False
+    # Practice and qualifying: the flag is the clock at zero, whatever the
+    # leader does, and `leader_finish_time` is that moment.
+    on_the_clock: bool = False
 
 
 def predict_race_end(
@@ -110,8 +113,12 @@ def predict_race_end(
     me: CarTiming,
     my_stop_delays: Optional[dict[int, float]] = None,
     i_am_leader: bool = False,
+    on_the_clock: bool = False,
 ) -> RaceEnd:
     """Work out when the leader finishes and how many laps that leaves you.
+
+    `on_the_clock` is practice or qualifying: no leader to wait for, and the
+    lap you are on when the clock reaches zero is your last.
 
     `now` is session elapsed time; `time_remaining` is what the race clock
     shows.  The clock hitting zero does not end the race - the leader's next
@@ -134,6 +141,8 @@ def predict_race_end(
         if t >= zero_hour:
             leader_finish, leader_laps = t, i
             break
+    if on_the_clock:
+        leader_finish, leader_laps, i_am_leader = zero_hour, 0, False
 
     # Me: first crossing at or after the leader took the flag.
     if i_am_leader:
@@ -172,6 +181,7 @@ def predict_race_end(
         extra_lap_threshold=buffer,
         save_lap_threshold=save_threshold,
         i_am_leader=False,
+        on_the_clock=on_the_clock,
     )
 
 
@@ -568,6 +578,7 @@ def lap_count_distribution(
     runs: int = 1500,
     seed: Optional[int] = None,
     sigma_pit_loss: float = 0.0,
+    on_the_clock: bool = False,
 ) -> dict[int, float]:
     """P(you have to complete N more laps), over everything that is uncertain.
 
@@ -619,7 +630,7 @@ def lap_count_distribution(
         while t < zero_hour and lap < _MAX_LAPS:
             lap += 1
             t += _sample_lap(rng, leader.lap_time, sigma_leader) + stop(delays, lap, jitter_leader)
-        leader_finish = t
+        leader_finish = zero_hour if on_the_clock else t
 
         # You run until your first crossing on or after that.
         t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
@@ -663,6 +674,7 @@ def plan_stop(
     seed: Optional[int] = None,
     max_save_laps: float = MAX_SAVE_LAPS_PER_STINT,
     save_cost: float = SAVE_COST_PER_PERCENT,
+    on_the_clock: bool = False,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -675,6 +687,7 @@ def plan_stop(
     me.validate()
     leader.validate()
     laps_before_stop = max(1, int(laps_before_stop))
+    i_am_leader = i_am_leader and not on_the_clock
 
     notes: list[str] = []
     pit_loss = (settings.pit_lane_loss + settings.other_service_time
@@ -686,7 +699,8 @@ def plan_stop(
 
     def timeline(delays: dict[int, float]) -> RaceEnd:
         return predict_race_end(now, time_remaining, leader, me,
-                                my_stop_delays=delays, i_am_leader=i_am_leader)
+                                my_stop_delays=delays, i_am_leader=i_am_leader,
+                                on_the_clock=on_the_clock)
 
     delays = {laps_before_stop: pit_loss}
     for _ in range(6):
@@ -724,7 +738,8 @@ def plan_stop(
     # questions answer each other ("no fuel needed, so no stop" / "no stop,
     # so fuel needed") and iterating them oscillates instead of settling.
     no_stop = predict_race_end(
-        now, time_remaining, leader, me, i_am_leader=i_am_leader)
+        now, time_remaining, leader, me, i_am_leader=i_am_leader,
+        on_the_clock=on_the_clock)
     need_without_stopping = (
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
         * settings.fuel_per_lap + settings.reserve)
@@ -780,10 +795,15 @@ def plan_stop(
     # and then, and "too early to call" is no answer. At Watkins Glen the
     # last stop came 26 laps out, one past the old cut-off, and the band
     # called the decision a planning estimate while it was being made.
+    #
+    # And except in practice or qualifying: no leader, no traffic to the flag,
+    # only your own pace against the clock, so there is nothing to wait for
+    # (the owner, 15 Dec 2026: "too early to tell" for a whole practice session).
     final_stint = not tank_limited
     distribution_available = not i_am_leader and (
         laps_to_flag <= mc_max_laps
-        or (final_stint and laps_to_flag <= MC_LAST_STOP_MAX_LAPS))
+        or ((final_stint or on_the_clock)
+            and laps_to_flag <= MC_LAST_STOP_MAX_LAPS))
     if i_am_leader:
         dist = {laps_to_flag: 1.0}
     elif distribution_available:
@@ -795,6 +815,7 @@ def plan_stop(
             my_stop_delays=delays,
             runs=runs, seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
+            on_the_clock=on_the_clock,
         )
     else:
         dist = {}

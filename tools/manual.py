@@ -330,6 +330,11 @@ def reading_it(pdf: Pdf) -> None:
              "chance is yellow, not alarming. Until the lap count can be "
              "called the bar is grey and says TOO EARLY TO TELL. When you "
              "lead, the race ends on your own flag and the bar says so.")
+    pdf.para("Practice and qualifying end on the clock, not on a leader: the "
+             "lap you are on when it runs out is your last. The lap count is "
+             "called from up to 80 laps out there, and the captions speak of "
+             "you: 18 LAPS IF YOU GAIN 40s. It assumes you keep driving; "
+             "time in the garage comes off it.")
 
     pdf.subheading("One meaning per colour")
     pdf.bullet("GREEN - safe. The SAFE level, and the big chance number when "
