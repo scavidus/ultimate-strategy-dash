@@ -226,17 +226,17 @@ class TestNoStopLeft(unittest.TestCase):
         # must not be the one that quietly drops it, so the figure is costed
         # on the RECOMMENDED count, not the expected one.
         p = self.plenty()
-        covered = ((p.recommended_laps - 0.5) * 7.4) + 1.0
+        covered = ((p.recommended_laps - 0.5) * 7.4) + 0.3
         self.assertAlmostEqual(p.energy_to_finish, covered, places=6)
         # The invariant, on any plan: never less than the bare expected
         # count would cost, because recommended_laps is never less than it.
         for frac in (0.1, 0.5, 0.9):
             p = self.plenty(me=CarTiming(frac, 210.0))
-            bare = ((p.laps_to_flag - frac) * 7.4) + 1.0
+            bare = ((p.laps_to_flag - frac) * 7.4) + 0.3
             self.assertGreaterEqual(p.energy_to_finish, bare - 1e-9)
             self.assertAlmostEqual(
                 p.energy_to_finish,
-                ((p.recommended_laps - frac) * 7.4) + 1.0, places=6)
+                ((p.recommended_laps - frac) * 7.4) + 0.3, places=6)
 
     def test_a_tank_that_cannot_reach_the_line_still_plans_a_stop(self):
         p = self.plenty(fuel_now=12.0)

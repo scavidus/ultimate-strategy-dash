@@ -10,6 +10,16 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.3.1 — 2026-12-15
+
+- No more `SAVE FUEL TO REACH THE FLAG`, `BURN TOO HIGH` or `NO STOP IF YOU
+  SAVE` when the car reaches the flag as it is being driven. They came up as
+  soon as it would arrive with less than the 1% VE reserve. The reserve now
+  only counts when choosing a fill at a stop. With less than a lap to spare
+  it says `HOLD THE BURN`, in yellow. The same in races and practice.
+- NEED TO FINISH and the IDEAL burn on the last stint leave the reserve out
+  too, so every figure turns at the same point as the laps-left tile.
+
 ## 4.3.0 — 2026-12-15
 
 - The second tile names what runs out first: `LAPS OF VE LEFT IN CAR` or

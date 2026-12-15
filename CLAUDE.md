@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   694 tests. UI tests need a display and skip without one.
+tests/                   697 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -309,7 +309,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     is `laps_of_fuel`, from here and this lap included, so it compares with
     LAPS TO FLAG (the owner, 15 Dec 2026); `laps_can_stay_out` (beyond this lap,
     the continuous `latest_possible_stop - 1`) only drives PIT NOW, the
-    timeline and the console. Its colour is `ui.fuel_colour`: green = a lap
+    timeline and the console. **The reserve only counts when choosing a
+    fill**, never to call a stop, a save or BURN TOO HIGH on a tank that
+    reaches the flag (`FuelSettings.finish_reserve`, the owner 15 Dec 2026), so
+    tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
     or more to spare at the flag, yellow = less (as HOLD THE BURN), red = up
     to a lap short (not while in the pits), white = further off.
 20. **Every lap count on screen is `recommended_laps`, never `laps_to_flag`.**

@@ -1,15 +1,16 @@
 """Practice and qualifying: the session ends on the clock, not on a leader."""
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 from lmufuel.app import Engine
 from lmufuel.config import Config
 from lmufuel.model import ends_on_the_clock
 from lmufuel.racelog import RaceLog
-from lmufuel.render import format_readout, risk_label
+from lmufuel.render import burn_too_high, format_readout, risk_label
 from lmufuel.sources.rest import LmuRestSource
 from lmufuel.sources.sim import SimSource
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop, predict_race_end
+from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest, plan_stop, predict_race_end
 
 from tests.test_ui import has_display
 
@@ -119,16 +120,58 @@ class TestTheOdds(unittest.TestCase):
 
     def test_the_fuel_is_coloured_by_how_it_reaches_the_flag(self):
         from lmufuel.ui import BAD, FG, GOOD, RISKY, fuel_colour
-        # 16.8 laps to run at 3.154 a lap: 54 to the line with the reserve.
+        # 16.8 laps to run at 3.154 a lap: 53.3 to the line.
         for spare, want in ((5.0, GOOD), (1.1, GOOD), (0.9, RISKY),
                             (0.1, RISKY), (-0.6, BAD), (-0.9, BAD), (-3.0, FG)):
-            p = self.plan(1781.8, True, (16.7983 + spare) * 3.154 + 1.0)
+            p = self.plan(1781.8, True, (16.7983 + spare) * 3.154 + 0.3)
             self.assertEqual(p.laps_to_flag, 17)
             self.assertEqual(fuel_colour(p), want, spare)
             if spare >= 0:      # the same point as HOLD THE BURN
                 self.assertEqual(want == RISKY, p.strategy.hold_per_lap is not None)
-        short = self.plan(1781.8, True, (16.7983 - 0.6) * 3.154 + 1.0)
+        short = self.plan(1781.8, True, (16.7983 - 0.6) * 3.154 + 0.3)
         self.assertEqual(fuel_colour(short, in_pits=True), FG)
+
+
+class TestTheReserveIsNotAnAlarm(unittest.TestCase):
+    """Watkins Glen, 15 Dec 2026, 11.8 laps aboard and 11.6 to run at the burn
+    being driven: the screen said BURN TOO HIGH and SAVE FUEL TO REACH THE
+    FLAG, because the flag would be reached on 0.75% and not on 1%."""
+
+    def plan(self, energy, timed):
+        me = CarTiming(0.39, 108.54)
+        remaining = 1240.0
+        # A leader who crosses the line six seconds after the clock, so that
+        # the race and the practice are the same number of laps.
+        leader = me if timed else CarTiming(0.0, 124.6)
+        return plan_fastest(
+            now=2360.0, time_remaining=remaining, leader=leader, me=me,
+            fuel_now=energy, sigma_leader=0.1, sigma_me=0.1,
+            settings=FuelSettings(
+                fuel_per_lap=3.059, tank_capacity=100.0, reserve=1.0,
+                refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=28.0),
+            mc_runs=300, seed=3, on_the_clock=timed)
+
+    def test_on_target_is_no_stop_and_no_save(self):
+        for timed in (True, False):
+            p = self.plan(11.85 * 3.059 + 0.3, timed)
+            g = p.strategy
+            self.assertAlmostEqual(p.laps_of_driving_left, 11.61, delta=0.01)
+            self.assertEqual((g.stops_left, g.following_save), (0, False), timed)
+            self.assertEqual(g.target_per_lap[1], "hold")
+            self.assertGreater(g.limit_per_lap, 3.059)
+            est = SimpleNamespace(limit_recent=(3.059, 3), in_pits=False)
+            self.assertIsNone(burn_too_high(p, est))
+
+    def test_really_short_still_says_so(self):
+        for timed in (True, False):
+            g = self.plan(11.3 * 3.059 + 0.3, timed).strategy
+            self.assertTrue(g.stops_left or g.only_if_saving, timed)
+
+    def test_the_tile_and_the_call_turn_together(self):
+        for laps in (11.4, 11.55, 11.6, 11.62, 11.7, 12.0):
+            p = self.plan(laps * 3.059 + 0.3, True)
+            self.assertEqual(p.laps_of_fuel >= p.laps_of_driving_left - 1e-9,
+                             p.strategy.options[0].stops == 0, laps)
 
 
 class TestInTheApp(unittest.TestCase):

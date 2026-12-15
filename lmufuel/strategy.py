@@ -213,6 +213,19 @@ class FuelSettings:
     # defaults to and the app never does.
     pit_loss_sigma: float = 0.0
 
+    @property
+    def finish_reserve(self) -> float:
+        """What must be left at the flag for a tank ALREADY aboard to do.
+
+        `reserve` is for choosing a fill: spare to cover what goes wrong.
+        Using some of it up is what it is for, so it must not call a stop or
+        a fuel save: at Watkins Glen (15 Dec 2026) the screen said SAVE FUEL
+        TO REACH THE FLAG with 11.6 laps aboard and 11.4 to run. Only the
+        sliver the laps-left tile leaves out is kept, so that the tile, the
+        call and the burn limit all turn at the same point.
+        """
+        return min(self.reserve, self.pit_lane_fuel)
+
     def validate(self) -> None:
         if not math.isfinite(self.fuel_per_lap) or self.fuel_per_lap <= 0:
             raise ValueError(f"fuel_per_lap must be positive, got {self.fuel_per_lap!r}")
@@ -745,8 +758,8 @@ def plan_stop(
         on_the_clock=on_the_clock)
     need_without_stopping = (
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
-        * settings.fuel_per_lap + settings.reserve)
-    stopping = fuel_now < need_without_stopping
+        * settings.fuel_per_lap + settings.finish_reserve)
+    stopping = fuel_now < need_without_stopping - 1e-9
     # ...or the stop in the timeline asks for nothing, which says the same in
     # a different way: a stop that takes no fuel on is not a stop you make.
     # That is the other end of the race - nearly dry, a lap still owed, where
@@ -882,8 +895,8 @@ def plan_stop(
     # extra lap above zero is covered everywhere else in here, and "you can
     # get to the line on this" is the last claim that should quietly drop it.
     energy_to_finish = (max(0.0, rec_laps - me.lap_fraction)
-                        * settings.fuel_per_lap + settings.reserve)
-    finishes_on_this_tank = fuel_now >= energy_to_finish
+                        * settings.fuel_per_lap + settings.finish_reserve)
+    finishes_on_this_tank = fuel_now >= energy_to_finish - 1e-9
     laps_can_stay_out = max(
         0.0,
         (fuel_now - settings.pit_lane_fuel) / settings.fuel_per_lap
@@ -992,6 +1005,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     ordered = sorted(delays)
 
     def budget(k: int) -> float:
+        if k == 0:
+            return fuel_now - s.finish_reserve      # no fill left to choose
         return fuel_now + k * s.tank_capacity - s.reserve - k * s.pit_lane_fuel
 
     def distance(laps: int) -> float:

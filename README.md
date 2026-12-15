@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.3.0.** What changed in each version:
+**Version 4.3.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -517,7 +517,7 @@ run.bat --write-config
 | Setting | Meaning |
 | --- | --- |
 | `source` | `auto`, `sharedmem`, `rest` or `sim` |
-| `reserve_energy` | %VE still aboard at the flag. Default 1.0 |
+| `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count once the tank aboard reaches the flag: using it up is no alarm |
 | `reserve_litres` | The same, in litres, for LMP2/LMP3. Default 1.0 |
 | `pit_lane_litres` | Litres burned crawling the lane, for LMP2/LMP3. Default 0.3 |
 | `refuel_litres_per_second` | Litres a second while fuelling, for LMP2/LMP3. Default 2.0; your stops refine it |
