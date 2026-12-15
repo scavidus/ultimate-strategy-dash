@@ -10,6 +10,19 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.2.1 — 2026-12-15
+
+- LAPS OF FUEL now includes the lap you are on, as LAPS TO FLAG does. It
+  left it out, so 16.7 laps of fuel stood beside 16.8 to the flag with no
+  stop needed. The two can now be compared: more fuel than flag, you make it.
+- The two tiles say it in full: `LAPS TO RUN TO FLAG` and `LAPS OF FUEL
+  LEFT IN CAR`. When an
+  extra lap is possible the first still reads `LAPS TO FLAG`, `26.4 LIKELY`.
+- The fuel number is coloured against the flag: green with a lap or more to
+  spare, yellow when it reaches with less, red when it is up to a lap short.
+  Further short it is white: a stop is planned anyway.
+- With no stop left, the big card no longer repeats the laps to the flag.
+
 ## 4.2.0 — 2026-12-15
 
 - Every lap count is the distance left, to one decimal: LAPS TO FLAG, the

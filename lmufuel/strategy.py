@@ -264,6 +264,9 @@ class StopPlan:
     # beyond the one in progress. The continuous form of
     # `latest_possible_stop - 1`, which is a whole number of crossings.
     laps_can_stay_out: float = 0.0
+    # Laps of driving in the tank from where you are now, this lap included:
+    # the same measure as `laps_of_driving_left`, so the two can be compared.
+    laps_of_fuel: float = 0.0
     is_last_stop: bool = False     # this stop can take you to the flag
     extra_lap_probability: float = 0.0
     extra_lap_covered: bool = False     # the recommended load includes it
@@ -952,6 +955,8 @@ def plan_stop(
         energy_to_finish=energy_to_finish,
         finishes_on_this_tank=finishes_on_this_tank,
         laps_can_stay_out=laps_can_stay_out,
+        laps_of_fuel=max(0.0, (fuel_now - settings.pit_lane_fuel)
+                         / settings.fuel_per_lap),
         extra_lap_probability=p_extra,
         extra_lap_covered=rec_laps > laps_to_flag and not rec_limited,
         recommended_limited=rec_limited,
@@ -1139,6 +1144,7 @@ def plan_fastest(**kwargs) -> StopPlan:
     # What the tank does is what it does at the burn you are on, not at the
     # one you are asked for: LAPS OF FUEL must not flatter a save not yet made.
     saving.laps_can_stay_out = plan.laps_can_stay_out
+    saving.laps_of_fuel = plan.laps_of_fuel
     saving.strategy = replace(sg, options=g.options, best=g.best,
                               now_per_lap=g.now_per_lap, save=g.save,
                               following_save=True, flat_stops=g.stops_left)

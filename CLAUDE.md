@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   689 tests. UI tests need a display and skip without one.
+tests/                   692 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -304,9 +304,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     (the owner, 15 Dec 2026), all through `render.laps_text` so they never differ
     by the part-lap. It was whole on the tile before, because the distance
     once read as a lap short - do not go back without asking. Lap NUMBERS
-    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. `stay_out_text`
-    is the same idea for CAN STAY OUT: `laps_can_stay_out` is the continuous
-    form of `latest_possible_stop - 1`.
+    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. LAPS OF FUEL
+    is `laps_of_fuel`, from here and this lap included, so it compares with
+    LAPS TO FLAG (the owner, 15 Dec 2026); `laps_can_stay_out` (beyond this lap,
+    the continuous `latest_possible_stop - 1`) only drives PIT NOW, the
+    timeline and the console. Its colour is `ui.fuel_colour`: green = a lap
+    or more to spare at the flag, yellow = less (as HOLD THE BURN), red = up
+    to a lap short (not while in the pits), white = further off.
 20. **Every lap count on screen is `recommended_laps`, never `laps_to_flag`.**
     The headline has always shown the count energy was taken for; the tile
     showed the bare expected one, and the two differ by one whenever there

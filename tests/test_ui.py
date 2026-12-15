@@ -255,7 +255,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertIn("waiting", self.app.lbl_advice.cget("text").lower())
         self.assertEqual(self.app.lbl_add.cget("text"), "--")
 
-    def live(self, my_fraction: float = 0.6):
+    def live(self, my_fraction: float = 0.6, fuel: float = 30.0):
         """A complete readout, built directly so the test is deterministic.
 
         `my_fraction` moves the car round the lap, which is what decides
@@ -267,7 +267,7 @@ class TestOverlayRenders(unittest.TestCase):
         plan = plan_stop(
             now=0.0, time_remaining=1800.0,
             leader=CarTiming(0.4, 208.0), me=CarTiming(my_fraction, 232.0),
-            fuel_now=30.0,
+            fuel_now=fuel,
             settings=FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0),
             mc_runs=200, seed=3,
         )
@@ -388,6 +388,16 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(hasattr(self.app, "tile_later"))
         self.assertFalse(hasattr(self.app, "tile_earlier"))
         self.assertFalse(hasattr(self.app, "lbl_margin"))
+
+    def test_no_stop_left_says_the_laps_once(self):
+        r = self.live(fuel=90.0)
+        self.app._render(r)
+        self.app.update()
+        self.assertEqual(self.app.lbl_laps.cget("text"), "")
+        val, cap = self.app.tile_stay
+        self.assertEqual(cap.cget("text"), "LAPS OF FUEL\nLEFT IN CAR")
+        self.assertGreater(float(val.cget("text")),
+                           float(self.app.tile_laps[0].cget("text")))
 
     def test_the_tile_row_is_four_across(self):
         self.app._render(self.live())

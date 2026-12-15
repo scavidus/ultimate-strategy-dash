@@ -698,7 +698,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_stops.cget("fg"), STRAT)
         self.assertEqual(app.lbl_advice.cget("text"), "NO STOP IF YOU SAVE")
         # The tile is the tank at today's burn - not "reaches the flag".
-        self.assertEqual(app.tile_stay[1].cget("text"), "LAPS OF FUEL")
+        self.assertEqual(app.tile_stay[1].cget("text"), "LAPS OF FUEL\nLEFT IN CAR")
         self.assertEqual(app.options_row.winfo_manager(), "pack")
 
     def test_a_tighter_save_limit_shows_fewer_cells(self):

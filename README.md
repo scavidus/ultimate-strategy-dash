@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.2.0.** What changed in each version:
+**Version 4.2.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -165,7 +165,8 @@ The window is laid out for a glance on a straight, top to bottom:
    stop's fill (below).
 3. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
    tenth like every lap count here: it falls all the way round the lap), laps
-   of fuel: how many more laps you can stay out, the tyres at the stop
+   of fuel (how far the tank goes, counted the same way: green with a lap to
+   spare at the flag, yellow with less, red up to a lap short), the tyres at the stop
    (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
    (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
    from the game's pit menu.
@@ -871,7 +872,7 @@ pit lane that is never entered still pushed a crossing past the flag.
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
 with it: **TO FINISH — NEED** and the %VE the rest of the race costs, with the
-laps still to run under it, and no RISKY column — there is no load to gamble
+litres under it, and no RISKY column — there is no load to gamble
 on. The figure covers the recommended lap count, so it carries the extra lap
 if one is still on the cards.
 

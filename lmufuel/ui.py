@@ -27,7 +27,7 @@ from .render import (advice, burn_too_high, fill_percent, ratio_advice,
                      fill_unit, laps_likely_text, laps_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
-                     stay_out_text,
+                     fuel_laps_text,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -316,6 +316,10 @@ ZONE_BAD = "#b0232f"
 ZONE_RISK = "#a07a0c"
 ZONE_OFF = "#3d4757"    # the bar before the lap count can be called
 
+# Said in full, on two lines (the owner, 15 Dec 2026): "laps to run to the flag",
+# "laps of fuel left in car".
+FLAG_CAPTION = "LAPS TO RUN\nTO FLAG"
+FUEL_CAPTION = "LAPS OF FUEL\nLEFT IN CAR"
 OPTION_CAPTIONS = ("FLAT OUT", "SAVE 1 LAP", "SAVE 2 LAPS")
 
 SAVE_COLOUR = {"save": STRAT, "flat": FG, "hold": RISKY, "impossible": DIM,
@@ -865,8 +869,8 @@ class Overlay(tk.Tk):
                    pady=self._pad(4, 4))
         for col in range(4):
             tiles.columnconfigure(col, weight=1, uniform="tile")
-        self.tile_laps = self._tile(tiles, 0, "LAPS TO FLAG")
-        self.tile_stay = self._tile(tiles, 1, "LAPS OF FUEL")
+        self.tile_laps = self._tile(tiles, 0, FLAG_CAPTION)
+        self.tile_stay = self._tile(tiles, 1, FUEL_CAPTION)
         self.tile_tyres = self._tile(tiles, 2, "TYRE CHANGE")
         self.tile_repair = self._tile(tiles, 3, "DAMAGE")
 
@@ -1136,8 +1140,8 @@ class Overlay(tk.Tk):
         self._set_waiting(status)
         self._show_live(False)
         self._set_advice(None, status)
-        self._set_tile(self.tile_laps, "--", "LAPS TO FLAG", DIM)
-        self._set_tile(self.tile_stay, "--", "LAPS OF FUEL", DIM)
+        self._set_tile(self.tile_laps, "--", FLAG_CAPTION, DIM)
+        self._set_tile(self.tile_stay, "--", FUEL_CAPTION, DIM)
         self._set_strategy(None, None)
         self._last_bar = None
         self.canvas.delete("all")
@@ -1180,8 +1184,8 @@ class Overlay(tk.Tk):
         self.lbl_add.config(text=fill_percent(headline), fg=col)
         self.lbl_litres.config(text=fill_second_line(headline, e) or "", fg=col)
         self.lbl_laps.config(
-            text=f"{to_run_text(p)} laps{' to run' if tip.to_finish else ''}",
-            fg=col)
+            # With no stop left it would only repeat the LAPS TO FLAG tile.
+            text="" if tip.to_finish else f"{to_run_text(p)} laps", fg=col)
         if tip.split:
             self.lbl_add_risky.config(text=fill_percent(p.fill_to_exact), fg=RISKY)
             self.lbl_litres_risky.config(
@@ -1199,25 +1203,21 @@ class Overlay(tk.Tk):
 
         # The count the load is for, matching the headline. When the expected
         # count is lower it is named too, rather than shown instead.
-        caption = "LAPS TO FLAG"
+        caption = FLAG_CAPTION
         if p.recommended_laps > p.laps_to_flag:
             # The tile's number is the covered count; the likely one is
             # named beside it. One line: two would cost the cards height.
-            caption += f"  >  {laps_likely_text(p)} likely"
+            caption = f"LAPS TO FLAG\n{laps_likely_text(p)} likely"
         self._set_tile(self.tile_laps, to_run_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
         g_ = getattr(p, "strategy", None)
         only_saving = g_ is not None and g_.only_if_saving
-        if p.finishes_on_this_tank and not only_saving:
-            self._set_tile(self.tile_stay, stay_out_text(p),
-                           "LAPS OF FUEL  >  FLAG", GOOD)
-        elif stay < 0.05:
+        if stay < 0.05 and (only_saving or not p.finishes_on_this_tank):
             # No caption: it says it all, and fills a quarter of the row.
             self._set_tile(self.tile_stay, "PIT NOW", "", BAD)
         else:
-            self._set_tile(self.tile_stay, stay_out_text(p),
-                           "LAPS OF FUEL",
-                           RISKY if stay < 1.0 else FG)
+            self._set_tile(self.tile_stay, fuel_laps_text(p),
+                           FUEL_CAPTION, fuel_colour(p, r.pit_stop))
 
         self._draw_bar(p, e)
         # Warnings only: a clean run shows no strip at all.
@@ -1702,6 +1702,27 @@ class Overlay(tk.Tk):
                       fill=WARN if frac > 0.82 else DIM, tags="earlier")
         c.create_text(w - 2, y, text=later, anchor="e", font=self.f_cap,
                       fill=colour if frac < 0.18 else DIM, tags="later")
+
+
+def fuel_colour(plan, in_pits: bool = False) -> str:
+    """LAPS OF FUEL against the flag (the owner, 15 Dec 2026).
+
+    Green: at least a lap to spare. Yellow: it reaches, with less than that -
+    the point where the burn pill says HOLD THE BURN. Red: up to a lap short,
+    so save or stop. Further off a stop is planned anyway: white, or yellow
+    when you cannot do another lap after this one.
+    """
+    g = getattr(plan, "strategy", None)
+    if plan.finishes_on_this_tank and not (g is not None and g.only_if_saving):
+        return RISKY if g is not None and g.spare_laps < 1.0 else GOOD
+    over = plan.laps_of_fuel - (plan.laps_of_driving_left + max(
+        0, plan.recommended_laps - plan.laps_to_flag))
+    if over >= 0.0:
+        return RISKY            # there, but into the reserve
+    # Not while the hose is in: the plan is held, and the shortage being fixed.
+    if over > -1.0 and not in_pits:
+        return BAD
+    return RISKY if plan.laps_can_stay_out < 1.0 else FG
 
 
 def pill_colour(plan) -> str:

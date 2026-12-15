@@ -85,6 +85,15 @@ def to_run_text(plan) -> str:
                                plan.laps_to_flag))
 
 
+def fuel_laps_text(plan) -> str:
+    """Laps in the tank from here, counted as LAPS TO FLAG is.
+
+    It used to leave out the lap in progress, and 16.7 LAPS OF FUEL stood
+    beside 16.8 LAPS TO FLAG with no stop needed (the owner, 15 Dec 2026).
+    """
+    return f"{max(getattr(plan, 'laps_of_fuel', 0.0), 0.0):.1f}"
+
+
 def stay_out_text(plan) -> str:
     """Laps of driving the energy still allows beyond the one in progress.
 

@@ -153,7 +153,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
    your own eyes, press l until it reads "stops N set".
 
    What you see: the %VE to take (huge) on the left, four tiles beside it
-   (laps to flag / can stay out / the two leader margins), the call in
+   (laps to flag / laps of fuel / tyres / damage), the call in
    colour across the bottom, and the margin bar.
 
    LAPS TO FLAG is the number of times you still cross the line - the lap

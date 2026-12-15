@@ -80,12 +80,12 @@ class TestThePracticeClock(unittest.TestCase):
 
 
 class TestTheOdds(unittest.TestCase):
-    def plan(self, remaining, timed):
+    def plan(self, remaining, timed, fuel=89.8):
         me = CarTiming(0.2017, 108.6)
         return plan_stop(
             now=1824.2, time_remaining=remaining,
             leader=me if timed else CarTiming(0.1256, 94.84, 2, 50.0),
-            me=me, fuel_now=89.8, sigma_leader=0.64, sigma_me=0.64,
+            me=me, fuel_now=fuel, sigma_leader=0.64, sigma_me=0.64,
             settings=FuelSettings(
                 fuel_per_lap=3.154, tank_capacity=100.0, reserve=1.0,
                 refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=28.0,
@@ -98,6 +98,17 @@ class TestTheOdds(unittest.TestCase):
         self.assertEqual(p.laps_to_flag, 17)
         self.assertTrue(p.distribution_available and p.finishes_on_this_tank)
 
+    def test_a_tank_that_reaches_the_flag_never_reads_short_of_it(self):
+        # 16.7 LAPS OF FUEL beside 16.8 LAPS TO FLAG, and NO STOP NEEDED: the
+        # fuel left out the lap in progress, the flag did not.
+        for fuel in (51.0, 53.0, 54.5, 56.0, 60.0, 89.8):
+            p = self.plan(1781.8, True, fuel)
+            to_flag = p.laps_of_driving_left + p.recommended_laps - p.laps_to_flag
+            if p.finishes_on_this_tank:
+                self.assertGreater(p.laps_of_fuel, to_flag, fuel)
+            self.assertAlmostEqual(p.laps_of_fuel, (fuel - 0.3) / 3.154, places=6)
+        self.assertTrue(p.finishes_on_this_tank)
+
     def test_a_long_practice_is_called_where_a_race_is_not(self):
         self.assertEqual(risk_label(self.plan(3575.8, False))[0],
                          "TOO EARLY TO TELL")
@@ -105,6 +116,19 @@ class TestTheOdds(unittest.TestCase):
         self.assertNotEqual(risk_label(p)[0], "TOO EARLY TO TELL")
         self.assertFalse(any("too far out" in n for n in p.notes))
         self.assertAlmostEqual(sum(p.lap_probabilities.values()), 1.0, places=6)
+
+    def test_the_fuel_is_coloured_by_how_it_reaches_the_flag(self):
+        from lmufuel.ui import BAD, FG, GOOD, RISKY, fuel_colour
+        # 16.8 laps to run at 3.154 a lap: 54 to the line with the reserve.
+        for spare, want in ((5.0, GOOD), (1.1, GOOD), (0.9, RISKY),
+                            (0.1, RISKY), (-0.6, BAD), (-0.9, BAD), (-3.0, FG)):
+            p = self.plan(1781.8, True, (16.7983 + spare) * 3.154 + 1.0)
+            self.assertEqual(p.laps_to_flag, 17)
+            self.assertEqual(fuel_colour(p), want, spare)
+            if spare >= 0:      # the same point as HOLD THE BURN
+                self.assertEqual(want == RISKY, p.strategy.hold_per_lap is not None)
+        short = self.plan(1781.8, True, (16.7983 - 0.6) * 3.154 + 1.0)
+        self.assertEqual(fuel_colour(short, in_pits=True), FG)
 
 
 class TestInTheApp(unittest.TestCase):

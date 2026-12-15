@@ -293,16 +293,19 @@ def reading_it(pdf: Pdf) -> None:
          "IN THE PITS: held from pit entry to pit exit.")
 
     pdf.subheading("The four tiles")
-    pdf.bullet("LAPS TO FLAG - the number of times you still cross the line, "
-               "the lap you are on included. It is the count you are carrying "
+    pdf.bullet("LAPS TO RUN TO FLAG - the distance left, the rest of the lap "
+               "you are on included. It is the count you are carrying "
                "energy for - the same one the big number shows - so when an "
                "extra lap is on the cards it is included, and the expected "
-               "count is named beside it as \"> 10.8 LIKELY\". "
+               "count is named under it as \"10.8 LIKELY\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
-    pdf.bullet("LAPS OF FUEL - laps of driving the energy still allows beyond "
-               "the one in progress, to a tenth, falling all the way round. "
-               "It reads > FLAG once the tank reaches the line.")
+    pdf.bullet("LAPS OF FUEL LEFT IN CAR - how far the tank goes from here, counted the same "
+               "way as LAPS TO FLAG, the lap you are on included. More fuel "
+               "than flag means you make it. Green: a lap or more to spare. "
+               "Yellow: you make it with less than that, or cannot do another "
+               "lap after this one before a stop. Red: up to a lap short, so "
+               "save or stop. White: a stop is planned anyway.")
     pdf.bullet("+13s 4 TYRES (or +5s 2 TYRES) or NO TYRE CHANGE - whether the stop is planned "
                "with a tyre change, and what that adds to it. Read "
                "from the game's pit menu, so set tyres there as usual. TYRES "
