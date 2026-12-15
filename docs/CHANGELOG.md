@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 4.3.0 — 2026-12-15
+
+- The second tile names what runs out first: `LAPS OF VE LEFT IN CAR` or
+  `LAPS OF FUEL LEFT IN CAR`, the same one the burn gauge shows. The number
+  was already counted on it. LMP2 and LMP3 always say FUEL.
+
 ## 4.2.1 — 2026-12-15
 
 - LAPS OF FUEL now includes the lap you are on, as LAPS TO FLAG does. It

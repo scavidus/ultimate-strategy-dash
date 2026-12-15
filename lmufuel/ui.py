@@ -27,7 +27,7 @@ from .render import (advice, burn_too_high, fill_percent, ratio_advice,
                      fill_unit, laps_likely_text, laps_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
-                     fuel_laps_text,
+                     fuel_laps_text, limit_name,
                      to_run_text, wrap_width)
 
 # Fallback wrap width, in pixels, before the window has been measured.
@@ -319,7 +319,7 @@ ZONE_OFF = "#3d4757"    # the bar before the lap count can be called
 # Said in full, on two lines (the owner, 15 Dec 2026): "laps to run to the flag",
 # "laps of fuel left in car".
 FLAG_CAPTION = "LAPS TO RUN\nTO FLAG"
-FUEL_CAPTION = "LAPS OF FUEL\nLEFT IN CAR"
+FUEL_CAPTION = "LAPS OF FUEL\nLEFT IN CAR"     # or VE: whichever runs out first
 OPTION_CAPTIONS = ("FLAT OUT", "SAVE 1 LAP", "SAVE 2 LAPS")
 
 SAVE_COLOUR = {"save": STRAT, "flat": FG, "hold": RISKY, "impossible": DIM,
@@ -859,6 +859,7 @@ class Overlay(tk.Tk):
         self.lbl_last_note = Pill(lrow, "", DIM, self.f_cap)
         self.lbl_last_note.pack(side="right")
         self._strategy_args = None
+        self._limit_name = "FUEL"
 
     def _build_tiles(self) -> None:
         """Four things worth a glance, in a row under the cards: the laps to
@@ -1210,6 +1211,10 @@ class Overlay(tk.Tk):
             caption = f"LAPS TO FLAG\n{laps_likely_text(p)} likely"
         self._set_tile(self.tile_laps, to_run_text(p), caption, count_colour)
         stay = p.laps_can_stay_out
+        # In the pits the number is held from the way in, so its name is too:
+        # the hose can change which of the two is short.
+        if not r.pit_stop:
+            self._limit_name = limit_name(e)
         g_ = getattr(p, "strategy", None)
         only_saving = g_ is not None and g_.only_if_saving
         if stay < 0.05 and (only_saving or not p.finishes_on_this_tank):
@@ -1217,7 +1222,8 @@ class Overlay(tk.Tk):
             self._set_tile(self.tile_stay, "PIT NOW", "", BAD)
         else:
             self._set_tile(self.tile_stay, fuel_laps_text(p),
-                           FUEL_CAPTION, fuel_colour(p, r.pit_stop))
+                           FUEL_CAPTION.replace("FUEL", self._limit_name),
+                           fuel_colour(p, r.pit_stop))
 
         self._draw_bar(p, e)
         # Warnings only: a clean run shows no strip at all.

@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   692 tests. UI tests need a display and skip without one.
+tests/                   694 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -304,7 +304,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     (the owner, 15 Dec 2026), all through `render.laps_text` so they never differ
     by the part-lap. It was whole on the tile before, because the distance
     once read as a lap short - do not go back without asking. Lap NUMBERS
-    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. LAPS OF FUEL
+    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. LAPS OF VE/FUEL
+    (`render.limit_name`: the limiting one, as the gauge; held in the pits)
     is `laps_of_fuel`, from here and this lap included, so it compares with
     LAPS TO FLAG (the owner, 15 Dec 2026); `laps_can_stay_out` (beyond this lap,
     the continuous `latest_possible_stop - 1`) only drives PIT NOW, the

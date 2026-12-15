@@ -698,7 +698,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_stops.cget("fg"), STRAT)
         self.assertEqual(app.lbl_advice.cget("text"), "NO STOP IF YOU SAVE")
         # The tile is the tank at today's burn - not "reaches the flag".
-        self.assertEqual(app.tile_stay[1].cget("text"), "LAPS OF FUEL\nLEFT IN CAR")
+        self.assertEqual(app.tile_stay[1].cget("text"), "LAPS OF VE\nLEFT IN CAR")
         self.assertEqual(app.options_row.winfo_manager(), "pack")
 
     def test_a_tighter_save_limit_shows_fewer_cells(self):
@@ -1221,6 +1221,16 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertAlmostEqual(ratio_advice(p, both(menu=None, fuel=50.0, **burn)), 0.99)
         # No stop to come: no menu to set it in.
         self.assertIsNone(ratio_advice(plan(96.0, 1500.0), both(menu=0.95, **burn)))
+
+    def test_the_tile_names_what_runs_out_first(self):
+        from lmufuel.render import limit_name
+        self.assertEqual(limit_name(both(energy=60.0, fuel=62.0)), "VE")
+        self.assertEqual(limit_name(both(energy=60.0, fuel=50.0)), "FUEL")
+        self.assertEqual(limit_name(estimate()), "VE")     # litres not measured
+        for unit in ("L", "% tank"):                       # no VE in the car
+            e = both()
+            e.limit_unit = unit
+            self.assertEqual(limit_name(e), "FUEL")
 
     def test_the_plan_runs_on_whichever_is_shorter(self):
         def readout(fuel):

@@ -243,7 +243,7 @@ def reading_it(pdf: Pdf) -> None:
                "costs 0.4 s a lap), from published lift-and-coast guidance "
                "rather than your car, until you time your own. When saving is "
                "fastest, the stops, timeline and fills all follow the saving "
-               "plan; a save that takes no stop away is greyed. LAPS OF FUEL "
+               "plan; a save that takes no stop away is greyed. LAPS OF VE "
                "stays at the burn you are on now, and a save that removes "
                "your last stop reads NO STOP IF YOU SAVE, in blue. The last "
                "cell is the most saving you allow (fuel_save_max_laps).")
@@ -300,7 +300,8 @@ def reading_it(pdf: Pdf) -> None:
                "count is named under it as \"10.8 LIKELY\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
-    pdf.bullet("LAPS OF FUEL LEFT IN CAR - how far the tank goes from here, counted the same "
+    pdf.bullet("LAPS OF VE (or FUEL) LEFT IN CAR - whichever runs out first, and how "
+               "far it takes you from here, counted the same "
                "way as LAPS TO FLAG, the lap you are on included. More fuel "
                "than flag means you make it. Green: a lap or more to spare. "
                "Yellow: you make it with less than that, or cannot do another "

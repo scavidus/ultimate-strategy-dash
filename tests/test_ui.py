@@ -395,9 +395,19 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update()
         self.assertEqual(self.app.lbl_laps.cget("text"), "")
         val, cap = self.app.tile_stay
-        self.assertEqual(cap.cget("text"), "LAPS OF FUEL\nLEFT IN CAR")
+        self.assertEqual(cap.cget("text"), "LAPS OF VE\nLEFT IN CAR")
         self.assertGreater(float(val.cget("text")),
                            float(self.app.tile_laps[0].cget("text")))
+
+    def test_the_name_of_the_limit_is_held_in_the_pits(self):
+        r = self.live()
+        self.app._render(r)
+        r.pit_stop, r.estimate.limit_unit = True, "L"
+        self.app._render(r)
+        self.assertIn("LAPS OF VE", self.app.tile_stay[1].cget("text"))
+        r.pit_stop = False
+        self.app._render(r)
+        self.assertIn("LAPS OF FUEL", self.app.tile_stay[1].cget("text"))
 
     def test_the_tile_row_is_four_across(self):
         self.app._render(self.live())

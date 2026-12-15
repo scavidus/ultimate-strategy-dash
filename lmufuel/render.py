@@ -85,6 +85,19 @@ def to_run_text(plan) -> str:
                                plan.laps_to_flag))
 
 
+def limit_name(est) -> str:
+    """What runs out first in this car: "VE" or "FUEL".
+
+    The laps in the tank are already counted on it (`app` plans on the lesser
+    of the two); this names it, by the rule the burn gauge uses.
+    """
+    from .energy import stint_limit
+    if getattr(est, "limit_unit", "%VE") != "%VE":
+        return "FUEL"                   # LMP2, LMP3: no virtual energy
+    by = stint_limit(est)
+    return "FUEL" if by is not None and by.by_fuel else "VE"
+
+
 def fuel_laps_text(plan) -> str:
     """Laps in the tank from here, counted as LAPS TO FLAG is.
 

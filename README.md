@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.2.1.** What changed in each version:
+**Version 4.3.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -165,7 +165,7 @@ The window is laid out for a glance on a straight, top to bottom:
    stop's fill (below).
 3. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
    tenth like every lap count here: it falls all the way round the lap), laps
-   of fuel (how far the tank goes, counted the same way: green with a lap to
+   of VE or fuel, whichever runs out first (how far it goes, counted the same way: green with a lap to
    spare at the flag, yellow with less, red up to a lap short), the tyres at the stop
    (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
    (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
@@ -206,7 +206,7 @@ Three questions, answered all race long, drawn rather than written:
   the timeline, the fill and the last-stop fill are planned at the saving
   burn, so a one-stop save shows one stop, not "full tank + 1 more". Hit the
   burn on the gauge, or the plan does not hold. Two things stay honest about
-  that: **LAPS OF FUEL is always the tank at the burn you are on now**, and
+  that: **LAPS OF VE (or FUEL) LEFT IN CAR is always the tank at the burn you are on now**, and
   when the save removes your last stop the screen says **`NO STOP IF YOU
   SAVE`** in blue, never a plain "no stop needed".
 
