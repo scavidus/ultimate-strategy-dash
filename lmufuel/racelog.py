@@ -156,6 +156,9 @@ class RaceLog:
         snap = r.snapshot
         if snap is not None:
             out["track"] = snap.track_name
+            # Damage: what the game says it takes, and what the menu is set to.
+            out["repair_s"] = snap.repair_seconds
+            out["repair_set"] = snap.repair_choice
         p = r.plan
         if p is not None:
             end = p.race_end

@@ -191,6 +191,9 @@ class FuelSettings:
     refuel_overhead: float = 0.0      # seconds of crew work either side of the fill
     pit_lane_loss: float = 40.0       # seconds lost in the lane, service excluded
     other_service_time: float = 0.0   # tyres / other service, after the fuel
+    # Damage repair, at the NEXT stop only: the car is whole after it. On top
+    # of the fuel and the tyres, as the game's own stop estimate adds it up.
+    repair_time: float = 0.0
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
     pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
     # How far the lane time may be off, one sigma, in seconds. It goes into
@@ -500,7 +503,8 @@ def stop_chain(laps_to_flag: int, first_at: int, fuel_at_first: float,
     """
     arrival = max(fuel_at_first, 0.0)
     _, stationary = service_time(first_add, s)
-    chain = [ChainStop(first_at, arrival, first_add, s.pit_lane_loss + stationary)]
+    chain = [ChainStop(first_at, arrival, first_add,
+                       s.pit_lane_loss + stationary + s.repair_time)]
     if s.tank_capacity <= 0:
         return chain            # no tank size: nothing to say when it runs out
     level = min(s.tank_capacity, arrival + first_add)
@@ -673,7 +677,8 @@ def plan_stop(
     laps_before_stop = max(1, int(laps_before_stop))
 
     notes: list[str] = []
-    pit_loss = settings.pit_lane_loss + settings.other_service_time
+    pit_loss = (settings.pit_lane_loss + settings.other_service_time
+                + settings.repair_time)
     race_end = None
     add = needed = 0.0
     tank_limited = False
@@ -729,7 +734,10 @@ def plan_stop(
     # That is the other end of the race - nearly dry, a lap still owed, where
     # "you must stop" and "the stop needs no fuel" are both true at once and
     # the timeline has to pick the reading that does not call it done.
-    phantom = add <= 0 and no_stop.my_laps_remaining > laps_to_flag
+    # Not with a repair booked: that stop is made, fuel or no fuel, and a long
+    # repair can itself take away the lap the fuel was for.
+    phantom = (add <= 0 and settings.repair_time <= 0
+               and no_stop.my_laps_remaining > laps_to_flag)
     if not stopping or phantom:
         race_end, stopping, pit_loss = no_stop, False, 0.0
         delays = {}
@@ -746,6 +754,16 @@ def plan_stop(
         bare_end = timeline(stop_delays(laps_to_flag, laps_before_stop,
                                         fuel_at_stop, add, bare))
         cover_laps = max(laps_to_flag, bare_end.my_laps_remaining)
+    # The same for a repair called off on the way in, or over sooner than the
+    # game said: that can be a lap or more. Only where the tank has room - a
+    # full tank is not short of anything because a repair might not happen.
+    if stopping and settings.repair_time > 0:
+        bare = replace(settings, other_service_time=0.0, repair_time=0.0)
+        bare_end = timeline(stop_delays(laps_to_flag, laps_before_stop,
+                                        fuel_at_stop, add, bare))
+        laps = bare_end.my_laps_remaining
+        if not _add_for(laps, laps_before_stop, fuel_at_stop, settings)[2]:
+            cover_laps = max(cover_laps, laps)
 
     refuel_time, stop_time = service_time(add, settings)
 
@@ -824,6 +842,7 @@ def plan_stop(
             rec_add, _, rec_limited = _add_for(
                 rec_laps, laps_before_stop, fuel_at_stop, settings)
     refuel_time, stop_time = service_time(add, settings)
+    stop_time += settings.repair_time
 
     def fill_level(extra: float) -> float:
         level = max(fuel_at_stop, 0.0) + extra
@@ -972,6 +991,11 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             return distance(laps_k) - budget(0) / b, target
         return s.tank_capacity / target - s.tank_capacity / b, target
 
+    # Saving the last stop away also leaves the damage unrepaired. That is
+    # not time won: what the damage costs a lap is not known here, so the
+    # repair must never be what makes skipping the stop look fastest.
+    unrepaired = s.repair_time if stops_left else 0.0
+
     options: tuple = ()
     best = 0
     if s.tank_capacity > 0 and b > 0:
@@ -985,6 +1009,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             saved_pct = max(0.0, 1.0 - target / b) * 100.0
             laps = distance(rec_laps)
             gain = sum(delays.values()) - sum(delays[c] for c in ordered[:k])
+            if k == 0:
+                gain -= unrepaired
             return saved_pct * save_cost * laps - gain
 
         # Flat out, one lap a stint, and the most you allow (max_save_laps,
@@ -1023,7 +1049,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             now_per_lap=b, save_fraction=max(0.0, 1.0 - target / b),
             laps_per_stint=max(0.0, stretch),
             feasible=target > 0 and stretch <= max_save_laps + 1e-9,
-            gain_seconds=sum(delays.values()) - sum(kept.values()),
+            gain_seconds=(sum(delays.values()) - sum(kept.values())
+                          - (unrepaired if k == 0 else 0.0)),
         )
 
     last = None

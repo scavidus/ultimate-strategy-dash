@@ -22,7 +22,8 @@ from . import __version__
 from .app import Engine, Readout
 from .config import Config
 from .energy import stint_limit
-from .render import (advice, burn_too_high, fill_percent, ratio_advice, fill_second_line,
+from .render import (advice, burn_too_high, fill_percent, ratio_advice,
+                     repair_text, fill_second_line,
                      fill_unit, laps_covered_text, laps_likely_text,
                      lap_number, margin_position, ratio_view, risk_label,
                      chance_label, fastest_title, option_name, save_title,
@@ -690,6 +691,9 @@ class Overlay(tk.Tk):
         self.lbl_risk = Pill(bar, "", DIM, self.f_cap, under=BG)
         self.lbl_risk.pack(side="left", padx=self._pad(6) if sim
                            else self._pad(12, 6), pady=self._pad(6))
+        # Damage, only when there is some: what the repair adds to the stop.
+        self.lbl_repair = Pill(bar, "", WARN, self.f_cap, under=BG)
+        self.lbl_repair.pack(side="left", padx=self._pad(4))
         close = self._label(bar, "✕", self.f_cap, DIM, bg=BG, cursor="hand2")
         close.pack(side="right", padx=self._pad(12))
         close.bind("<Button-1>", lambda e: self._quit())
@@ -1110,6 +1114,7 @@ class Overlay(tk.Tk):
         """The lane time in force, in the title bar, whatever the state."""
         self._set_ratio(r.estimate, r.plan if r.ok else None)
         self._set_tyres(r)
+        self._pill(self.lbl_repair, repair_text(r.snapshot) or "", WARN)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")
             return

@@ -75,7 +75,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   656 tests. UI tests need a display and skip without one.
+tests/                   677 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -225,6 +225,19 @@ These were each arrived at the hard way. Do not relax them without asking.
    (`strategy.stop_delays`), capped at the fewest stops the fuel aboard now
    needs - counting a stop that never comes under-fuels by a lap. Replayed
    against the September logs, SAFE reached the true flag in every frame.
+   **Damage repair (15 Dec 2026).** `GET /rest/strategy/pitstop-estimate`
+   `damage` = seconds for the damage on the car (others recorded 30 for a
+   body knock, 113-130 with bent suspension; adds to fuel and tyres; up to
+   5 s random delay on top, unannounced) -> `Snapshot.repair_seconds`. The
+   menu's `DAMAGE:` row ("N/A" / Do Not Repair / Repair Body / Repair All)
+   -> `repair_choice`. `Snapshot.repair_booked` is what the stop will do.
+   `FuelSettings.repair_time` is charged ONCE, at the next stop - never put
+   it in `other_service_time`, which is every stop. A pending penalty zeroes
+   the estimate: the last figure is kept. A repair-only stop is not
+   `phantom`. SAFE covers the repair being called off only where the tank
+   has room. Skipping the last stop never counts the repair as time gained.
+   `ServiceLearner` drops any visit with a repair. Pill: `render.repair_text`.
+   From other projects' recordings, NOT yet seen on the owner's game.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, blue = strategy (a stop that
    saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
@@ -556,6 +569,10 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   Glen, because sampling that coarse under-counts the stationary time. Live,
   at 4 Hz, it should land on ~30 s: confirm against `learned.json` after the
   next race there.
+- **Repair time is unverified live.** After a race with damage, compare
+  `repair_s`/`repair_set` with `stop_note` (`service` less tyres against
+  `repair`) in the race log. Unknown: whether `damage` follows Repair Body /
+  Do Not Repair, or is always the full repair.
 - The refuel-rate learner has only been validated against the simulator.
 - Sim: `SimSource` cars refuel to 100%; fine for rehearsal, not a fuel model.
 - `cmd_discover` truncates the raw dump at 60 000 characters, which on a

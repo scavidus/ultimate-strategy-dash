@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 3.3.0.** What changed in each version:
+**Version 3.4.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -461,8 +461,8 @@ guessing, so a failed check means "fix this", not "it silently lied".
 It also prints the pit menu pages in full, after a list of every field in them
 that mentions repairs or damage, and saves a timestamped copy of those pages
 (`dump\pitmenu-<date>-<time>.json`). Run it once with damage on the car and
-once without, and comparing the two shows whether the game reports a repair
-time. The app does not use one yet.
+once without: the stop estimate in it holds the repair time the app uses
+(see *Damage repairs*), and the two copies show whether it reads right.
 
 ## Using it during a race
 
@@ -657,12 +657,33 @@ none.
   measured, then the median of those. A tyre change is measured as the time
   the car stands still after its fuelling and overhead; a stop counts as one
   when that is at least 3 s. Stops taking under 5 units (penalties) or
-  standing over 120 s (repairs) are ignored.
+  standing over 120 s are ignored, and so is any stop with a repair in it.
 - The **fuel** still covers the stop turning out short — if you change your
   mind and skip the tyres, you rejoin earlier and may owe a lap more, and
   SAFE already has it.
 - One more lap of fuel costs its flow time with tyres as well as without:
   the tyres come after the fuel, so they hide none of it.
+
+**Damage repairs.** When the car is damaged, a yellow pill in the title bar
+says what the next stop will do about it:
+
+| Pill | Means |
+| --- | --- |
+| `REPAIR ALL +113s` | The pit menu is set to repair everything; this much is in the plan |
+| `REPAIR BODY +30s` | Set to repair the body only |
+| `DAMAGE - NO REPAIR SET` | The car is damaged and the menu says do not repair; nothing is charged |
+| `REPAIR +30s` | The pit menu cannot be read; the game's repair time is in the plan |
+| `REPAIR ALL - TIME UNKNOWN` | A repair is set but the game has not said how long it takes; nothing is charged |
+
+The seconds are the game's own estimate for the damage on the car, read
+every two seconds. They are charged once, at the next stop, on top of fuel
+and tyres. The crew can take up to about 5 s longer: the game adds a random
+delay it does not announce. A long repair can take a lap off your race, so
+EXACT drops; SAFE still covers the lap you would owe if you call the repair
+off, when the tank has room for it. With no stop left to make, the bottom
+strip says what coming in for the repair would cost. Whether a repair is
+worth it is your call: the app does not know what the damage costs you a lap.
+`practice.bat --damage 30` rehearses it with 30 s of damage.
 
 With `t` it is off by default and not saved, because it is your decision on the day,
 and a stop planned too short only ever makes the app ask for more fuel, never
@@ -869,6 +890,10 @@ leader's next crossing` in the strip while it does.
   tool and have not been checked against a live game here yet; if the tile
   says `T TO SWITCH` with the game running, they differ — run
   `discover.bat` and the pit menu pages it saves will show how.
+- The repair time (`damage` in the game's stop estimate) and the pit menu's
+  `DAMAGE` row are as other open-source LMU tools recorded them, and have not
+  been checked against a live game here yet. Not known: whether the seconds
+  change when the menu goes from repair all to repair body.
 - If the leader retires or is passed, the app follows whoever is P1 now.
 - It does not touch the game: it reads telemetry and does arithmetic. Setting
   the energy in the pit menu is still yours to do.

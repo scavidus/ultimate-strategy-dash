@@ -53,6 +53,15 @@ GARAGE_PATHS = [
 # /rest/garage/PitMenu/loadPitMenu, changes the menu, and this app never
 # calls it - nor GETs it, as it once did while hunting for the fuel ratio.
 PIT_MENU_PATH = "/rest/garage/PitMenu/receivePitMenu"
+# How long the next stop's jobs take, in seconds, as the game works it out:
+# {"damage": 113.4, "fuel": 5.2, "tires": 4.5, "ve": 5.0, "penalties": 0.0,
+# "total": 120.0, ...}. Read-only. "damage" is 30 for a knock to the body and
+# grows past 100 with bent suspension. With a penalty pending every service
+# figure reads 0, because that stop is only the penalty.
+PIT_ESTIMATE_PATH = "/rest/strategy/pitstop-estimate"
+MAX_REPAIR_SECONDS = 3600.0
+# How long the last repair figure stands when the game stops answering.
+REPAIR_KEEP_SECONDS = 15.0
 TYRE_CORNERS = ("FL", "FR", "RL", "RR")
 NO_CHANGE_TEXTS = {"nochange", "na", "none", ""}
 
@@ -101,6 +110,50 @@ def tyres_in_pit_menu(rows: Any) -> Optional[int]:
     if all_round is not None:
         return 0 if _norm(all_round) in NO_CHANGE_TEXTS else 4
     return None
+
+
+def repair_in_pit_menu(rows: Any) -> Optional[str]:
+    """What the pit menu's DAMAGE row is set to, or None if unreadable.
+
+    The row holds only "N/A" on an undamaged car and "Do Not Repair" /
+    "Repair Body" / "Repair All" on a damaged one. An unknown wording is
+    None, never a guess.
+    """
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+            continue
+        if _norm(row["name"]) != "damage":
+            continue
+        choice = _row_choice(row)
+        if choice is None:
+            return None
+        text = _norm(choice)
+        if text == "na":
+            return "clean"
+        if "not" in text:
+            return "none"
+        if "all" in text:
+            return "all"
+        return "body" if "body" in text else None
+    return None
+
+
+def parse_pit_estimate(data: Any) -> Optional[tuple[float, float]]:
+    """(repair seconds, penalty seconds) from the stop estimate, or None."""
+    if not isinstance(data, dict):
+        return None
+    out = []
+    for key in ("damage", "penalties"):
+        v = data.get(key, 0.0 if key == "penalties" else None)
+        if (isinstance(v, bool) or not isinstance(v, (int, float))
+                or not 0.0 <= v <= MAX_REPAIR_SECONDS):
+            return None
+        out.append(float(v))
+    return out[0], out[1]
+
+
 # Key names the ratio has appeared under.
 FUEL_RATIO_KEYS = [
     "fuelRatio", "fuel_ratio", "FUEL RATIO", "fuelratio",
@@ -121,9 +174,9 @@ REPAIR_WORDS = ("repair", "damage", "dent", "detach", "broken", "bodywork",
 def find_repair_fields(obj: Any, path: str = "", _depth: int = 0) -> list:
     """Every (where, value) in a JSON tree whose key or name is about repairs.
 
-    The pit menu's own screen shows repair choices, so if the game times a
-    repair anywhere it is most likely here. Nothing reads these yet: they
-    are listed for a person to compare a damaged car against a clean one.
+    The app itself reads two: "damage" in the stop estimate and the pit
+    menu's DAMAGE row. The rest are listed for a person to compare a damaged
+    car against a clean one.
     """
     hits: list = []
     if _depth > 10:
@@ -367,6 +420,11 @@ class LmuRestSource(TelemetrySource):
         self.pit_menu_tyres: Optional[int] = None
         self._menu_at = -1e9
         self._menu_backoff = 3.0
+        self.repair_choice: Optional[str] = None
+        self.repair_seconds: Optional[float] = None
+        self._repair_at = -1e9          # last asked
+        self._repair_ok_at = -1e9       # last answered
+        self._repair_backoff = 2.0
         self._ve_scale = PercentScale()
         self._fuel_reading = "unknown"   # how the fuel field was interpreted
         self.session_keys: list = []
@@ -531,19 +589,55 @@ class LmuRestSource(TelemetrySource):
         if now - self._menu_at < interval:
             return self.pit_menu_tyres
         self._menu_at = now
+        rows = None
         try:
-            found = tyres_in_pit_menu(self.get(PIT_MENU_PATH))
+            rows = self.get(PIT_MENU_PATH)
         except urllib.error.HTTPError as exc:
             exc.close()
-            found = None
         except Exception:
-            found = None
+            pass
+        found = tyres_in_pit_menu(rows)
+        self.repair_choice = repair_in_pit_menu(rows)
         if found is None:
             self._menu_backoff = min(self._menu_backoff * 2, 60.0)
         else:
             self._menu_backoff = 3.0
         self.pit_menu_tyres = found
         return found
+
+    def refresh_repair(self, now: float, in_pits: bool = False) -> Optional[float]:
+        """Seconds the game says the damage takes to repair; None if unknown.
+
+        Asked every 2 s, every second in the pits, and less and less often
+        while it does not answer. One missed answer does not drop a repair
+        from the plan: the last figure stands for a quarter of a minute. Nor
+        does a pending penalty, which zeroes every service figure although
+        the damage is still there.
+        """
+        interval = 1.0 if in_pits else 2.0
+        if self.repair_seconds is None:
+            interval = max(interval, self._repair_backoff)
+        if now - self._repair_at < interval:
+            return self.repair_seconds
+        self._repair_at = now
+        found = None
+        try:
+            found = parse_pit_estimate(self.get(PIT_ESTIMATE_PATH))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+        except Exception:
+            pass
+        if found is None:
+            if now - self._repair_ok_at > REPAIR_KEEP_SECONDS:
+                self.repair_seconds = None
+                self._repair_backoff = min(self._repair_backoff * 2, 60.0)
+            return self.repair_seconds
+        self._repair_ok_at = now
+        self._repair_backoff = 2.0
+        damage, penalties = found
+        if damage > 0 or penalties <= 0:
+            self.repair_seconds = damage
+        return self.repair_seconds
 
     def refresh_fuel_ratio(self, now: float,
                            in_pits: bool = False) -> Optional[float]:
@@ -635,6 +729,7 @@ class LmuRestSource(TelemetrySource):
                 break
         ratio = self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
         menu_tyres = self.refresh_pit_menu(time.monotonic(), in_pits=in_pits)
+        repair = self.refresh_repair(time.monotonic(), in_pits=in_pits)
 
         # Fuel and energy. Builds differ on whether these come back as a
         # fraction (0-1) or a percentage (0-100), so both are normalised.
@@ -676,6 +771,8 @@ class LmuRestSource(TelemetrySource):
             fuel_is_reported=fuel_reported,
             fuel_ratio=ratio,
             pit_menu_tyres=menu_tyres,
+            repair_seconds=repair,
+            repair_choice=self.repair_choice,
             cars=cars,
             source="rest",
         )
@@ -744,7 +841,8 @@ class LmuRestSource(TelemetrySource):
             if isinstance(spec, str) and spec.strip():
                 out["swagger_html"] = path
 
-        for path in STANDINGS_PATHS + SESSION_PATHS + GARAGE_PATHS:
+        pit_pages = GARAGE_PATHS + [PIT_ESTIMATE_PATH]
+        for path in STANDINGS_PATHS + SESSION_PATHS + pit_pages:
             try:
                 out["endpoints"][path] = self.get(path)
             except urllib.error.HTTPError as exc:
@@ -755,10 +853,10 @@ class LmuRestSource(TelemetrySource):
 
         # The pit menu pages, kept whole and apart from the standings, which
         # are long enough to push them out of a truncated print.
-        out["pit_menu"] = {p: out["endpoints"][p] for p in GARAGE_PATHS}
+        out["pit_menu"] = {p: out["endpoints"][p] for p in pit_pages}
         out["repair_fields"] = [
             (path, where, value)
-            for path in GARAGE_PATHS
+            for path in pit_pages
             if not isinstance(out["pit_menu"][path], str)
             for where, value in find_repair_fields(out["pit_menu"][path])]
 

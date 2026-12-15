@@ -961,7 +961,8 @@ class Estimator:
         self.refuel.update(snap.session_elapsed, level, me.in_pits)
         self.service.update(snap.session_elapsed, level, me.in_pits,
                             me.laps_completed, me.lap_distance,
-                            self.refuel.max_plausible)
+                            self.refuel.max_plausible,
+                            repair=snap.repair_booked)
         self.lane.update(snap.session_elapsed, me.laps_completed,
                          me.lap_fraction(snap.track_length), me.lap_distance,
                          me.in_pits, self._tracker(me.slot_id).pace)

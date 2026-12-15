@@ -624,6 +624,19 @@ def assumptions(pdf: Pdf) -> None:
         "race starts from your own crew's figure rather than the config's "
         "13 s.")
 
+    pdf.subheading("Damage repairs")
+    pdf.para(
+        "With damage on the car, a yellow pill in the title bar says what "
+        "the next stop does about it: REPAIR ALL +113s, REPAIR BODY +30s, or "
+        "DAMAGE - NO REPAIR SET when the pit menu says to leave it. The "
+        "seconds are the game's own estimate. They are charged once, at the "
+        "next stop, on top of the fuel and the tyres; the crew can take up "
+        "to about 5 s longer. A long repair can take a lap off your race, "
+        "but SAFE still covers the lap you would owe if you call it off, "
+        "when the tank has room. Whether it is worth repairing is your "
+        "call: the app does not know what the damage costs you a lap. Stops "
+        "with repairs are never learned as tyre changes.")
+
     pdf.subheading("Every stop is counted")
     pdf.para(
         "In a race one more stint cannot cover, the stops after this one are "

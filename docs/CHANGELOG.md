@@ -10,6 +10,24 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 3.4.0 — 2026-12-15
+
+- Damage repair time. When the car is damaged, a yellow pill in the title
+  bar says what the repair adds to the next stop (`REPAIR ALL +113s`). The
+  seconds are the game's own. `REPAIR BODY` follows the pit menu, and
+  `DAMAGE - NO REPAIR SET` means the menu is set to leave the damage.
+- The repair is in the plan: once, at the next stop, on top of the fuel and
+  the tyres. A long one can take a lap off your race. SAFE still covers the
+  lap you would owe if the repair is called off, when the tank has room.
+- With no stop left to make, the bottom strip says what coming in for the
+  repair would cost.
+- Saving fuel to skip the last stop no longer counts the repair you would
+  also skip as time won.
+- A stop with repairs is never learned as your tyre change time.
+- The race log records the repair time, the menu's choice and how long the
+  stop really took. `discover` also saves the game's stop estimate.
+- Practice: `practice.bat --damage 30` starts with 30 s of damage.
+
 ## 3.3.0 — 2026-12-14
 
 - On the last stint the burn gauge's centre line is the most you can burn

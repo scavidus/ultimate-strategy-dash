@@ -192,6 +192,22 @@ def ratio_advice(plan, est) -> Optional[float]:
     return needed if limit.by_fuel else None
 
 
+def repair_text(snap) -> Optional[str]:
+    """The damage repair for the title bar, or None with nothing to repair.
+
+    "REPAIR ALL +113s" is in the plan; "DAMAGE - NO REPAIR SET" is not.
+    Plain "REPAIR" when the menu has not said which it is.
+    """
+    choice = getattr(snap, "repair_choice", None)
+    if choice == "none":
+        return "DAMAGE - NO REPAIR SET"
+    booked = getattr(snap, "repair_booked", None)
+    if booked is None:
+        return None
+    what = {"all": "REPAIR ALL", "body": "REPAIR BODY"}.get(choice, "REPAIR")
+    return f"{what} +{booked:.0f}s" if booked > 0 else f"{what} - TIME UNKNOWN"
+
+
 def limit_warnings(plan, est) -> list[str]:
     """What to say in the strip about fuel against energy."""
     from .energy import stint_limit
@@ -730,6 +746,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     out.append(f"  At the stop {p.fuel_at_stop:.1f} %"
                f"{litres(p.fuel_at_stop)}"
                f"   stop {p.stop_time:.0f}s ({rate_note})")
+    repair = repair_text(getattr(r, "snapshot", None))
+    if repair:
+        out.append(f"  {repair}")
     if r.pit_lane_text:
         out.append(f"  Pit lane {r.pit_lane_text}   (lost per stop: "
                    f"{p.pit_loss:.0f}s with the service)")

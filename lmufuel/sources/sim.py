@@ -41,6 +41,7 @@ class SimCar:
     refuelling: bool = False
     refuel_target: float = VE_FULL
     pit_lane_time: float = 45.0
+    repair: float = 0.0        # seconds of damage, fixed at the next stop
     refuel_rate: float = DEFAULT_REFUEL_RATE   # %VE per second
     rng: random.Random = field(default_factory=random.Random)
 
@@ -57,6 +58,7 @@ class SimCar:
                     self.refuelling = False
             if self.pit_timer <= 0 and not self.refuelling:
                 self.in_pits = False
+                self.repair = 0.0
             return
 
         self.lap_elapsed += dt
@@ -77,7 +79,7 @@ class SimCar:
                 self.stops_completed += 1
                 self.refuelling = True
                 self.refuel_target = VE_FULL
-                self.pit_timer = self.pit_lane_time
+                self.pit_timer = self.pit_lane_time + self.repair
                 self.last_lap_time = self.lap_target * 1.4   # in-lap looks slow
                 break
 
@@ -114,7 +116,8 @@ class SimSource(TelemetrySource):
                  start_at: float = 0.0, seed: int = 4, track_length: float = 13626.0,
                  track_name: str = "Circuit de la Sarthe (simulated)",
                  fuel_ratio: float = 0.83,
-                 player_energy: Optional[float] = None) -> None:
+                 player_energy: Optional[float] = None,
+                 repair_seconds: float = 0.0) -> None:
         self.duration = duration
         self.speed = speed
         self.track_length = track_length
@@ -157,6 +160,8 @@ class SimSource(TelemetrySource):
                 c.stops_completed = int(c.laps_completed // stint)
             if c.is_player and player_energy is not None:
                 c.energy = player_energy
+            if c.is_player:
+                c.repair = repair_seconds
 
     def read(self) -> Optional[Snapshot]:
         now = time.monotonic()
@@ -189,6 +194,8 @@ class SimSource(TelemetrySource):
             fuel_capacity=VE_FULL * self.fuel_ratio,
             virtual_energy=me.energy,
             fuel_ratio=self.fuel_ratio,
+            repair_seconds=me.repair,
+            repair_choice="all" if me.repair > 0 else "clean",
             cars=cars,
             source="sim",
             clock_scale=self.speed,

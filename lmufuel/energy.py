@@ -440,6 +440,8 @@ class ServiceLearner:
     _low: Optional[tuple[float, float]] = None
     _high: Optional[tuple[float, float]] = None
     _teleported: bool = False
+    # Repair seconds booked for this visit; None when no repair was.
+    _repair: Optional[float] = None
 
     def __post_init__(self) -> None:
         self.samples = deque(maxlen=self.window)
@@ -451,13 +453,18 @@ class ServiceLearner:
 
     def update(self, session_time: float, level: Optional[float], in_pits: bool,
                lap: int, metres: float, max_rate: float,
-               overhead: float = DEFAULT_REFUEL_OVERHEAD) -> None:
+               overhead: float = DEFAULT_REFUEL_OVERHEAD,
+               repair: Optional[float] = None) -> None:
         if level is None or session_time <= 0:
             return
         if not in_pits:
             self._flush(overhead)
             self.new_session()
+            self._repair = repair
             return
+        # The most seen this visit: it falls to nothing once the work is done.
+        if repair is not None:
+            self._repair = max(self._repair or 0.0, repair)
         if self._prev is not None:
             dt = session_time - self._prev[0]
             if dt < 0:
@@ -490,8 +497,14 @@ class ServiceLearner:
         note = {"still": round(stationary, 1), "fuelling": round(fuelling, 1),
                 "added": round(added, 2), "service": round(service, 1)}
         self.last_visit = note
+        if self._repair is not None:
+            # What the game said beside what it took, for the race log.
+            note["repair"] = round(self._repair, 1)
         if self._teleported:
             note.update(kept=False, why="level jumped - the garage, not a stop")
+            return
+        if self._repair is not None:
+            note.update(kept=False, why="repairs made - not a plain tyre change")
             return
         if added < MIN_STOP_ADD:
             note.update(kept=False, why="took on too little - a penalty or splash")

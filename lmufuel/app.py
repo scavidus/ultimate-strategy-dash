@@ -102,13 +102,16 @@ AUTO_ORDER = ("rest", "sharedmem")
 
 
 def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
+    """The telemetry source asked for; `cfg.sim_repair` damages the
+    simulated car (`--damage`, practice only, never saved)."""
     which = which or cfg.source
     if which == "sim":
         from .sources.sim import SimSource
         # Joins with ~35 minutes left holding about five laps of energy with
         # nine to run: the final stop is a live decision from the first frame.
         return SimSource(duration=6 * 3600.0, speed=120.0, start_at=5.4 * 3600.0,
-                         fuel_ratio=0.84, player_energy=38.0)
+                         fuel_ratio=0.84, player_energy=38.0,
+                         repair_seconds=getattr(cfg, "sim_repair", 0.0))
     if which == "rest":
         from .sources.rest import LmuRestSource
         return LmuRestSource(cfg.rest_base, tank_capacity=cfg.tank_capacity,
@@ -491,6 +494,8 @@ class Engine:
         # and it is the unit that comes back out in `fill_to`.
         tyre_count, _ = self.tyre_plan()
         tyre_seconds, _ = self.tyre_time_for(tyre_count)
+        snap = self._last_snapshot
+        repair = snap.repair_booked if snap is not None else None
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
@@ -499,6 +504,7 @@ class Engine:
             refuel_overhead=cfg.refuel_overhead,
             pit_lane_loss=lane.seconds,
             other_service_time=max(cfg.other_service_time, tyre_seconds),
+            repair_time=repair or 0.0,
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),
@@ -579,6 +585,11 @@ class Engine:
         if est.uses_energy and est.ratio_source == "inferred":
             warnings.append("fuel ratio guessed from the tank size - litres are "
                             "approximate until the car reports it")
+        g = getattr(plan, "strategy", None)
+        if repair and g is not None and g.stops_left == 0 and not est.in_pits:
+            # The plan has no stop, so the repair is not in it: say its price.
+            warnings.insert(0, f"no stop needed for {what} - coming in for the "
+                               f"repair costs about {lane.seconds + repair:.0f}s")
         if hot:
             # First: the one warning there is still time to do something about.
             warnings.insert(0, hot)

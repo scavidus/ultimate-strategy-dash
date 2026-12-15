@@ -106,6 +106,12 @@ class Snapshot:
     # Tyres the pit menu is set to change at the next stop, 0-4. None when the
     # menu could not be read, and the driver's T key decides instead.
     pit_menu_tyres: Optional[int] = None
+    # Seconds the game says repairing the car's damage takes, 0 when there is
+    # none, None when it does not say. Fixed time, random crew delay excluded.
+    repair_seconds: Optional[float] = None
+    # What the pit menu's DAMAGE row is set to: "clean" (nothing to repair),
+    # "none" (damaged, Do Not Repair), "body", "all"; None when unreadable.
+    repair_choice: Optional[str] = None
     scheduled_stops: int = 0
 
     cars: list[CarSnapshot] = field(default_factory=list)
@@ -116,6 +122,18 @@ class Snapshot:
     # game; the simulator sets its compression factor so the clock check can
     # still tell a healthy clock from a broken one.
     clock_scale: float = 1.0
+
+    @property
+    def repair_booked(self) -> Optional[float]:
+        """Seconds of repair the next stop will do; None when it does none.
+
+        0.0 means a repair is set but the game has not said how long it is.
+        """
+        if self.repair_choice == "none":
+            return None
+        if self.repair_seconds:
+            return self.repair_seconds
+        return 0.0 if self.repair_choice in ("body", "all") else None
 
     @property
     def player(self) -> Optional[CarSnapshot]:

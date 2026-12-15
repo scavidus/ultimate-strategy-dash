@@ -180,6 +180,9 @@ def main(argv=None) -> int:
                     help="override the telemetry source")
     ap.add_argument("--stop-in", type=int, default=1, metavar="N",
                     help="pit on your Nth crossing of the line (default 1)")
+    ap.add_argument("--damage", type=float, default=0.0, metavar="SECONDS",
+                    help="practice (--source sim) only: start with damage that "
+                         "takes this long to repair")
     ap.add_argument("--config", default=None, help="path to config.json")
     ap.add_argument("--dump", default=None, metavar="DIR",
                     help="discover: save raw shared memory buffers and the pit menu pages here")
@@ -190,6 +193,8 @@ def main(argv=None) -> int:
     cfg = Config.load(args.config)
     if args.source:
         cfg.source = args.source
+    # Not a config field, so it is never written to the file.
+    cfg.sim_repair = max(0.0, args.damage)
     if args.write_config:
         print(f"wrote {cfg.save(args.config)}")
         return 0
