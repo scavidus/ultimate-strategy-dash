@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 5.1.2.** What changed in each version:
+**Version 5.2.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -558,6 +558,7 @@ run.bat --write-config
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
+| `leader_pit_loss` | The leader's whole stop, seconds. `null` (default) works it out from the energy they still need |
 | `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\lmufuel\logs`) |
 | `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
@@ -863,8 +864,8 @@ not something the app had to witness, so it is right even if you started the
 overlay mid-race.
 
 Only the third case is a coin flip, and only while it stays close: inside
-±0.6 of a lap a safety car or a bit of lifting flips it, so the odds carry
-one more stop. Outside that the answer is taken as known and RISKY becomes
+±0.6 of a lap a safety car or a bit of lifting flips it, so half the odds
+carry the other answer: a splash more, or no stop after all. Outside that the answer is taken as known and RISKY becomes
 offerable again.
 
 This is confirmed working on your install: the REST API serves `veFraction`
@@ -880,6 +881,16 @@ Shared memory has no virtual energy, so there it uses each car's fuel against
 its own capacity, which answers the same question.
 
 `l` still overrides everything if you can see the answer with your own eyes.
+
+**How long their stop takes** is worked out too: the pit lane, the energy they
+still need plus two laps spare at the refuelling rate, and tyres as an even chance, since nobody can see those.
+`leader_pit_loss` in the config fixes the whole stop instead.
+
+**Who leads when the flag falls** may not be who leads now. Each of the five
+cars at the front with a measured burn is run to the end of the clock with the
+stops it still owes, and so are you; the flag is for whoever is ahead by then.
+The console says `Lead at the flag: ...` when that is somebody else. If the
+leader's own energy is not known the app assumes they keep the lead.
 
 ## The race log
 

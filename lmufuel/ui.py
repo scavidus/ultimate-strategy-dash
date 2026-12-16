@@ -1839,7 +1839,9 @@ class Overlay(tk.Tk):
             # The leader-later/earlier tiles used to say "you lead"; the bar
             # says it now that they are gone.
             c.create_text(w / 2, top + h / 2,
-                          text="YOU LEAD - THE RACE ENDS ON YOUR FLAG",
+                          text=("YOU LEAD - THE RACE ENDS ON YOUR FLAG"
+                                if est.i_am_leader else
+                                "YOU LEAD AT THE END - THE FLAG IS YOURS"),
                           fill=DIM, font=self.f_cap, tags="lead")
             return
 

@@ -612,12 +612,17 @@ def assumptions(pdf: Pdf) -> None:
     pdf.para(
         "The percentage in the band is a Monte Carlo - 1500 simulated races by "
         "default - over everything that can move the leader's flag relative to "
-        "your crossing. Lap-time scatter is the small part. Two things move it "
-        "by more, and both are sampled:")
+        "your crossing. Lap-time scatter is the small part. Other things move "
+        "it by more, and they are sampled too:")
     pdf.bullet("Every stop's lane time, drawn around its figure with a 5s "
                "spread. A table entry is not a measurement.")
     pdf.bullet("The leader's stop count, when it is in doubt: half the "
-               "simulated races give them one more stop.")
+               "simulated races take the other answer.")
+    pdf.bullet("The leader's tyres, which nobody can see: changed in half "
+               "the simulated races. The rest of their stop is worked out "
+               "from the energy they still need.")
+    pdf.bullet("Who leads at the end: the front five, and you, are run to the "
+               "flag with the stops each still has to make.")
     pdf.para(
         "What it does NOT model: safety cars, traffic, weather, a driver "
         "starting to save, or anyone crashing. For a stop that is not the "

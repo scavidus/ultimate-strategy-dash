@@ -708,6 +708,18 @@ def leader_stops_text(est) -> str:
     return f"stops {n}{made} {basis}"
 
 
+def flag_by(end, est) -> str:
+    """Who the plan expects to take the flag: a name, or "you"."""
+    if getattr(end, "on_the_clock", False):
+        return ""
+    if end.i_am_leader:
+        return "you"
+    n, rivals = getattr(end, "flag_by", -1), getattr(est, "rivals", None) or []
+    if 0 <= n < len(rivals):
+        return rivals[n].name
+    return getattr(est, "leader_name", "") or "the leader"
+
+
 def leader_energy_text(est) -> str:
     """What the leader is carrying and using, when the game reports it."""
     energy = getattr(est, "leader_energy", None)
@@ -827,6 +839,10 @@ def format_readout(r: Readout, width: int = 66) -> str:
         out.append(f"  One MORE lap if you are {end.buffer:.0f}s faster"
                    f"   |   one FEWER if {save_txt}")
     else:
+        if (not (end.i_am_leader and e.i_am_leader)
+                and flag_by(end, e) != (e.leader_name or "the leader")):
+            out.append(f"  Lead at the flag: {flag_by(end, e)}, after the "
+                       f"stops still to come")
         out.append(f"  Leader ({e.leader_class or '?'}) takes the flag on their "
                    f"lap {e.leader_laps_completed + end.leader_laps_remaining}")
         out.append(f"  Clock left {clock(e.time_remaining)}"

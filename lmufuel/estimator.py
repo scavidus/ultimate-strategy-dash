@@ -70,8 +70,8 @@ def limited_by_fuel(car_class: str, reported_ve: Optional[float],
     return reported_ve is not None and reported_ve <= 0.5 and tank_pct > 5.0
 
 
-def lap_fraction_of(car, track_length: float,
-                    pace: Optional[float]) -> float:
+def lap_fraction_of(car, track_length: float, pace: Optional[float],
+                    stopped: bool = False) -> float:
     """How far round the lap a car is, as a fraction of its LAP TIME.
 
     Time into the lap over the car's REPRESENTATIVE pace, which is what the
@@ -86,8 +86,12 @@ def lap_fraction_of(car, track_length: float,
     always predicted early and our own lap count always comes out short -
     and because the simulation starts from the same figure, it reports the
     wrong answer as a certainty. That is how a 4% call ran out of energy.
+
+    `stopped`: the car has been in the pits this lap. With the box past the
+    line the time standing still is then in its time into the lap, and it
+    would look a stop further round than it is: distance, that once.
     """
-    if pace and pace > 0 and getattr(car, "time_into_lap", -1.0) >= 0:
+    if not stopped and pace and pace > 0 and getattr(car, "time_into_lap", -1.0) >= 0:
         return min(max(car.time_into_lap / pace, 0.0), 1.0)
     return car.lap_fraction(track_length)
 
@@ -326,6 +330,10 @@ class PaceTracker:
         self.pit_visit_counts.append(stop_number)
 
     @property
+    def stopped_this_lap(self) -> bool:
+        return self._lap_was_dirty
+
+    @property
     def clean_laps(self) -> list[float]:
         if not self.laps:
             return []
@@ -532,6 +540,25 @@ def estimate_remaining_stops(laps_remaining: int, laps_since_last_stop: int,
     return 1 + max(0, (laps_remaining - laps_to_next - 1) // stint_laps)
 
 
+@dataclass(frozen=True)
+class Rival:
+    """A car behind the leader that may have the lead when the flag falls."""
+
+    name: str
+    car_class: str
+    laps: int
+    fraction: float
+    pace: float
+    energy: float
+    per_lap: float
+    stops: int
+    margin: float             # laps of energy in hand at the flag
+
+    @property
+    def uncertain(self) -> bool:
+        return abs(self.margin) < STOP_MARGIN_IN_DOUBT
+
+
 @dataclass
 class Estimate:
     """Steady planning inputs derived from the live stream."""
@@ -674,6 +701,8 @@ class Estimate:
     leader_energy_laps: int = 0            # laps it was measured over
     leader_stop_margin_laps: float = 0.0
     i_am_leader: bool = False
+    # The rest of the front of the field, those whose energy is measured.
+    rivals: list[Rival] = field(default_factory=list)
 
     @property
     def leader_stops_uncertain(self) -> bool:
@@ -1023,6 +1052,36 @@ class Estimator:
                 first.slot_id, first.laps_completed):
             self.flag_fallen = True
 
+    def _fraction(self, car: CarSnapshot, pace: Optional[float]) -> float:
+        return lap_fraction_of(car, self.last.track_length, pace,
+                               stopped=self._tracker(car.slot_id).stopped_this_lap)
+
+    def _stops_owed(self, car: CarSnapshot,
+                    pace: Optional[float]) -> Optional[tuple[int, float]]:
+        """(stops to the flag, laps of energy in hand there), or None.
+
+        Measured: what they are carrying against what the run to the flag
+        costs them. Their laps left are taken from the clock and their own
+        pace - counting the stop they might make would be circular, and
+        leaving it out overstates their lap count slightly, which errs
+        towards predicting a stop.
+
+        Deliberately NOT gated on the clock still running. A timed race ends
+        on the leader's first crossing at or after zero, so once it has
+        expired they are on their final lap - which this works out
+        correctly, where `ceil(remaining / pace)` would give zero laps and
+        fall back to a guess with the answer in plain sight.
+        """
+        burn = self.car_energy.get(car.slot_id)
+        if car.energy_pct is None or burn is None or not burn.per_lap or not pace:
+            return None
+        fraction = self._fraction(car, pace)
+        to_line = (1.0 - fraction) * pace
+        after = math.ceil(
+            max(0.0, self.last.session_time_remaining - to_line) / pace)
+        return stops_from_energy(
+            car.energy_pct, burn.per_lap, (1.0 - fraction) + after)
+
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
         if snap is None:
@@ -1104,11 +1163,11 @@ class Estimator:
             my_stops_done=my_tr.stops_reported,
             leader_stops_done=ld_tr.stops_reported,
             my_sigma=my_tr.sigma,
-            my_fraction=lap_fraction_of(me, snap.track_length, my_pace),
+            my_fraction=self._fraction(me, my_pace),
             my_laps_completed=me.laps_completed,
             leader_pace=ld_pace,
             leader_sigma=ld_tr.sigma,
-            leader_fraction=lap_fraction_of(leader, snap.track_length, ld_pace),
+            leader_fraction=self._fraction(leader, ld_pace),
             leader_name=leader.driver or leader.vehicle,
             leader_class=leader.car_class,
             leader_laps_completed=leader.laps_completed,
@@ -1188,31 +1247,33 @@ class Estimator:
         est.leader_energy_per_lap = ld_burn.per_lap if ld_burn else None
         est.leader_energy_laps = ld_burn.samples if ld_burn else 0
 
+        measured = self._stops_owed(leader, ld_pace)
+        if measured is not None:
+            # With the stops set by hand too: how much they still need is how
+            # long those stops take.
+            est.leader_stops_estimated, est.leader_stop_margin_laps = measured
+            est.leader_stops_basis = "energy"
+        for car in snap.cars:
+            if (car.slot_id in (leader.slot_id, me.slot_id) or car.finished
+                    or not 0 < car.place_overall <= LEADER_POOL
+                    or not car.has_position(snap.track_length)):
+                continue
+            tracker = self._tracker(car.slot_id)
+            pace, _ = pace_for(car, tracker, False)
+            owed = self._stops_owed(car, pace)
+            if owed is not None:
+                est.rivals.append(Rival(
+                    name=car.driver or car.vehicle, car_class=car.car_class,
+                    laps=car.laps_completed, fraction=self._fraction(car, pace),
+                    pace=pace, energy=car.energy_pct,
+                    per_lap=self.car_energy[car.slot_id].per_lap,
+                    stops=owed[0], margin=owed[1]))
+
         if leader_stops_override is not None:
             est.leader_stops_estimated = max(0, leader_stops_override)
             est.leader_stops_basis = "set"
-        elif (leader.energy_pct is not None and est.leader_energy_per_lap
-              and ld_pace):
-            # Measured: what they are carrying against what the run to the
-            # flag costs them. Their laps left are taken from the clock and
-            # their own pace - counting the stop they might make would be
-            # circular, and leaving it out overstates their lap count
-            # slightly, which errs towards predicting a stop.
-            #
-            # Deliberately NOT gated on the clock still running. A timed race
-            # ends on the leader's first crossing at or after zero, so once
-            # it has expired they are on their final lap - which this works
-            # out correctly, where `ceil(remaining / pace)` would give zero
-            # laps and fall back to a guess with the answer in plain sight.
-            to_line = (1.0 - est.leader_fraction) * ld_pace
-            after = math.ceil(
-                max(0.0, snap.session_time_remaining - to_line) / ld_pace)
-            driving = (1.0 - est.leader_fraction) + after
-            stops, margin = stops_from_energy(
-                leader.energy_pct, est.leader_energy_per_lap, driving)
-            est.leader_stops_estimated = stops
-            est.leader_stop_margin_laps = margin
-            est.leader_stops_basis = "energy"
+        elif measured is not None:
+            pass
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
             est.leader_stops_estimated = estimate_remaining_stops(

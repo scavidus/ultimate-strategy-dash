@@ -76,7 +76,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   768 tests. UI tests need a display and skip without one.
+tests/                   786 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -509,6 +509,22 @@ with no history — over `LEADER_BURN_LAPS` (5). `stops_from_energy` turns
 tank against distance into (stops, margin in laps), and only a margin inside
 `STOP_MARGIN_IN_DOUBT` (0.6 laps) leaves the coin flip switched on.
 
+- **Their stop at full length** (`app.opponent_timing`, 16 Dec 2026): lane +
+  (energy short + `SPARE_LAPS`) at the refuel rate + half a tyre change, the
+  odds drawing the tyres all or nothing. It was lane + 5 s. In doubt with
+  the margin NEGATIVE the other answer is one stop FEWER, never one more.
+  `leader_pit_loss` is null by default; a number fixes the stop.
+- **The flag is for who leads at the END** (`contest`, `rivals` through
+  `strategy`): highest lap at zero, then first across. Only cars with a
+  measured burn take part - one without a reading looks like a car that never
+  stops - and only when the leader's is measured or set. You take part too,
+  so `RaceEnd.i_am_leader` is about the flag, `Estimate.i_am_leader` about
+  now. Lap scatter is SHARED by the front cars in the odds: drawn apart, the
+  first of several is early every time, the direction that runs you dry.
+- A car that stopped this lap is placed by DISTANCE (`lap_fraction_of(
+  stopped=True)`): its time into the lap holds the time in the box.
+- The race log has `rivals`, `ld_name` and `flag_by`. Logs before 5.2.0 hold
+  only the leader, so a change of lead cannot be checked in them.
 - **A race runs `endEventTime` from the FIRST class's green flag**, not from
   session time 0, the formation lap (`sources/raceclock.py`). Never a fixed
   formation time: 136 of the owner's result files

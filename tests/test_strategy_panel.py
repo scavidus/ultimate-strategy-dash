@@ -400,7 +400,7 @@ class TestRememberedInTheEngine(unittest.TestCase):
         self.assertEqual(lane.seconds, 29.6)
         self.assertTrue(lane.known)
         self.assertEqual(lane.basis, "measured x2")
-        self.assertGreater(lane.leader_seconds, lane.seconds)
+        self.assertEqual(lane.leader_seconds, lane.seconds)   # the lane alone
 
     def test_without_a_measurement_nothing_changes(self):
         cfg = Config(source="rest", log_races=False)

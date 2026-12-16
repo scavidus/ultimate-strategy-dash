@@ -2,4 +2,4 @@
 
 # MAJOR.MINOR.PATCH - see docs/CHANGELOG.md. Every change that reaches the
 # app bumps this and adds a changelog entry in the same commit.
-__version__ = "5.1.2"
+__version__ = "5.2.0"

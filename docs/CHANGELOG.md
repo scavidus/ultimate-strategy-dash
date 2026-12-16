@@ -10,6 +10,21 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 5.2.0 — 2026-12-16
+
+- **The leader's last stop is counted at its full length.** It was the pit lane
+  plus 5 seconds. It is now the lane, the energy they still need plus 2 laps
+  spare, and tyres as an even chance.
+- **The flag is predicted for the car that leads at the end**, not the one that
+  leads now. The front five cars, and you, are run to the flag with the stops
+  each still has to make. Cars with no energy reading are left out.
+- A leader just short of the finish may need no stop after all. The odds gave
+  them a second stop instead.
+- On the lap after a stop, time standing in the box no longer makes a car, or
+  yours, look further round the lap than it is.
+- The race log records the other cars at the front and who the dash expects to
+  take the flag.
+
 ## 5.1.2 — 2026-12-16
 
 - The bar at the bottom shades from green through a bright yellow to red. The

@@ -91,23 +91,71 @@ def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
     spent driving that stretch of circuit anyway. With no lap time or track
     length to work that out, the full lane time stands.
 
-    The leader's stop is lane plus service. Their service is not something
-    we observe, so it is whatever the config implies - `leader_pit_loss`
-    less `pit_lane_loss` - laid on top of the same lane time we use.
+    The leader's stop is lane plus service. `leader_seconds` is the lane
+    alone, for `opponent_timing` to add the service to, unless the config
+    fixes their stop with `leader_pit_loss`: then its difference with
+    `pit_lane_loss` goes on top of the same lane time we use.
     """
-    leader_service = max(0.0, cfg.leader_pit_loss - cfg.pit_lane_loss)
+    fixed = cfg.leader_pit_loss
+    leader_service = 0.0 if fixed is None else max(0.0, fixed - cfg.pit_lane_loss)
+    unknown = cfg.pit_lane_loss if fixed is None else fixed
     # Your own stops beat any table: they are this lane, driven by you.
     if measured is not None:
         seconds, n = measured
         return PitLane(seconds, seconds + leader_service, f"measured x{n}", True)
     name = match_track(track_name, cfg.pit_lane_lengths)
     if name is None:
-        return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
+        return PitLane(cfg.pit_lane_loss, unknown, "config", False)
     length = cfg.pit_lane_lengths.get(name, PIT_LANE_LENGTH_M.get(name))
     if not length or length <= 0:
-        return PitLane(cfg.pit_lane_loss, cfg.leader_pit_loss, "config", False)
+        return PitLane(cfg.pit_lane_loss, unknown, "config", False)
     seconds = net_lane_loss(float(length), lap_time, track_length)
     return PitLane(seconds, seconds + leader_service, name, True)
+
+
+# A fill nobody can work out, in % of a tank: half of one, give or take.
+UNKNOWN_FILL, UNKNOWN_FILL_SIGMA = 50.0, 29.0
+# Laps of energy leaders take beyond the flag at their last stop. The owner's
+# figure (16 Dec 2026): 2 at most. Their logs read 2.5 to 4.3 in three races:
+# a second or three of refuelling apart.
+SPARE_LAPS = 2.0
+
+
+def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
+                    fraction: float, pace: float, laps: int, stops: int,
+                    uncertain: bool, margin: Optional[float],
+                    per_lap: Optional[float]) -> CarTiming:
+    """Another car as the race-end maths wants it, its stops at full length.
+
+    Their stop was the lane and five seconds. In the owner's race logs a leader
+    fills at 0.4 s a percent like everybody, and the one stop that can be
+    followed on the same car (Road Atlanta, 28 Sep 2026, 1% to 81%) cost it
+    84 s. What they still need is known - `margin`, laps of energy in hand at
+    the flag, negative when short - and they take SPARE_LAPS more. Their tyres are not: half the time
+    here, all or nothing in the odds.
+    """
+    base = dict(lap_fraction=fraction, lap_time=pace, laps_done=laps,
+                pit_stops_remaining=stops, pit_stops_uncertain=uncertain)
+    if cfg.leader_pit_loss is not None:
+        return CarTiming(pit_loss=lane.leader_seconds, **base)
+    measured = margin is not None and bool(per_lap)
+    short = max(0.0, -margin * per_lap) if measured else 0.0
+    if short > 0:
+        fill = min(100.0, (short + SPARE_LAPS * per_lap) / max(stops, 1))
+        sigma = 0.0
+    else:
+        fill, sigma = UNKNOWN_FILL, UNKNOWN_FILL_SIGMA * seconds_per_percent
+    still = lane.seconds + cfg.refuel_overhead
+    other = {}
+    if measured and uncertain:
+        # On the edge of one stop fewer, or of a splash on top.
+        other = (dict(other_stops=max(0, stops - 1)) if margin < 0 else
+                 dict(other_stops=stops + 1,
+                      other_pit_loss=still + per_lap * seconds_per_percent))
+    tyres = max(0.0, cfg.tyre_change_time)
+    return CarTiming(
+        pit_loss=still + fill * seconds_per_percent + tyres / 2,
+        pit_loss_sigma=sigma, tyre_time=tyres, **other, **base)
 
 
 # LMU's own REST API first: it is on by default, needs no plugin installed,
@@ -570,14 +618,26 @@ class Engine:
                            else cfg.pit_lane_litres),
             pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
         )
-        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace)
-        leader = me if timed else CarTiming(
-            lap_fraction=est.leader_fraction,
-            lap_time=leader_pace,
-            pit_stops_remaining=est.leader_stops_estimated,
-            pit_loss=lane.leader_seconds,
-            pit_stops_uncertain=est.leader_stops_uncertain,
-        )
+        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace,
+                       laps_done=est.my_laps_completed)
+        # Everybody's energy goes in at the same rate; ours is measured.
+        per_percent = (est.refuel_seconds_per_percent if est.uses_energy
+                       else 1.0 / DEFAULT_REFUEL_RATE)
+        leader = me if timed or est.i_am_leader else opponent_timing(
+            cfg, lane, per_percent, fraction=est.leader_fraction,
+            pace=leader_pace, laps=est.leader_laps_completed,
+            stops=est.leader_stops_estimated,
+            uncertain=est.leader_stops_uncertain,
+            margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap)
+        # Who leads at the end is only worth asking of cars whose stops are
+        # known: one with no reading looks like a car that never stops.
+        contest = not timed and (est.i_am_leader
+                                 or est.leader_stops_basis in ("energy", "set"))
+        rivals = tuple(opponent_timing(
+            cfg, lane, per_percent, fraction=c.fraction, pace=c.pace,
+            laps=c.laps, stops=c.stops, uncertain=c.uncertain,
+            margin=c.margin, per_lap=c.per_lap)
+            for c in est.rivals) if contest else ()
 
         # A car with virtual energy stops when its energy OR its fuel is
         # gone. Planned on the lesser, as energy: with the fuel short, the
@@ -590,7 +650,7 @@ class Engine:
             plan = plan_fastest(
                 now=est.session_elapsed,
                 time_remaining=est.time_remaining,
-                leader=leader, me=me,
+                leader=leader, me=me, rivals=rivals, contest=contest,
                 fuel_now=level, settings=settings,
                 laps_before_stop=self.laps_before_stop,
                 i_am_leader=est.i_am_leader, on_the_clock=timed,

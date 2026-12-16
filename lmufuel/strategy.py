@@ -39,6 +39,18 @@ class CarTiming:
     # flip. A stop is a quarter of a lap; assuming it away because it has
     # not been seen is how "<1%" once turned into an extra lap.
     pit_stops_uncertain: bool = False
+    # What that coin flip is against: None is one stop more, at the same
+    # cost. A car measured just short of the flag may instead need one FEWER,
+    # and one measured just past it only a splash.
+    other_stops: Optional[int] = None
+    other_pit_loss: Optional[float] = None
+    # What cannot be seen of another car's stop. `pit_loss` holds half of
+    # `tyre_time`; the odds give it all or none of it. `pit_loss_sigma` is
+    # for a fill nobody could work out.
+    tyre_time: float = 0.0
+    pit_loss_sigma: float = 0.0
+    # Laps completed. Only who is ahead at the flag depends on it.
+    laps_done: int = 0
 
     def validate(self) -> None:
         if not math.isfinite(self.lap_time) or self.lap_time <= 0:
@@ -104,6 +116,10 @@ class RaceEnd:
     # Practice and qualifying: the flag is the clock at zero, whatever the
     # leader does, and `leader_finish_time` is that moment.
     on_the_clock: bool = False
+    # Who takes the flag when it is not you: -1 the leader now, else the index
+    # in `rivals` of the car that will have the lead by then. `i_am_leader`
+    # is likewise about the flag, not about who leads now.
+    flag_by: int = -1
 
 
 def predict_race_end(
@@ -114,8 +130,14 @@ def predict_race_end(
     my_stop_delays: Optional[dict[int, float]] = None,
     i_am_leader: bool = False,
     on_the_clock: bool = False,
+    rivals: tuple[CarTiming, ...] = (),
+    contest: bool = False,
 ) -> RaceEnd:
     """Work out when the leader finishes and how many laps that leaves you.
+
+    The flag is for whoever leads AT THE END. With `contest` every car that
+    could be is run to zero with the stops it still owes: the leader now, the
+    `rivals` behind them, and you. Without it the leader now keeps the lead.
 
     `on_the_clock` is practice or qualifying: no leader to wait for, and the
     lap you are on when the clock reaches zero is your last.
@@ -143,6 +165,22 @@ def predict_race_end(
             break
     if on_the_clock:
         leader_finish, leader_laps, i_am_leader = zero_hour, 0, False
+
+    flag_by = -1
+    if contest and not on_the_clock:
+        # `leader` is you when you lead, and knows nothing of your stops.
+        best = None if i_am_leader else (leader.laps_done + leader_laps,
+                                         leader_finish)
+        for n, car in enumerate(rivals):
+            theirs = _first_after(now, car, zero_hour, spread_stop_delays(
+                car.pit_stops_remaining, car.pit_loss,
+                _laps_for(car, time_remaining)))
+            if _ahead(theirs, best):
+                best, flag_by = theirs, n
+        i_am_leader = _ahead(_first_after(
+            now, me, zero_hour, my_stop_delays or {}), best)
+        if not i_am_leader:
+            leader_laps, leader_finish = best[0] - leader.laps_done, best[1]
 
     # Me: first crossing at or after the leader took the flag. Leading, that
     # is my own first crossing after zero - with my own stops in it, which
@@ -190,6 +228,7 @@ def predict_race_end(
         save_lap_threshold=save_threshold,
         i_am_leader=False,
         on_the_clock=on_the_clock,
+        flag_by=flag_by,
     )
 
 
@@ -638,6 +677,51 @@ def _same_delays(a: dict[int, float], b: dict[int, float]) -> bool:
     return a.keys() == b.keys() and all(abs(a[k] - b[k]) < 0.25 for k in a)
 
 
+def _first_after(now: float, car: CarTiming, zero_hour: float,
+                 delays: dict[int, float], noise=(),
+                 jitter: float = 0.0) -> tuple[int, float]:
+    """(lap number, time) of a car's first crossing at or after zero.
+
+    `noise[k-1]` is how late the scatter has made the car by its k-th
+    crossing; beyond the list the last one stands.
+    """
+    t = now + (1.0 - car.lap_fraction) * car.lap_time
+    stops = [(lap, max(0.0, d + jitter)) for lap, d in delays.items() if d]
+    owed = sum(d for _, d in stops)
+    k = 1
+    while True:
+        at = (t + (k - 1) * car.lap_time
+              + sum(d for lap, d in stops if lap <= k)
+              + (noise[min(k, len(noise)) - 1] if noise else 0.0))
+        if at >= zero_hour or k >= _MAX_LAPS:
+            return car.laps_done + k, at
+        # In strides while that cannot step over it, then lap by lap.
+        k += max(1, int((zero_hour - at - owed) / car.lap_time) - 2)
+
+
+def _ahead(a: tuple[int, float], b: Optional[tuple[int, float]]) -> bool:
+    """Does crossing `a` take the flag rather than `b`? (lap number, time).
+
+    The flag falls when the overall leader crosses after zero: the car on the
+    highest lap, and of those on the same lap the first to finish it.
+    """
+    return b is None or a[0] > b[0] or (a[0] == b[0] and a[1] < b[1])
+
+
+def _laps_for(car: CarTiming, time_remaining: float) -> int:
+    return int(max(time_remaining, 0.0) / car.lap_time) + 2
+
+
+def _other_delays(car: CarTiming, laps: int) -> Optional[dict[int, float]]:
+    """The stops of the coin flip's other side; None when there is none."""
+    if not car.pit_stops_uncertain:
+        return None
+    stops = (car.pit_stops_remaining + 1 if car.other_stops is None
+             else car.other_stops)
+    loss = car.pit_loss if car.other_pit_loss is None else car.other_pit_loss
+    return spread_stop_delays(stops, loss, laps)
+
+
 def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
     """A plausible lap time: normal, clipped so one bad draw cannot run away."""
     if sigma <= 0:
@@ -657,6 +741,9 @@ def lap_count_distribution(
     seed: Optional[int] = None,
     sigma_pit_loss: float = 0.0,
     on_the_clock: bool = False,
+    rivals: tuple[CarTiming, ...] = (),
+    contest: bool = False,
+    i_am_leader: bool = False,
 ) -> dict[int, float]:
     """P(you have to complete N more laps), over everything that is uncertain.
 
@@ -672,7 +759,14 @@ def lap_count_distribution(
       with `sigma_pit_loss` - a lane time is a table entry, not a measurement;
     - when the leader's stop count is a guess (`pit_stops_uncertain`), half
       the runs give them one more. A stop is a quarter of a lap, so the flag
-      lands on the other side of your crossing in a good share of those.
+      lands on the other side of your crossing in a good share of those;
+    - their tyres, which cannot be seen: changed in half the runs.
+
+    With `contest` the flag goes to whoever leads at the end of each run
+    (`predict_race_end`). The lap-time scatter is then shared by the cars at
+    the front - traffic and yellows hold them all up, and the first home of
+    several scattered separately would be early every time, which is the
+    direction that runs you dry. Their stops are drawn one by one.
     """
     leader.validate()
     me.validate()
@@ -684,9 +778,20 @@ def lap_count_distribution(
     leader_delays = spread_stop_delays(
         leader.pit_stops_remaining, leader.pit_loss, est_laps
     )
-    one_more = spread_stop_delays(
-        leader.pit_stops_remaining + 1, leader.pit_loss, est_laps
-    ) if leader.pit_stops_uncertain else None
+    one_more = _other_delays(leader, est_laps)
+    field = [(car, spread_stop_delays(car.pit_stops_remaining, car.pit_loss,
+                                      _laps_for(car, time_remaining)),
+              _other_delays(car, _laps_for(car, time_remaining)))
+             for car in rivals] if contest else []
+
+    def unseen(car: CarTiming, other: bool) -> float:
+        """What this run's stop costs a car beyond its figure."""
+        extra = 0.0
+        if car.tyre_time > 0 and not (other and car.other_pit_loss is not None):
+            extra += car.tyre_time * (0.5 if rng.random() < 0.5 else -0.5)
+        if car.pit_loss_sigma > 0:
+            extra += rng.gauss(0.0, car.pit_loss_sigma)
+        return extra
 
     def stop(delays: dict[int, float], lap: int, jitter: float) -> float:
         planned = delays.get(lap, 0.0)
@@ -700,21 +805,42 @@ def lap_count_distribution(
         # stop, and it is the figure that is uncertain, not each visit.
         jitter_leader = rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0
         jitter_me = rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0
+        jitter_leader += unseen(leader, delays is one_more)
 
         # Leader runs until the first crossing on or after the hour.
-        t = now + (1.0 - leader.lap_fraction) * _sample_lap(rng, leader.lap_time, sigma_leader)
+        part = 1.0 - leader.lap_fraction
+        driven = part * _sample_lap(rng, leader.lap_time, sigma_leader)
+        late = driven - part * leader.lap_time
+        noise = [late]
+        t = now + driven
         lap = 1
         t += stop(delays, lap, jitter_leader)
         while t < zero_hour and lap < _MAX_LAPS:
             lap += 1
-            t += _sample_lap(rng, leader.lap_time, sigma_leader) + stop(delays, lap, jitter_leader)
+            driven = _sample_lap(rng, leader.lap_time, sigma_leader)
+            late += driven - leader.lap_time
+            noise.append(late)
+            t += driven + stop(delays, lap, jitter_leader)
         leader_finish = zero_hour if on_the_clock else t
+        best = None if i_am_leader else (leader.laps_done + lap, t)
+        for car, planned, other in field:
+            flip = other is not None and rng.random() < 0.5
+            jitter = unseen(car, flip) + (
+                rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0)
+            theirs = _first_after(now, car, zero_hour,
+                                  other if flip else planned, noise, jitter)
+            if _ahead(theirs, best):
+                best = theirs
+        if contest:
+            leader_finish = best[1] if best is not None else math.inf
 
         # You run until your first crossing on or after that.
         t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
         lap = 1
         t += stop(my_stop_delays, lap, jitter_me)
         while t < leader_finish and lap < _MAX_LAPS:
+            if contest and t >= zero_hour and _ahead((me.laps_done + lap, t), best):
+                break                       # the flag is yours
             lap += 1
             t += _sample_lap(rng, me.lap_time, sigma_me) + stop(my_stop_delays, lap, jitter_me)
         counts[lap] = counts.get(lap, 0) + 1
@@ -754,6 +880,8 @@ def plan_stop(
     save_cost: float = SAVE_COST_PER_PERCENT,
     on_the_clock: bool = False,
     stay_out_chance: float = 0.05,
+    rivals: tuple[CarTiming, ...] = (),
+    contest: bool = False,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -767,6 +895,7 @@ def plan_stop(
     leader.validate()
     laps_before_stop = max(1, int(laps_before_stop))
     i_am_leader = i_am_leader and not on_the_clock
+    contest = contest and not on_the_clock
 
     notes: list[str] = []
     alerts: list[str] = []
@@ -780,7 +909,8 @@ def plan_stop(
     def timeline(delays: dict[int, float]) -> RaceEnd:
         return predict_race_end(now, time_remaining, leader, me,
                                 my_stop_delays=delays, i_am_leader=i_am_leader,
-                                on_the_clock=on_the_clock)
+                                on_the_clock=on_the_clock,
+                                rivals=rivals, contest=contest)
 
     delays = {laps_before_stop: pit_loss}
     for _ in range(6):
@@ -819,7 +949,7 @@ def plan_stop(
     # so fuel needed") and iterating them oscillates instead of settling.
     no_stop = predict_race_end(
         now, time_remaining, leader, me, i_am_leader=i_am_leader,
-        on_the_clock=on_the_clock)
+        on_the_clock=on_the_clock, rivals=rivals, contest=contest)
     need_without_stopping = (
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
         * settings.fuel_per_lap + settings.finish_reserve)
@@ -899,7 +1029,8 @@ def plan_stop(
             my_stop_delays=delays,
             runs=runs, seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
-            on_the_clock=on_the_clock or i_am_leader,
+            on_the_clock=on_the_clock or (i_am_leader and not contest),
+            rivals=rivals, contest=contest, i_am_leader=i_am_leader,
         )
     else:
         dist = {}

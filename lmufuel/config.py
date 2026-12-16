@@ -180,10 +180,11 @@ class Config:
     # estimate from, so the odds count one more stop as a coin flip. Set a
     # number here, or with the L key during the race, when you know better.
     leader_stops: Optional[int] = None
-    # The leader's whole stop, lane and service. When the track is known the
-    # lane part is taken from the table and only the difference between this
-    # and `pit_lane_loss` - their service, in effect - is kept from here.
-    leader_pit_loss: float = 50.0
+    # The leader's whole stop, lane and service. null = worked out: the lane,
+    # the energy they still need at the refuelling rate, and tyres as an even
+    # chance. A number fixes it; on a known track the lane part is then the
+    # table's and only the difference with `pit_lane_loss` is kept from here.
+    leader_pit_loss: Optional[float] = None
 
     # Manual overrides, used when telemetry cannot supply them.
     manual_energy_per_lap: Optional[float] = None    # %VE per lap

@@ -136,6 +136,12 @@ class RaceLog:
                 "ld_margin": _r(est.leader_stop_margin_laps, 2),
                 "ld_energy": _r(est.leader_energy, 2),
                 "ld_burn": _r(est.leader_energy_per_lap, 3),
+                "ld_name": est.leader_name,
+                # The cars behind them: whether a change of lead at the last
+                # stops was seen coming can only be checked against these.
+                "rivals": [[c.name, c.laps, round(c.fraction, 3), _r(c.pace),
+                            _r(c.energy, 1), _r(c.per_lap, 2), c.stops,
+                            _r(c.margin, 1)] for c in est.rivals],
                 "pace_est": bool(est.my_pace_estimated or est.leader_pace_estimated),
                 "energy": round(est.energy, 2),
                 "energy_per_lap": _r(est.energy_per_lap, 3),
@@ -165,6 +171,7 @@ class RaceLog:
             out["repair_set"] = snap.repair_choice
         p = r.plan
         if p is not None:
+            from .render import flag_by
             end = p.race_end
             out.update({
                 "laps_to_flag": p.laps_to_flag,
@@ -172,6 +179,7 @@ class RaceLog:
                 "p_extra": round(p.extra_lap_probability, 4),
                 "buffer": round(end.buffer, 1),
                 "ld_finish_in": round(end.leader_finish_time - (est.session_elapsed if est else 0.0), 1),
+                "flag_by": flag_by(end, est),
                 "fill_to": round(p.fill_to, 2),
                 "fill_exact": round(p.fill_to_exact, 2),
                 "stop_s": round(p.stop_time, 1),
