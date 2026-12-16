@@ -388,6 +388,10 @@ class Strategy:
     # the crossings to the flag, for the timeline.
     stop_laps: tuple = ()
     flag_laps: int = 0
+    # The next stop's pit window: the first and last crossing it can be made
+    # on without needing a stop more than `stops_left`. None with no stop to
+    # come, or once it is being made.
+    window: Optional[tuple[int, int]] = None
     # The last stop if you come in at the stop being planned, when that is
     # sooner than the planned one. Takes over on pit entry: `made_now`.
     if_now: Optional[LastStop] = None
@@ -402,8 +406,8 @@ class Strategy:
     def made_now(self) -> "Strategy":
         """The same race with the stop being made now, not when planned."""
         if self.if_now is None:
-            return self
-        return replace(self, last_stop=self.if_now, if_now=None,
+            return replace(self, window=None)
+        return replace(self, last_stop=self.if_now, if_now=None, window=None,
                        stop_laps=(self.if_now.crossing,))
 
     @property
@@ -516,6 +520,25 @@ def latest_stop_crossing(fuel_now: float, lap_fraction: float,
         return 1
     laps = usable / s.fuel_per_lap - (1.0 - lap_fraction) + 1.0
     return max(1, int(math.floor(laps + 1e-9)))
+
+
+def next_stop_window(laps_to_flag: int, stops_left: int, latest: int,
+                     s: FuelSettings) -> Optional[tuple[int, int]]:
+    """First and last crossing the next stop can be made on.
+
+    Too early and the tankfuls after it no longer reach the flag, which costs
+    a stop more; too late and the tank is dry. Every stop after it is made as
+    late as a full tank allows. With one stop left the opening is the lap
+    `StopPlan.earliest_last_stop` names.
+    """
+    if stops_left < 1 or s.tank_capacity <= 0:
+        return None
+    latest = max(1, min(latest, laps_to_flag - 1))
+    stint = latest_stop_crossing(s.tank_capacity, s.pit_exit_fraction, s)
+    later = (stops_left - 1) * stint
+    first = next((k for k in range(1, latest)
+                  if not _add_for(laps_to_flag, k + later, 0.0, s)[2]), latest)
+    return first, latest
 
 
 def _add_for(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
@@ -1213,7 +1236,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
                     flag_laps=laps_to_flag, options=options, best=best,
-                    if_now=if_now)
+                    if_now=if_now,
+                    window=next_stop_window(laps_to_flag, stops_left, latest, s))
 
 
 def plan_fastest(**kwargs) -> StopPlan:

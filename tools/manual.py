@@ -225,18 +225,21 @@ def reading_it(pdf: Pdf) -> None:
          "A coin flip on the lap count: RISKY is withheld and only the safe "
          "level is offered.")
 
-    pdf.subheading("The strategy card")
+    pdf.subheading("The stops and the strategy card")
     pdf.para(
-        "On the right, three questions answered all race long, drawn rather "
-        "than written: how many pit stops are left and when, what to burn a "
-        "lap, and what to fill to at the LAST stop.")
+        "Answered all race long, drawn rather than written. Across the top: "
+        "how many pit stops are left, and when. On the right card: what to "
+        "burn a lap, and what to fill to at the LAST stop.")
     shot(pdf, "manual-save.png",
          "Two stops at race pace - but burn 0.06% a lap less and it is one. "
          "The last lap was over the target, so the needle sits in the red.")
     pdf.bullet("STOPS and the timeline - the number of stops the fuel needs, "
                "and a line from NOW to the chequered flag with a P at the "
-               "latest lap each stop can come. The bar is green where your "
-               "fuel already reaches the flag.")
+               "latest lap each stop can come. Green is your next pit window: "
+               "stop on any of those laps and it costs no extra stop. The "
+               "green numbers are the lap it opens and the last lap to come "
+               "in. With no stop left, the whole line is green when your fuel "
+               "reaches the flag.")
     pdf.bullet("FLAT OUT, SAVE 1 LAP, SAVE 2 LAPS - the stops each way of "
                "driving needs, where saving a lap means stretching every "
                "stint by a lap of fuel saving. The solid blue cell is the "

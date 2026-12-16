@@ -76,7 +76,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   754 tests. UI tests need a display and skip without one.
+tests/                   763 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -201,7 +201,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 565 px, 589 with details.
+   At 1024x600 the layout needs 589 px, warning strip included.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -262,8 +262,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    dark text (`ON_COLOUR`), gauge zones are saturated (`ZONE_*`) with white
    text on them. No coloured stripes on card edges - the owner found them
    confusing; colour goes on the number, never on a border.
-   **The look (3.2.0, approved from mock-ups):** only the two cards have an
-   edge (`_card`); tiles, advice band and EXTRA LAP are `_soft` (lighter
+   **The look (3.2.0, approved from mock-ups):** only the two cards and the
+   stops band have an edge (`_card`); tiles, advice band and EXTRA LAP are `_soft` (lighter
    `TILE` fill, no edge - `TILE` must stay light enough to show on the dash
    panel: #1a2230 washed out). Both are `ui.Box`, a square Frame: round
    corners were built and taken out, tkinter draws them stepped. Pills are
@@ -372,7 +372,11 @@ These were each arrived at the hard way. Do not relax them without asking.
 14. **Fill-to levels round UP to whole numbers** (`fill_percent`,
     `fill_litres`); readings keep their decimals. The pit menu takes whole
     percents and a level rounded to nearest is a fill short by design.
-12. **Reading order, top to bottom: the load, the call, the margin bar.** The
+12. **Reading order, top to bottom: the stops, the load, the call, the margin
+    bar.** The stops band (`_build_stops_band`) is full width above the cards
+    (the owner, 16 Dec 2026); EXTRA LAP has its caption beside the number to pay
+    for its height, and `_digit_height` trims the blank above the big digits.
+    At 1024x600 it needs 589 px with a warning. The
     bar and the status strip hold the bottom edge, so `main` is packed last
     and is the only thing that expands — spare pixels go to the numbers
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
@@ -394,16 +398,19 @@ These were each arrived at the hard way. Do not relax them without asking.
     PITS", "FULL TANK + 1 MORE", "MAYBE ONE MORE LAP", "LAP COUNT SETTLED",
     "PITLANE 29s" - source in the console, "+13s" on the tyre tile). Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (586/600 px with a warning). The status
+    captions at 12 pt, gaps 0.6 (589/600 px with a warning). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **The strategy card answers three questions and nothing else, in
-    pictures**: stops left (a now-to-flag timeline of `Strategy.stop_laps`),
+    pictures**: stops left (a now-to-flag timeline of `Strategy.stop_laps`,
+    since 16 Dec 2026 in its own band above the cards; the next stop's
+    window, `Strategy.window`, is green on it with the laps it opens and
+    closes - the same opening lap as `earliest_last_stop`),
     the burn (a gauge: `Strategy.target_per_lap` as a line, the last lap -
     `Estimate.limit_last_lap`, None after a pit lap - as a needle; ▲/▼ delta
     above it), and the LAST stop's fill (`Strategy.last_stop`). A fuel save
     is offered only within `fuel_save_max_laps` = 2 laps of stretch a stint.
-    Under the stops: FLAT OUT / SAVE 1 LAP / SAVE 2 LAPS (`Strategy.options`,
+    On top: FLAT OUT / SAVE 1 LAP / SAVE 2 LAPS (`Strategy.options`,
     stops each), the fastest (`Strategy.best`) solid blue and named in the
     pill; the gauge targets a save only if saving is fastest. Fastest = lap
     time lost saving (`fuel_save_cost` s/lap per 1% less burn x laps left)

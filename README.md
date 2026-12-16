@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 4.5.1.** What changed in each version:
+**Version 5.0.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -156,25 +156,27 @@ is right even when the fuel ratio is unknown and no litres can be shown at all.
 
 The window is laid out for a glance on a straight, top to bottom:
 
-1. **The number** (left card) — the %VE to fill *to* at your next stop,
+1. **The stops** — across the full width: how many stops are left, and where
+   they fall between now and the flag (below).
+2. **The number** (left card) — the %VE to fill *to* at your next stop,
    exactly as the pit menu asks for it: the level you leave the stall with,
    not the amount added. Litres beneath it are what will be in the tank. Its
    headline says which stop that is: **LAST STOP**, **NEXT STOP** (a full
    tank, `FULL TANK + 1 MORE`), **IF YOU STOP NOW** (one stop to make, but it
    is too early for it: `PIT WINDOW OPENS LAP 18` says from when, and the planned
    stop is on the right card; it stays until the lap you plan to stop), **NO STOP LEFT**, or **IN THE PITS**.
-2. **The strategy** (right card) — pit stops left, fuel save, and the last
+3. **The strategy** (right card) — fuel save, the burn, and the last
    stop's fill (below).
-3. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
+4. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
    tenth like every lap count here: it falls all the way round the lap), laps
    of VE or fuel, whichever runs out first (how far it goes, counted the same way: green with a lap to
    spare at the flag, yellow with less, red up to a lap short), the tyres at the stop
    (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
    (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
    from the game's pit menu.
-4. **The call** — one line saying what to do, with the odds of an extra lap
+5. **The call** — one line saying what to do, with the odds of an extra lap
    beside it.
-5. **The bar** — where your finish sits between one lap more and one lap
+6. **The bar** — where your finish sits between one lap more and one lap
    fewer, with the lap count either way and the seconds the leader's flag
    would have to move.
 
@@ -185,15 +187,19 @@ fuel ratio, refuel rate, where the lane and tyre times came from, which crossing
 you are stopping on — is in the console (`run.bat --console`). The details
 view (`d`) was removed when the overlay moved to the dash screen.
 
-## The strategy card
+## The stops and the strategy card
 
-Three questions, answered all race long, drawn rather than written:
+Answered all race long, drawn rather than written - the stops in the band
+across the top, the rest on the right card:
 
 - **Stops and the timeline** — how many stops the fuel needs between now and
   the flag, and a line from `NOW` to the chequered flag with a **P** pin at
-  the latest lap each stop can come. The line is green as far as your fuel
-  already reaches.
-- **Flat out, save 1 lap, save 2 laps** — three cells under it with the stops
+  the latest lap each stop can come. **Green is your next pit window**: stop
+  on any of those laps and it costs no extra stop. The green numbers are the
+  lap it opens and the last lap to come in; once it is open the green starts
+  at `NOW`. With no stop left, the whole line is green when your fuel reaches
+  the flag.
+- **Flat out, save 1 lap, save 2 laps** — three cells at the top of the card with the stops
   each way of driving needs: `FLAT OUT / 2 STOPS`, `SAVE 1 LAP / 2 STOPS`,
   `SAVE 2 LAPS / 1 STOP`. The fastest is the blue pill.
   "Save 1 lap" means stretching every stint by a lap of fuel saving. A cell

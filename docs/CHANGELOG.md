@@ -10,6 +10,22 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 5.0.0 — 2026-12-16
+
+- **The pit stop timeline has its own band**, the full width of the dash,
+  above both cards: a longer and thicker line, bigger pins and lap numbers you
+  can read at a glance.
+- **Your next pit window is green on it**, with the lap it opens and the last
+  lap to come in. Stop on any of those laps and it costs no extra stop. It
+  works with more than one stop to go too; before, only the last lap for that
+  stop was shown.
+- To make room, the big fill number is a little smaller, the right card starts
+  with FLAT OUT / SAVE 1 LAP / SAVE 2 LAPS, and the EXTRA LAP caption sits
+  beside its number.
+- In a very long race the last stop's lap number no longer runs into the
+  flag's.
+- Fixed: for a moment at startup the big text line could squash the cards.
+
 ## 4.5.1 — 2026-12-16
 
 - The race clock starts at the green flag, not at the start of the formation

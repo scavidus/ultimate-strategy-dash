@@ -86,6 +86,38 @@ class TestFuelSave(unittest.TestCase):
         self.assertGreater(g.spare_laps, 0.0)
 
 
+class TestThePitWindow(unittest.TestCase):
+    """The laps the next stop can be made on without costing another stop."""
+
+    def test_it_opens_where_the_fill_card_says(self):
+        p = plan(60.0, 4000.0)
+        self.assertGreater(p.earliest_last_stop, 1)
+        self.assertEqual(p.strategy.window,
+                         (p.earliest_last_stop, p.latest_possible_stop))
+
+    def test_open_already(self):
+        self.assertEqual(plan(44.3, 2860.0, frac=0.6).strategy.window[0], 1)
+
+    def test_with_more_stops_a_lap_too_early_costs_a_stop(self):
+        g = plan(60.0, 12000.0).strategy
+        first, last = g.window
+        self.assertEqual(g.stops_left, 3)
+        self.assertEqual(last, g.stop_laps[0])
+        self.assertLess(first, last)
+        # By hand: 32 crossings on a tank (99.7 / 3.1 + 0.05, whole ones);
+        # the last tankful must cover what is left after the third stop.
+        def left_after(k):
+            third = k + 2 * 32
+            return (g.flag_laps - third - 1 + 0.95) * 3.1 + 1.0
+        self.assertLessEqual(left_after(first), 100.0)
+        self.assertGreater(left_after(first - 1), 100.0)
+
+    def test_none_without_a_stop_or_once_it_is_being_made(self):
+        self.assertIsNone(plan(60.0, 1800.0).strategy.window)
+        self.assertIsNone(plan(44.3, 2860.0, frac=0.6).made_now().strategy.window)
+        self.assertIsNone(plan(60.0, 4000.0).made_now().strategy.window)
+
+
 class TestLastStop(unittest.TestCase):
     def test_when_this_stop_is_the_last_it_is_this_fill(self):
         p = plan(44.3, 2860.0, frac=0.6).made_now()
@@ -947,7 +979,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 self.assertTrue(pins)
 
     def test_now_is_centred_under_the_start_of_the_timeline(self):
-        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        app = self.show(plan(60.0, 4000.0), estimate(laps_done=4))
         app.update()
         c = app.timeline
         (now,) = c.find_withtag("now")
@@ -969,11 +1001,69 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # Which is free because STOPS sits level with the number's top.
         self.assertEqual(app.lbl_stops_cap.pack_info()["anchor"], "n")
 
-    def test_only_the_two_cards_have_an_edge(self):
+    def window_on(self, p):
+        app = self.show(p, estimate(laps_done=20))
+        app.update()
+        c = app.timeline
+        (green,) = c.find_withtag("window")
+        return c, green, [c.itemcget(i, "text") for i in c.find_withtag("window_lap")]
+
+    def test_the_pit_window_is_green_with_its_laps(self):
+        from lmufuel.ui import SAFE
+        p = plan(60.0, 4000.0)
+        first, last = p.strategy.window
+        c, green, opens = self.window_on(p)
+        self.assertEqual(c.itemcget(green, "fill"), SAFE)
+        self.assertEqual(opens, [str(20 + first)])
+        (pin,) = c.find_withtag("stop_lap")
+        self.assertEqual(c.itemcget(pin, "text"), str(20 + last))
+        self.assertEqual(c.itemcget(pin, "fill"), SAFE)
+        self.assertTrue(c.find_withtag("now"))
+
+    def test_an_open_window_starts_at_now(self):
+        c, green, opens = self.window_on(plan(44.3, 2860.0))
+        now = c.bbox(c.find_withtag("now")[0])
+        self.assertAlmostEqual(c.coords(green)[0], (now[0] + now[2]) / 2, delta=2)
+        self.assertEqual(opens, [])
+
+    def test_the_lap_numbers_never_touch(self):
+        for fuel in range(8, 100, 6):
+            for rem in (2860.0, 4000.0, 7100.0, 12000.0, 86000.0):
+                p = plan(float(fuel), rem)
+                if p.strategy.window is None:
+                    continue
+                with self.subTest(fuel=fuel, rem=rem):
+                    c, _, _ = self.window_on(p)
+                    boxes = sorted(c.bbox(i) for tag in
+                                   ("now", "window_lap", "stop_lap", "flag_lap")
+                                   for i in c.find_withtag(tag))
+                    self.assertGreaterEqual(boxes[0][0], 0)
+                    for a, b in zip(boxes, boxes[1:]):
+                        self.assertLessEqual(a[2], b[0], boxes)
+
+    def test_the_stops_band_runs_the_full_width_above_the_cards(self):
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        app.update()
+        band = app.stops_band
+        self.assertEqual(band.winfo_x(), app.fill_card.winfo_x())
+        self.assertEqual(band.winfo_x() + band.winfo_width(),
+                         app.strat.winfo_x() + app.strat.winfo_width())
+        self.assertLess(band.winfo_y() + band.winfo_height(),
+                        app.fill_card.winfo_y())
+        self.assertGreater(app.timeline.winfo_width(), 0.8 * band.winfo_width())
+
+    def test_the_call_wraps_to_its_box_from_the_first_frame(self):
+        app = self.show(plan(96.0, 7100.0))
+        app.update()
+        self.assertGreater(int(str(app.lbl_advice.cget("wraplength"))),
+                           app.advice_text_col.winfo_width() / 2)
+
+    def test_only_the_cards_have_an_edge(self):
         from lmufuel.ui import EDGE, TILE
         app = self.show(plan(96.0, 7100.0))
         self.assertEqual(app.fill_card.outline, EDGE)
         self.assertEqual(app.strat.outline, EDGE)
+        self.assertEqual(app.stops_band.outline, EDGE)
         for soft in (app.tile_laps[0].master.master, app.tile_tyres[0].master.master,
                      app.advice_text_col, app.chance_cell):
             self.assertEqual(soft.outline, "")
