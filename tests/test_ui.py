@@ -458,13 +458,15 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertGreater(max(xs), canvas.winfo_width() * 0.85)
 
     def test_the_bar_shades_from_green_to_red_without_an_edge(self):
-        from lmufuel.ui import ZONE_BAD, ZONE_GOOD
+        from lmufuel.ui import ZONE_BAD, ZONE_GOOD, ZONE_MID
         self.app._render(self.live())
         self.settle()
         shade = self.app._shade
         row = [shade.get(x, 2) for x in range(shade.width())]
         rgb = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
         self.assertEqual((row[0], row[-1]), (rgb(ZONE_GOOD), rgb(ZONE_BAD)))
+        self.assertLessEqual(max(abs(p - q) for p, q in zip(
+            row[len(row) // 2], rgb(ZONE_MID))), 3)
         step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
         self.assertLessEqual(step, 3)
         self.app._render(self.live())

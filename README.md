@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 5.1.1.** What changed in each version:
+**Version 5.1.2.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -392,8 +392,8 @@ The two margins are the heart of it:
 
 The bar along the bottom of the window plots exactly that. The marker is you,
 carrying the lap count you are expected to run; and it reads as a number line: fewer laps on
-the left, more on the right. It shades from green on the left to red on the
-right: the further right, the less it takes to send you round again
+the left, more on the right. It shades from green on the left through yellow to
+red on the right: the further right, the less it takes to send you round again
 (`+1 LAP`). At the far left (`-1 LAP`) a slightly earlier flag saves you a
 lap. There are no zones: nothing changes at any one point. The captions underneath name the count and the
 seconds for each, so there is no sum to do: `◀ 9.8 LAPS IF LEADER 185s EARLIER`

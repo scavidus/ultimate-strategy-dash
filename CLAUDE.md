@@ -385,8 +385,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     two swap places.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
     the left, +1 LAP and LATER on the right - mirrored from
-    `margin_position`, whose 0 is the +1 end. It shades green (left) to red
-    (right), never in zones: nothing happens at an edge (the owner, 16 Dec 2026).
+    `margin_position`, whose 0 is the +1 end. It shades green (left), yellow,
+    red (right), never in zones: nothing happens at an edge (the owner, 16 Dec 2026).
     The bar states absolute lap counts, never "one more"/"one fewer": the
     marker carries the likely count, the captions `n+1 LAPS IF LEADER Xs LATER`
     and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;

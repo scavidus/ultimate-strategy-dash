@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 5.1.2 — 2026-12-16
+
+- The bar at the bottom shades from green through a bright yellow to red. The
+  middle was a dull olive.
+
 ## 5.1.1 — 2026-12-16
 
 - **The bar at the bottom is one smooth gradient**, green on the left to red on

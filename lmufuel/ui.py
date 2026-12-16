@@ -314,6 +314,7 @@ LEVEL_COLOUR = {
 # and the marker to stand out, bright enough to be seen as colour at all.
 ZONE_GOOD = "#1c8a4a"
 ZONE_BAD = "#b0232f"
+ZONE_MID = "#dcb414"    # half-way along the lap-count bar
 ZONE_OFF = "#3d4757"    # the bar before the lap count can be called
 
 # Said in full, on two lines (the owner, 15 Dec 2026): "laps to run to the flag",
@@ -1799,11 +1800,11 @@ class Overlay(tk.Tk):
             self._draw_bar(*self._last_bar)
 
     def _bar_shade(self, w: int, h: int) -> tk.PhotoImage:
-        """The bar's colours, made once per size: green on the left to red on
-        the right, where the extra lap is (the owner, 16 Dec 2026)."""
+        """The bar's colours, made once per size: green on the left, yellow, and
+        red on the right, where the extra lap is (the owner, 16 Dec 2026)."""
         shade = getattr(self, "_shade", None)
         if shade is None or (shade.width(), shade.height()) != (w, h):
-            stops = ((0.0, ZONE_GOOD), (1.0, ZONE_BAD))
+            stops = ((0.0, ZONE_GOOD), (0.5, ZONE_MID), (1.0, ZONE_BAD))
             row = " ".join(blend(stops, x / max(w - 1, 1)) for x in range(w))
             shade = tk.PhotoImage(master=self, width=w, height=h)
             shade.put(" ".join(["{" + row + "}"] * h))

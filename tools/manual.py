@@ -338,7 +338,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.bullet("Green, towards the left (-1 LAP) - safe from an extra lap. At "
                "the far end a slightly earlier flag saves you a lap, so the "
                "fuel for it is carried for nothing.")
-    pdf.bullet("The colour shades from one to the other: nothing changes at "
+    pdf.bullet("The colour shades from green through yellow to red: nothing changes at "
                "any one point.")
     pdf.para("The marker is coloured by how likely the extra lap is - green "
              "when the lap count is sure, yellow when an extra lap is "
