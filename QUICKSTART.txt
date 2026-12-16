@@ -152,42 +152,48 @@ REST API is on localhost, so it cannot watch the game from another machine.
    for them, and RISKY is rarely offered. If you can see the answer with
    your own eyes, press l until it reads "stops N set".
 
-   What you see: the %VE to take (huge) on the left, four tiles beside it
-   (laps to flag / laps of fuel / tyres / damage), the call in
-   colour across the bottom, and the margin bar.
+   What you see: the timeline of your stops; HOW MANY LAPS UNTIL YOU PIT
+   AND WHICH LAP THAT IS (huge), with what to fill to at that stop beside
+   it; your last lap's burn against the target; four tiles (laps to the
+   flag / fill to if you stop now / tyres / damage); and the margin bar.
+
+   The lap it names may take some fuel saving: it is then blue, with the
+   burn to stay under. Never more than the game's Save Target at +3.
 
    LAPS TO RUN is the distance left to the flag, to a tenth, the rest of
    this lap included. It is the likely count; when an extra lap is
-   possible it says "9.0 IF EXTRA LAP" underneath. LAPS OF VE (or FUEL)
-   LEFT IN CAR is counted the same way, so compare the two.
+   possible it says "9.0 IF EXTRA LAP" underneath. With no stop
+   left, LAPS OF VE (or FUEL) LEFT IN CAR is counted the same way, so
+   compare the two.
 
    Top right of the title bar is the pit lane time being used, e.g.
    "PITLANE 36s". If it turns yellow and says "unknown track", the app fell back to the generic figure from your config -
    see the pit lane section of README.md.
 
-   Near the end, once the tank can reach the line, the big number changes
+   Near the end, once the tank can reach the line, the fill changes
    to "NEED TO FINISH": the %VE the rest of the race costs, not a level
    to set in the pit menu. IF EXTRA LAP beside it is what one more lap
    would need.
 
-   The number to read is the big one: the % VE to FILL TO - the level you
+   The fill is the % VE to FILL TO - the level you
    leave the pit stall with, which is exactly what LMU's pit menu asks for.
    It is not the amount added. Litres beneath it are what will be in the
    tank, as a sanity check against the garage.
 
 
-THE ADVICE BAND
----------------
+THE COLOURS
+-----------
    Every colour means one thing, everywhere on the screen:
 
-     GREEN   safe.   The SAFE level; the big chance number when it is 0%.
-     YELLOW  a risk exists.   The RISKY level, and the big chance number
-             whenever the odds are above zero - they are the same fact.
-             Up to a 5% chance you see both levels; above that, SAFE only.
+     GREEN   safe.   The SAFE level, and a settled lap count.
+     YELLOW  a risk exists.   The RISKY level, and the lap count while an
+             extra lap is possible. Up to a 5% chance you see both levels;
+             above that, SAFE only.
+     BLUE    strategy.   A goal that depends on saving fuel.
      RED     danger.   The tank cannot hold enough for the extra lap. The
              single level is then tagged MAX: take it and save energy.
 
-   The band's text carries no colour of its own; read the big number.
+   White is a plain goal: you reach it as you are driving now.
 
 
 WHAT THE TWO MARGINS MEAN

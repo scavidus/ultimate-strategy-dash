@@ -7,6 +7,9 @@ that does not change between races, and both start every race on a guess:
   length, and a track it does not know falls back on one figure for all;
 - how long a tyre stop stands still, for each class you race.
 
+And a third that does not change by much: what a lap costs you when you are
+not saving, per track and class. A fuel save is measured from it.
+
 Stored as JSON next to the config (`learned.json`), the last few samples of
 each, so one odd stop is outvoted rather than remembered forever. A store
 built without a path lives in memory only: that is what an engine with no
@@ -28,7 +31,7 @@ class LearnedStore:
         # "tyre_change" replaced "tyre_service", which held whole stop times
         # measured as if tyres and fuel ran together. Those are not tyre
         # change times, so the old key is not read and drops out on next save.
-        self.data: dict = {"lane_loss": {}, "tyre_change": {}}
+        self.data: dict = {"lane_loss": {}, "tyre_change": {}, "normal_burn": {}}
         if path and os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as fh:
@@ -80,6 +83,23 @@ class LearnedStore:
 
     def add_tyre_change(self, car_class: str, seconds: float) -> None:
         self._add("tyre_change", car_class, seconds)
+
+    def normal_burn(self, key: str) -> list[float]:
+        """What a lap cost there, one figure a session. Which of them say
+        something about today is for the caller: `burns.fits`."""
+        return list(self.data["normal_burn"].get(key, ())) if key else []
+
+    def note_normal_burn(self, key: str, burn: float, new: bool) -> None:
+        """One figure a session: `new` starts one, else it is updated."""
+        if not key:
+            return
+        values = self.data["normal_burn"].setdefault(key, [])
+        if new or not values:
+            values.append(round(burn, 3))
+            del values[:-KEEP]
+        else:
+            values[-1] = round(burn, 3)
+        self._save()
 
 
 def default_learned_path(config_path: str) -> str:

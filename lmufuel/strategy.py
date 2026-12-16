@@ -253,6 +253,9 @@ class FuelSettings:
     repair_time: float = 0.0
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
     pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
+    # What a lap costs you driving normally, 0 when not known yet. What a
+    # save is measured from: see `lowest_burn`.
+    normal_per_lap: float = 0.0
     # How far the lane time may be off, one sigma, in seconds. It goes into
     # the odds: a stop that turns out ten seconds quicker than planned moves
     # your crossing ten seconds, and that is more than lap-time scatter ever
@@ -396,10 +399,10 @@ class LastStop:
 
 @dataclass(frozen=True)
 class SaveOption:
-    """One way to run the rest of the race: flat out, or each stint
-    stretched by a lap or two of fuel saving."""
+    """One way to run the rest of the race: as you drive now, or saving
+    enough fuel to make fewer stops."""
 
-    save_laps: float           # 0 = flat out; else laps each stint stretches
+    save_laps: float           # 0 = as now; else laps each stint stretches
     stops: int                 # the stops left driving that way
     target_per_lap: float      # the burn that gets there (flat out: today's)
     # Race time against flat out: the lap time the saving costs, less the
@@ -434,13 +437,17 @@ class Strategy:
     # The last stop if you come in at the stop being planned, when that is
     # sooner than the planned one. Takes over on pit entry: `made_now`.
     if_now: Optional[LastStop] = None
-    # Flat out, save 1 lap, save 2 laps a stint: the stops each one needs.
+    # As you drive now and, if one can be held, the save that drops a stop.
     options: tuple = ()
     best: int = 0              # the fastest of them, by index
     # True when this plan was built at the fastest option's saving burn
     # (plan_fastest): the stops, fills and timeline are the saving plan's.
     following_save: bool = False
     flat_stops: int = 0        # the stops flat out, when following_save
+    # What to fill to if you stop after all: (safe, risky) without the save.
+    flat_fill: Optional[tuple] = None
+    # The most you can burn a lap and still make the lap of the next stop.
+    pit_per_lap: Optional[float] = None
 
     def made_now(self) -> "Strategy":
         """The same race with the stop being made now, not when planned."""
@@ -473,20 +480,25 @@ class Strategy:
 
         "save": a stop that saving takes away - drive to this.
         "hold": the plan only just works - do not go over this.
-        "plan": the burn the plan is built on. A stop left to fill means
-        going over costs fuel at the stop, not a stop; going under is spare.
+        "plan": the most that still makes the lap of the next stop. Over it
+        you come in a lap sooner; it costs no stop.
         "free": no stop left and laps of fuel to spare. The line is the
         most you can burn a lap and still reach the flag (`limit_per_lap`),
         as it is for "hold" - on the last stint the gauge always shows the
         burn the finish needs (the owner, 14 Dec 2026), not your own average.
         """
         if self.saving_is_fastest:
+            if self.only_if_saving:
+                # The plan's own figure: the option's was worked out with the
+                # stop still in the race, where the flag can be a lap off.
+                return self.limit_per_lap, "save"
             o = self.options[self.best] if self.options else self.save
             return o.target_per_lap, "save"
         if self.hold_per_lap is not None:
-            return self.hold_per_lap, "hold"
+            return min(self.hold_per_lap, self.pit_per_lap
+                       or self.hold_per_lap), "hold"
         if self.stops_left:
-            return self.now_per_lap, "plan"
+            return self.pit_per_lap or self.now_per_lap, "plan"
         return self.limit_per_lap, "free"
 
 
@@ -499,15 +511,34 @@ class Strategy:
 #    0.02 s per 1% - a single pair of laps;
 #  - heavy saving costs more than linearly (F1: up to 0.3 s a lap).
 # 0.08 is the middle of the per-corner range: 5% less burn = 0.4 s a lap.
-# Saves asked for here are small (at most 2 laps a stint, a few percent),
+# Saves asked for here are small (the game's +3 at most, some 8 percent),
 # which is where the linear figure holds best. Replace it with a timed
-# lift-and-coast lap (config fuel_save_cost). It only decides which of flat
-# out / save 1 lap / save 2 laps is called fastest.
+# lift-and-coast lap (config fuel_save_cost). It only decides whether saving
+# a stop away is faster than making it.
 SAVE_COST_PER_PERCENT = 0.08
 
-# The most laps of saving a stint is ever asked for. Beyond it a stint is
-# coasting, not racing - and a target nobody can hold is not a strategy.
-MAX_SAVE_LAPS_PER_STINT = 2.0
+# The most saving ever asked for, as the game's own fuel page counts it: its
+# Save Target +3 is a full tank made to last three laps longer than normal.
+# the owner's limit (16 Dec 2026).
+MAX_SAVE_LAPS_PER_STINT = 3.0
+
+
+def lowest_burn(s: FuelSettings, max_save_laps: float) -> float:
+    """The least a lap a save may ask for: the game's Save Target at +N.
+
+    Counted from your NORMAL burn, never today's. Counted from today's, every
+    lap you saved moved the target down again: at Watkins Glen the owner was two
+    laps of saving in and was asked for two more, which the game's +3 could
+    not reach (16 Dec 2026). The game said 2.86 %VE at +2 there: 35 laps a
+    tank, so 33 normally, on a normal burn of 3.02 to 3.08. Whole laps, as
+    there. With no normal burn known there is nothing to count from, so no
+    saving is asked for at all.
+    """
+    normal = s.normal_per_lap
+    if s.tank_capacity <= 0 or normal <= 0 or max_save_laps <= 0:
+        return s.fuel_per_lap
+    return s.tank_capacity / (round(s.tank_capacity / normal) + max_save_laps)
+
 # Odds on the last stop are worth having however far out it is, but not at
 # any cost: beyond this many laps the simulation is thinned to keep a frame
 # under a tenth of a second.
@@ -1267,6 +1298,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             return distance(laps_k) - budget(0) / b, target
         return s.tank_capacity / target - s.tank_capacity / b, target
 
+    floor = lowest_burn(s, max_save_laps) - 1e-9
+
     # Saving the last stop away also leaves the damage unrepaired. That is
     # not time won: what the damage costs a lap is not known here, so the
     # repair must never be what makes skipping the stop look fastest.
@@ -1289,18 +1322,15 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                 gain -= unrepaired
             return saved_pct * save_cost * laps - gain
 
-        # Flat out, one lap a stint, and the most you allow (max_save_laps,
-        # 2 by default) - never a save beyond that limit.
-        levels = [0.0]
-        for lv in (1.0, float(max_save_laps)):
-            if 0 < lv <= max_save_laps + 1e-9 and lv not in levels:
-                levels.append(lv)
-        opts = []
-        for laps_saved in levels:
-            k = next(k for k in range(stops_left + 1)
-                     if need[k][0] <= laps_saved + 1e-9)
-            target = b if k == stops_left else need[k][1]
-            opts.append(SaveOption(laps_saved, k, target, net(k, target)))
+        # As now, and the fewest stops a burn you can hold gets you. It was
+        # flat out / save 1 lap / save 2 laps, side by side: three ways to
+        # choose between at speed, two of them usually no use.
+        opts = [SaveOption(0.0, stops_left, b, 0.0)]
+        k = next((k for k in range(stops_left) if need[k][1] >= floor), None)
+        if k is not None:
+            stretch, target = need[k]
+            target = min(target, b)
+            opts.append(SaveOption(stretch, k, target, net(k, target)))
         options = tuple(opts)
         # The fastest; on a tie the one with the least saving in it.
         best = min(range(len(opts)), key=lambda i: (round(opts[i].net_seconds, 3), i))
@@ -1324,7 +1354,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             stops=k, laps=laps_k, target_per_lap=max(0.0, target),
             now_per_lap=b, save_fraction=max(0.0, 1.0 - target / b),
             laps_per_stint=max(0.0, stretch),
-            feasible=target > 0 and stretch <= max_save_laps + 1e-9,
+            feasible=target > 0 and target >= floor,
             gain_seconds=(sum(delays.values()) - sum(kept.values())
                           - (unrepaired if k == 0 else 0.0)),
         )
@@ -1362,7 +1392,12 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         stop_laps = tuple(c.crossing for c in
                           stop_chain(rec_laps, latest, arrival, first_add, s))
 
+    pit_per_lap = None
+    if stop_laps and stop_laps[0] > me.lap_fraction:
+        pit_per_lap = max(b, (fuel_now - s.pit_lane_fuel)
+                          / (stop_laps[0] - me.lap_fraction))
     return Strategy(stops_left=stops_left, spare_laps=spare,
+                    pit_per_lap=pit_per_lap,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
@@ -1371,7 +1406,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     window=next_stop_window(laps_to_flag, stops_left, latest, s))
 
 
-def plan_fastest(**kwargs) -> StopPlan:
+def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
     """plan_stop, then - when saving fuel is the fastest way to the flag -
     the same plan again at the burn that saving asks for.
 
@@ -1379,15 +1414,20 @@ def plan_fastest(**kwargs) -> StopPlan:
     card, the timeline and the last-stop fill were all worked out flat out:
     "full tank + 1 more" beside a plan with no stop after this one. Now
     everything on screen follows the strategy that is recommended. The
-    three options and which is fastest stay the flat-out plan's, since that
+    options and which is fastest stay the flat-out plan's, since that
     is what they are measured against, and so does the burn you are on now.
 
     If the plan at the saving burn does not come out at the option's stop
     count - it is built at exactly the limit, so rounding can tip it - the
     flat-out plan stands and the card says flat out.
+
+    Without `allow_save` the plan is the one for how you drive now.
     """
     plan = plan_stop(**kwargs)
     g = plan.strategy
+    if g is not None and not allow_save:
+        plan.strategy = replace(g, options=g.options[:1], best=0, save=None)
+        return plan
     if g is None or not g.options or not g.saving_is_fastest:
         return plan
     o = g.options[g.best]
@@ -1395,10 +1435,13 @@ def plan_fastest(**kwargs) -> StopPlan:
     saving = plan_stop(**{**kwargs, "settings": replace(
         settings, fuel_per_lap=o.target_per_lap)})
     sg = saving.strategy
-    if sg is None or sg.stops_left != o.stops:
-        plan.strategy = replace(g, options=tuple(
-            replace(x, stops=g.stops_left) if x.save_laps else x
-            for x in g.options), best=0)
+    if (sg is None or sg.stops_left != o.stops
+            # The flag can be a lap further without the stop, and the burn
+            # for it lower than the option's: never below the limit either.
+            or min(sg.limit_per_lap, o.target_per_lap) < lowest_burn(
+                settings, kwargs.get("max_save_laps", MAX_SAVE_LAPS_PER_STINT))
+            - 1e-6):
+        plan.strategy = replace(g, options=g.options[:1], best=0)
         return plan
     # What the tank does is what it does at the burn you are on, not at the
     # one you are asked for: LAPS OF FUEL must not flatter a save not yet made.
@@ -1406,5 +1449,6 @@ def plan_fastest(**kwargs) -> StopPlan:
     saving.laps_of_fuel = plan.laps_of_fuel
     saving.strategy = replace(sg, options=g.options, best=g.best,
                               now_per_lap=g.now_per_lap, save=g.save,
-                              following_save=True, flat_stops=g.stops_left)
+                              following_save=True, flat_stops=g.stops_left,
+                              flat_fill=(plan.fill_to, plan.fill_to_exact))
     return saving

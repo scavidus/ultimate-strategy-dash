@@ -146,6 +146,7 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                             refuel_rate=2.45, refuel_overhead=3.0,
                             pit_lane_loss=29.0, pit_exit_fraction=0.05,
                             pit_lane_fuel=0.3, pit_loss_sigma=5.0,
+                            normal_per_lap=3.1,
                             repair_time=repair)
     plan = plan_fastest(now=0.0, time_remaining=remaining,
                      leader=CarTiming(0.4, 94.5, 1, 34.0),

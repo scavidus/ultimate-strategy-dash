@@ -171,10 +171,13 @@ class TestRiskLabel(unittest.TestCase):
                     "EXTRA LAP POSSIBLE" if px < 0.35 else "EXTRA LAP 50/50")
         self.assertEqual(word, expected)
 
-    def test_a_chance_of_one_fewer_lap_does_not_unsettle_it(self):
+    def test_a_real_chance_of_one_fewer_lap_is_not_sure(self):
         p = self.plan_with(0.5, 0.5)
         p.lap_probabilities = {p.laps_to_flag - 1: 0.3, p.laps_to_flag: 0.7}
         p.extra_lap_probability = 0.0
+        # It said SURE, and the race was dropped over it (16 Dec 2026).
+        self.assertEqual(risk_label(p)[0], "MAYBE ONE LAP LESS")
+        p.lap_probabilities = {p.laps_to_flag - 1: 0.03, p.laps_to_flag: 0.97}
         self.assertEqual(risk_label(p)[0], "LAP COUNT SURE")
 
     def test_any_extra_lap_chance_is_never_called_settled(self):

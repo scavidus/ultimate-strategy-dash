@@ -149,10 +149,9 @@ class Config:
     # Changing one or two tyres, as the pit menu can ask for: about 5 s,
     # the published figure. Three take as long as four.
     tyre_change_time_two: float = 5.0
-    # The most fuel saving a stint is asked for, in laps it has to stretch,
-    # before "save a stop" is offered. Two laps is lift-and-coast; beyond it
-    # a stint stops being a race.
-    fuel_save_max_laps: float = 2.0
+    # The most fuel saving ever asked for, as the Save Target on the game's
+    # fuel page: +3 is a full tank lasting three laps longer than normal.
+    fuel_save_max_laps: float = 3.0
     # Lap time saving fuel costs: seconds a lap per 1% less burn (5% less =
     # 0.4 s a lap). From published lift-and-coast guidance, not measured -
     # see strategy.SAVE_COST_PER_PERCENT. Decides which strategy is called

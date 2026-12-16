@@ -1,0 +1,224 @@
+"""Saving fuel, measured from how you normally drive (16 Dec 2026).
+
+At Watkins Glen the dash asked for two laps of saving on top of the burn of
+the moment. The owner was already saving, so every lap saved moved the target down
+again, past what the game's own Save Target at +3 could reach.
+"""
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace as NS
+
+from lmufuel.app import Engine
+from lmufuel.burns import BURNS, built_in, fits, normal_burn
+from lmufuel.config import Config
+from lmufuel.learned import LearnedStore
+from lmufuel.strategy import CarTiming, FuelSettings, lowest_burn
+
+GLEN = "Watkins Glen International"
+SETTINGS = FuelSettings(
+    fuel_per_lap=3.05, tank_capacity=100.0, reserve=1.0, refuel_rate=2.5,
+    pit_lane_loss=45.0, pit_lane_fuel=0.3, normal_per_lap=3.05)
+
+# Track lengths in km, for the litres a km below.
+KM = {"Algarve International Circuit": 4.653,
+      "Autodromo Enzo e Dino Ferrari": 4.909,
+      "Autodromo Nazionale Monza": 5.793, "Autódromo José Carlos Pace": 4.309,
+      "Bahrain Endurance Circuit": 6.299, "Bahrain International Circuit": 5.412,
+      "Bahrain Outer Circuit": 3.543, "COTA National Circuit": 3.702,
+      "Circuit de Barcelona": 4.657, "Circuit de Spa-Francorchamps": 7.004,
+      "Circuit de Spa-Francorchamps Endurance": 7.004,
+      "Circuit de la Sarthe": 13.626, "Circuit of the Americas": 5.513,
+      "Daytona International Speedway Road Course": 5.729,
+      "Fuji Speedway": 4.563, "Fuji Speedway Classic": 4.526,
+      "Grand Prix of Long Beach": 3.167, "Lusail International Circuit": 5.419,
+      "Michelin Raceway Road Atlanta": 4.088, "Monza Curva Grande Circuit": 5.8,
+      "Paul Ricard - ELMS": 5.842, "Sebring International Raceway": 6.019,
+      "Silverstone Grand Prix Circuit - ELMS": 5.891,
+      "Silverstone International Circuit": 2.979, GLEN: 5.472}
+
+
+class TestTheLimit(unittest.TestCase):
+    def test_it_is_the_games_save_target(self):
+        # The game's own page: 2.86 at +2, so 33 laps normally, 36 at +3.
+        self.assertAlmostEqual(lowest_burn(SETTINGS, 2), 2.86, places=2)
+        self.assertAlmostEqual(lowest_burn(SETTINGS, 3), 100 / 36)
+
+    def test_saving_does_not_move_it(self):
+        for now in (3.05, 2.9, 2.74):
+            s = replace(SETTINGS, fuel_per_lap=now)
+            self.assertAlmostEqual(lowest_burn(s, 3), 100 / 36)
+
+    def test_no_normal_burn_no_saving(self):
+        s = replace(SETTINGS, normal_per_lap=0.0)
+        self.assertEqual(lowest_burn(s, 3), s.fuel_per_lap)
+
+    def test_no_plan_ever_asks_for_less(self):
+        from lmufuel.strategy import plan_fastest
+        followed = 0
+        for fuel in (30.0, 55.0, 80.0, 99.0):
+            for remaining in range(1500, 9000, 250):
+                for now in (3.05, 2.85):
+                    s = replace(SETTINGS, fuel_per_lap=now)
+                    g = plan_fastest(
+                        now=0.0, time_remaining=float(remaining),
+                        leader=CarTiming(0.4, 94.5), me=CarTiming(0.3, 109.5),
+                        fuel_now=fuel, settings=s, sigma_leader=0.7,
+                        sigma_me=0.6, mc_runs=60, seed=1).strategy
+                    if g.following_save:
+                        followed += 1
+                        self.assertGreaterEqual(
+                            g.target_per_lap[0], lowest_burn(s, 3) - 1e-5,
+                            (fuel, remaining, now))
+        self.assertGreater(followed, 5)
+
+
+class TestTheBuiltInFigures(unittest.TestCase):
+    def test_litres_a_km_put_every_session_at_the_right_rate(self):
+        # A double-rate event taken for a normal one stands out here.
+        for (track, car), rows in BURNS.items():
+            for rate, litres, _ in rows:
+                per_km = litres / KM[track] / rate
+                with self.subTest(track=track, car=car, rate=rate):
+                    self.assertGreater(per_km, 0.45)
+                    self.assertLess(per_km, 0.72)
+
+    def test_the_rate_is_told_from_what_you_burn(self):
+        monza = "Autodromo Nazionale Monza"
+        self.assertAlmostEqual(built_in(monza, "GT3", "%VE", 3.9), 3.98)
+        self.assertGreater(built_in(monza, "GT3", "%VE", 7.8), 8.0)
+
+    def test_a_rate_never_driven_there_is_worked_out(self):
+        sarthe = built_in("Circuit de la Sarthe", "GT3", "L", 15.5)
+        self.assertAlmostEqual(sarthe, 2 * 8.11)
+
+    def test_litres_follow_the_energy_figure_of_today(self):
+        # The same litres were 2.13 %VE at one event and 3.25 at another.
+        beach = "Grand Prix of Long Beach"
+        self.assertAlmostEqual(
+            built_in(beach, "GT3", "%VE", 2.6, 0.8), 2.09 / 0.8)
+
+    def test_a_car_without_energy_is_in_litres(self):
+        self.assertAlmostEqual(built_in(
+            "Circuit de Spa-Francorchamps Endurance", "LMP2", "L", 3.4), 3.53)
+
+    def test_an_unknown_track_has_none(self):
+        self.assertIsNone(built_in("Nowhere", "GT3", "%VE", 3.0, 1.0))
+        self.assertIsNone(built_in(GLEN, "GT3", "% tank", 3.0, 1.0))
+
+    def test_the_hardest_saving_asked_for_still_fits(self):
+        # From a 33-lap tank at Watkins to an 11-lap one at Le Mans.
+        for normal in (3.05, 9.0):
+            s = replace(SETTINGS, normal_per_lap=normal, fuel_per_lap=normal)
+            self.assertTrue(fits(normal, lowest_burn(s, 3)), normal)
+        self.assertFalse(fits(8.2, 4.1))
+        self.assertFalse(fits(3.05, 0.0))
+
+
+class TestYourOwnTakesOver(unittest.TestCase):
+    def test_the_built_in_figure_is_only_the_start(self):
+        self.assertEqual(normal_burn([], 3.05, 2.8), (3.05, "built in"))
+        own = [3.00, 3.01, 2.99]
+        self.assertEqual(normal_burn(own, 3.05, 2.8), (3.01, "own"))
+
+    def test_one_race_spent_saving_does_not_become_the_norm(self):
+        self.assertEqual(normal_burn([2.76], 3.05, 2.8), (3.05, "built in"))
+        self.assertEqual(normal_burn([2.76, 3.02, 2.8], None, 2.8), (3.02, "own"))
+
+    def test_today_lifts_it_but_never_lowers_it(self):
+        self.assertEqual(normal_burn([], 3.05, 3.12)[0], 3.12)
+        self.assertEqual(normal_burn([], 3.05, 2.75)[0], 3.05)
+
+    def test_nothing_known(self):
+        self.assertEqual(normal_burn([], None, 3.0), (0.0, ""))
+        # Another kind of event: not a norm for this one.
+        self.assertEqual(normal_burn([8.2, 8.3], None, 4.1), (0.0, ""))
+
+
+class TestTheEngine(unittest.TestCase):
+    def setUp(self):
+        self.engine = Engine(Config(source="rest", log_races=False))
+
+    def burn(self, per_lap, track="New Track", elapsed=1000.0, samples=5,
+             session="RACE1"):
+        est = NS(limit_per_lap=per_lap, limit_unit="%VE", my_class="GT3",
+                 session_elapsed=elapsed, energy_provisional=False,
+                 limit_samples=samples, burn_ratio=None)
+        return self.engine._normal_burn(
+            est, NS(track_name=track, session_type=session))
+
+    def test_a_new_track_asks_for_nothing_until_the_next_session(self):
+        self.assertEqual(self.burn(3.0), 0.0)
+        self.assertEqual(self.burn(2.8, elapsed=1500.0), 0.0)
+        # Practice was enough: in the race it is known, and the highest.
+        self.assertEqual(self.burn(2.8, elapsed=100.0, session="RACE2"), 3.0)
+        self.assertEqual(self.engine.normal_from, "own")
+
+    def test_the_first_laps_do_not_count(self):
+        self.burn(3.4, samples=2)
+        self.assertEqual(self.engine.learned.normal_burn("New Track|GT3|%VE"), [])
+
+    def test_a_known_track_starts_from_the_built_in_figure(self):
+        self.assertEqual(self.burn(2.8, track=GLEN), 3.05)
+        self.assertEqual(self.engine.normal_from, "built in")
+
+    def test_one_figure_a_session_is_kept(self):
+        store = LearnedStore()
+        for new, v in ((True, 3.0), (False, 3.05), (True, 2.9)):
+            store.note_normal_burn("k", v, new=new)
+        self.assertEqual(store.normal_burn("k"), [3.05, 2.9])
+
+
+class TestTheCallIsSteady(unittest.TestCase):
+    """It went from "save" to "one stop" and back 24 times in 18 minutes."""
+
+    def setUp(self):
+        self.engine = Engine(Config(source="rest", log_races=False))
+
+    def plan(self, now, remaining):
+        return self.engine._steady_plan(
+            now=now, time_remaining=remaining, leader=CarTiming(0.4, 94.5, 1, 34.0),
+            me=CarTiming(0.3, 109.5), fuel_now=96.0,
+            settings=FuelSettings(
+                fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0,
+                refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=29.0,
+                pit_exit_fraction=0.05, pit_lane_fuel=0.3, normal_per_lap=3.1),
+            sigma_leader=0.7, sigma_me=0.6, mc_runs=60, seed=1,
+            max_save_laps=3.0).strategy
+
+    def test_a_save_is_called_once_it_has_stood_for_a_minute(self):
+        self.assertFalse(self.plan(0.0, 7100.0).following_save)
+        self.assertFalse(self.plan(59.0, 7100.0).following_save)
+        self.assertTrue(self.plan(61.0, 7100.0).following_save)
+
+    def test_a_flicker_starts_the_minute_again(self):
+        self.plan(0.0, 7100.0)
+        self.plan(40.0, 9000.0)                 # out of reach: no save
+        self.assertFalse(self.plan(61.0, 7100.0).following_save)
+
+    def test_it_goes_at_once_when_it_is_out_of_reach(self):
+        self.plan(0.0, 7100.0)
+        self.assertTrue(self.plan(61.0, 7100.0).following_save)
+        self.assertFalse(self.plan(62.0, 9000.0).following_save)
+
+
+class TestNoLapsToSaveOnScreen(unittest.TestCase):
+    def test_the_goal_is_a_lap_never_a_number_of_laps_to_save(self):
+        import re
+        from lmufuel.render import goal_view
+        from tests.test_strategy_panel import estimate, fastest, plan
+        for p in (fastest(96.0, 7100.0), fastest(60.0, 2080.0),
+                  plan(44.3, 2860.0), plan(36.7, 6400.0), plan(96.0, 1500.0)):
+            goal = goal_view(p, estimate())
+            words = f"{goal.title} {goal.text} {goal.note}".lower()
+            self.assertIsNone(re.search(r"save \d", words), words)
+            self.assertTrue(goal.lap.startswith("lap "), goal)
+
+    def test_pit_this_lap_when_the_tank_has_no_more(self):
+        from lmufuel.render import goal_view
+        from tests.test_strategy_panel import estimate, plan
+        goal = goal_view(plan(4.3, 1860.0), estimate())
+        self.assertEqual((goal.text, goal.tone), ("pit this lap", "bad"))
+
+
+if __name__ == "__main__":
+    unittest.main()

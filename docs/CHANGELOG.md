@@ -10,6 +10,36 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.0.0 — 2026-12-16
+
+- **A new screen, built around one thing: how many laps until you pit, and
+  which lap that is.** What to fill to at that stop is beside it, the burn
+  gauge under it across the full width, then the tiles.
+- **No more "save N laps".** The dash names a lap to pit on and the burn that
+  gets you there. It is blue when that takes saving. The three strategy
+  options are gone.
+- **The lap it names is one you can reach.** It never asks for more than the
+  game's own Save Target at +3. It used to count its laps of saving from what
+  you were burning at that moment: every lap you saved moved the target one
+  further, at Watkins Glen to a lap that +3 could not make.
+- **It stops changing its mind.** A save is called only after it has been the
+  fastest way for a minute, with half a lap in hand. In that race the advice
+  changed 24 times; replayed with this version, 4 times.
+- **It knows what you normally burn.** From your own earlier sessions at the
+  track; until there are three, with help from a built-in figure for 27
+  combinations of track and class, taken from your TinyPedal laps. TinyPedal
+  itself is not needed. Events at double or triple fuel use are told apart. On
+  a track it does not know, no saving is asked for until you have driven a
+  session there.
+- **LAP COUNT SURE is no longer said when the race may end a lap sooner.**
+  With a chance of 5% or more it reads MAYBE ONE LAP LESS. At Watkins Glen it
+  said SURE with a 30% chance of one lap fewer.
+- The fill is now always for the planned stop. What to take if you come in
+  right away is a tile: IF YOU STOP NOW.
+- Gone from the screen: the number of stops (the timeline shows them), the
+  extra-lap percentage (the pill says it), the laps of VE left until your last
+  stint, and the fuel ratio, except when you have to raise it.
+
 ## 5.2.0 — 2026-12-16
 
 - **The leader's last stop is counted at its full length.** It was the pit lane

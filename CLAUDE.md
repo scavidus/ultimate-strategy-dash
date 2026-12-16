@@ -66,17 +66,19 @@ lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-
 lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
-lmufuel/learned.py       lane loss per track + tyre-stop time per class, kept between races (learned.json)
+lmufuel/burns.py         normal burn per track and class: base figures, until the owner's own take over
+lmufuel/learned.py       normal burns, lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
 tools/testscreen.py        puts test and screenshot windows on the AOC above the racing screens
+tools/burns.py             made lmufuel/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   786 tests. UI tests need a display and skip without one.
+tests/                   796 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -155,10 +157,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     ("burn"), the menu (`fuel_ratio` from RepairAndRefuel) only as a last
     resort - and only from litres the game reports, never ones derived from
     a ratio. No API field for the actual ratio is known; if `discover` ever
-    finds one, it goes first. The title bar shows it ONLY when measured
-    ("api"/"burn", `render.ratio_view`); the menu figure is never shown -
-    the owner dropped the yellow MENU comparison on 14 Dec 2026, since nobody
-    sets the ratio. It stays only as the litre-conversion last resort.
+    finds one, it goes first. The overlay shows no ratio since 6.0.0,
+    only RAISE FUEL RATIO TO x.xx when there is something to do. The menu
+    figure is never shown as the car's: nobody sets the ratio. It stays only
+    as the litre-conversion last resort.
 2. **The fuel ratio is measured, never configured.** There is no
    `fuel_ratio` setting and there must not be one: nobody sets the ratio. It
    is fuel burnt per %VE, a result of throttle use and driving style, so it
@@ -201,7 +203,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 582 px, warning strip included.
+   At 1024x600 the layout needs 589 px, warning strip included.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -250,11 +252,12 @@ These were each arrived at the hard way. Do not relax them without asking.
    one version): `render.repair_tile`.
    From other projects' recordings, NOT yet seen on the owner's game.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
-   exists, red = the tank cannot hold it, blue = strategy (a stop that
-   saving fuel takes away), neutral = prose. See `LEVEL_COLOUR`,
-   `SAVE_COLOUR`. Blue is never used for anything else.
+   exists, red = the tank cannot hold it, blue = strategy (a goal that
+   depends on saving fuel), neutral = a plain goal or prose. Blue is never used for anything else.
    The lap-count pill is coloured by its own word (`ui.pill_colour`), never
-   by the advice band's level: SURE green, EXTRA LAP yellow (red if the tank
+   by the advice level: SURE green, MAYBE ONE LAP LESS yellow (5% or more of
+   one lap fewer; SURE was said over 30% on 16 Dec 2026),
+   EXTRA LAP yellow (red if the tank
    cannot hold it), LAP COUNT ESTIMATED grey (was TOO EARLY TO TELL). The LAPS TO FLAG tile number likewise.
    **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
    on which grey text and dark tints vanish. Text is white or near-white
@@ -262,14 +265,13 @@ These were each arrived at the hard way. Do not relax them without asking.
    dark text (`ON_COLOUR`), gauge zones are saturated (`ZONE_*`) with white
    text on them. No coloured stripes on card edges - the owner found them
    confusing; colour goes on the number, never on a border.
-   **The look (3.2.0, approved from mock-ups):** only the two cards and the
-   stops band have an edge (`_card`); tiles, advice band and EXTRA LAP are `_soft` (lighter
+   **The look (3.2.0, approved from mock-ups):** only the cards (goal, fill,
+   burn) and the stops band have an edge (`_card`); tiles are `_soft` (lighter
    `TILE` fill, no edge - `TILE` must stay light enough to show on the dash
    panel: #1a2230 washed out). Both are `ui.Box`, a square Frame: round
    corners were built and taken out, tkinter draws them stepped. Pills are
    `ui.Pill` and the bars (`zone_bar`) are square too - nothing is rounded
-   but the pit pin, the NOW dot and the bar's marker, which are circles. Four type sizes: `f_huge`,
-   `f_big`, `f_mid`, `f_cap` (+ split/advice/narrow-chance variants); a unit
+   but the pit pin, the NOW dot and the bar's marker, which are circles. Type sizes run from `f_goal` to `f_cap`; a unit
    sits on its number's baseline via `_base`. With no plan `_show_live`
    swaps everything for `wait_card`. No shadows or animation, and one
    gradient: the margin bar (`_bar_shade`).
@@ -290,10 +292,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     - Paddings go through `Overlay._pad`, never raw pixels. Unscaled gaps
       cost proportionally more the smaller the window gets, and are what
       stopped the layout going below about 0.7 before they were fixed.
-    - `MIN_SCALE` (0.65) is measured, not chosen: below ~0.62 the chance
-      cell can no longer hold its number, because a font rounded down to
-      whole points stops shrinking as fast as its box. Re-measure it if the
-      band changes; `tests/test_ui.py` pins it.
+    - `MIN_SCALE` (0.65) is measured, not chosen: a font
+      rounded to whole points stops shrinking as fast as its box. Re-measure
+      it if the layout changes; `tests/test_ui.py` pins it.
     - `minsize` is asked of the built layout (`winfo_reqwidth/reqheight`),
       not derived from a constant — a constant for it was two pixels short
       at 0.707 and nobody would have noticed until the window was dragged.
@@ -312,11 +313,12 @@ These were each arrived at the hard way. Do not relax them without asking.
     (the owner, 15 Dec 2026), all through `render.laps_text` so they never differ
     by the part-lap. It was whole on the tile before, because the distance
     once read as a lap short - do not go back without asking. Lap NUMBERS
-    (`~ LAP 43`, the timeline) and SAVE 1 LAP stay whole. LAPS OF VE/FUEL
+    (`LAP 43`, the timeline) stay whole. LAPS OF VE/FUEL
     (`render.limit_name`: the limiting one, as the gauge; held in the pits)
     is `laps_of_fuel`, from here and this lap included, so it compares with
-    LAPS TO FLAG (the owner, 15 Dec 2026); `laps_can_stay_out` (beyond this lap,
-    the continuous `latest_possible_stop - 1`) only drives PIT NOW, the
+    LAPS TO FLAG; shown only with no stop left, the tile is IF YOU STOP NOW
+    before that (6.0.0). `laps_can_stay_out` (beyond this lap,
+    the continuous `latest_possible_stop - 1`) only drives PIT THIS LAP, the
     timeline and the console. **The reserve only counts when choosing a
     fill**, never to call a stop, a save or BURN TOO HIGH on a tank that
     reaches the flag (`FuelSettings.finish_reserve`, the owner 15 Dec 2026), so
@@ -373,16 +375,15 @@ These were each arrived at the hard way. Do not relax them without asking.
 14. **Fill-to levels round UP to whole numbers** (`fill_percent`,
     `fill_litres`); readings keep their decimals. The pit menu takes whole
     percents and a level rounded to nearest is a fill short by design.
-12. **Reading order, top to bottom: the stops, the load, the call, the margin
-    bar.** The stops band (`_build_stops_band`) is full width above the cards
-    (the owner, 16 Dec 2026); EXTRA LAP has its caption beside the number to pay
-    for its height, and `_digit_height` trims the blank above the big digits.
-    At 1024x600 it needs 582 px with a warning. The
-    bar and the status strip hold the bottom edge, so `main` is packed last
-    and is the only thing that expands — spare pixels go to the numbers
-    rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
-    in packing order, so the bar must be packed before the advice band or the
-    two swap places.
+12. **Reading order (6.0.0, approved from drawings, 16 Dec 2026): timeline,
+    goal + fill, burn gauge, tiles, margin bar.** The goal card (3/5 of the
+    width) is the point of the screen: how many laps to the stop AND which
+    lap that is, together. A first version named the lap three times and was
+    sent back: say a thing once. The fill card (2/5) is the PLANNED stop's
+    fill; a stop now is the second tile. No stop count, no extra-lap %, no
+    options. At 1024x600 it needs 589 px with a warning. The bar and the
+    status strip hold the bottom edge and are packed before `main`, the only
+    thing that expands.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
     the left, +1 LAP and LATER on the right - mirrored from
     `margin_position`, whose 0 is the +1 end. It shades green (left), yellow,
@@ -395,37 +396,43 @@ These were each arrived at the hard way. Do not relax them without asking.
     were removed 14 Dec 2026 (the owner: "forget the details view") when the
     overlay went fullscreen on the 1024x600 dash. The diagnostics live in
     `--console` (`format_readout`, which gained the no-VE `Tank` line).
-    Labels are kept SHORT so the type can be big ("NEXT STOP", "IF YOU STOP NOW" - one stop
-    left but too early, `plan.earliest_last_stop` says from when - "IN THE
-    PITS", "FULL TANK + 1 MORE", "MAYBE ONE MORE LAP", "LAP COUNT SETTLED",
-    "PITLANE 29s" - source in the console, "+13s" on the tyre tile). Fullscreen
+    Labels are kept SHORT so the type can be big. Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (582/600 px with a warning). The status
+    captions at 12 pt, gaps 0.6 (589/600 px with a warning). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
-21. **The strategy card answers three questions and nothing else, in
-    pictures**: stops left (a now-to-flag timeline of `Strategy.stop_laps`,
-    since 16 Dec 2026 in its own band above the cards; the next stop's
-    window, `Strategy.window`, is green on it with the laps it opens and
-    closes - the same opening lap as `earliest_last_stop`),
-    the burn (a gauge: `Strategy.target_per_lap` as a line, the last lap -
-    `Estimate.limit_last_lap`, None after a pit lap - as a needle; ▲/▼ delta
-    above it), and the LAST stop's fill (`Strategy.last_stop`). A fuel save
-    is offered only within `fuel_save_max_laps` = 2 laps of stretch a stint.
-    On top: FLAT OUT / SAVE 1 LAP / SAVE 2 LAPS (`Strategy.options`,
-    stops each), the fastest (`Strategy.best`) solid blue and named in the
-    pill; the gauge targets a save only if saving is fastest. Fastest = lap
-    time lost saving (`fuel_save_cost` s/lap per 1% less burn x laps left)
-    less the stops dropped. **`fuel_save_cost` = 0.08 is from published
-    guidance (0.1-0.3 s per lifted corner), NOT measured on the owner's car** -
-    sources in `strategy.SAVE_COST_PER_PERCENT`; replace it when the owner times
-    a lift-and-coast lap.
+21. **A target lap, never "save N laps"** (the owner, 16 Dec 2026, after giving up
+    a race over a target that could not be made). `render.goal_view` and
+    `fill_view` say everything on the two cards, testable without a window;
+    the timeline is `Strategy.stop_laps`, the next stop's window
+    (`Strategy.window`) green on it.
+    **The target must be reachable: never past the game's Save Target at +3**
+    (`MAX_SAVE_LAPS_PER_STINT`, `fuel_save_max_laps`). The game counts from a
+    FIXED normal stint, so `strategy.lowest_burn` does too: capacity /
+    (round(capacity / normal) + 3). Counted from the burn of the moment,
+    every lap saved moved the target one on, to a lap +3 could not make. Read
+    off one photo of the fuel page (2.86 at +2, Watkins Glen) and the logs:
+    compare again when there is another.
+    `Strategy.options` = as now, + the one save that drops a stop within that
+    limit. Fastest = lap time lost saving (`fuel_save_cost` s/lap per 1% less
+    burn x laps left) less the stops dropped. **`fuel_save_cost` = 0.08 is
+    from published guidance (0.1-0.3 s per lifted corner), NOT measured on
+    the owner's car** - sources in `strategy.SAVE_COST_PER_PERCENT`; replace it
+    when the owner times a lift-and-coast lap.
+    **The call is steady** (`Engine._steady_plan`): a save is followed only
+    after standing 60 s (`SAVE_STEADY`) half a lap (`SAVE_ROOM`) inside the
+    limit, and dropped at once beyond it. The advice changed 24 times in that
+    race; replayed, 4.
+    The gauge: `Strategy.target_per_lap` as a line, the last lap -
+    `Estimate.limit_last_lap`, None after a pit lap - as a marker, the delta
+    above. With a stop to come the line is `pit_per_lap`, the most that still
+    makes the goal's lap.
     `app` plans with `strategy.plan_fastest`: when saving is fastest it
     re-plans at the saving burn so stops, timeline and fills follow the
     recommended strategy (`Strategy.following_save`; options/best/now_per_lap
     kept from the flat-out plan - compare options against `options[0].stops`,
     never `stops_left`). One colour for how sure the lap count is
-    (`ui.pill_colour`): pill, LAPS TO FLAG, EXTRA LAP and the bar's marker.
+    (`ui.pill_colour`): pill, LAPS TO FLAG and the bar's marker.
     The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
     **Last stint (stops_left == 0): the gauge line is `limit_per_lap`**,
     the most a lap may burn and still reach the flag (modes "hold" and
@@ -433,10 +440,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     the last lap's figure big over its marker, `TARGET x.xx <unit>` small
     under the white line, in the limiting unit, yellow and `L FUEL` when fuel
     limits; no MAX / LIMITS words. The bar never changes size or
-    place (`_gauge_sizes`, the options' slot). `render.burn_too_high`
+    place (`_gauge_sizes`). `render.burn_too_high`
     compares it with `Estimate.limit_recent` - the mean of the last three
     CLEAN laps of this stint (`ConsumptionTracker.recent`, emptied by a pit
-    visit) - and when over: red BURN TOO HIGH pill, the band reads SAVE FUEL
+    visit) - and when over: red BURN TOO HIGH pill, the goal reads SAVE FUEL
     TO REACH THE FLAG, and the text leads `Readout.warnings` (the owner, 14 Dec
     2026). Not with a stop to come: there it costs fuel, not the race.
     **Fuel or energy (`energy.stint_limit`).** A VE car stops when its
@@ -454,18 +461,27 @@ These were each arrived at the hard way. Do not relax them without asking.
     still never shown as the car's ratio.
     A followed save is NEVER stated as fact: `Strategy.only_if_saving` ->
     "NO STOP IF YOU SAVE" (blue), and `laps_can_stay_out` stays the flat-out
-    plan's (the burn you are on). Options are 0, 1 and `fuel_save_max_laps`
-    - never a save beyond the limit. The race log has opts/best/follow_save.
+    plan's (the burn you are on). The race log has
+    opts/best/follow_save and burn_normal/burn_normal_from.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
     line to a sentence, and keep explanations in the console. The last stop is `is_next` only on
     the last lap the fuel allows, on a lap set with +/-, or once in the pits
     (`StopPlan.made_now`, applied at pit entry). Until then it is *projected*
     from `stop_chain` at the latest lap, window open or not (the owner, 15 Dec
-    2026: the pin jumped to the current lap). The left card is then IF YOU
-    STOP NOW (`Strategy.if_now`), and the band is `render.pit_call`: PIT
-    WINDOW OPEN UNTIL LAP n / PIT THIS LAP (always, with no lap after this one
-    in the tank) / NEXT STOP BY LAP n - never odds beside the pill's odds. All text in
-    `render.strategy_view`, testable without a window.
+    2026: the pin jumped to the current lap).
+26. **The normal burn is learnt; built-in figures are only the base**
+    (`burns.normal_burn`; the owner, 16 Dec 2026). The owner's own earlier sessions
+    first (`learned.json` `normal_burn`, one figure a session), the built-in
+    one weighed as one more until there are `OWN_SESSIONS` (3), so one race
+    spent saving does not become the norm. Today's burn lifts it, never
+    lowers it. Nothing known = no saving asked; never guess one.
+    `burns.BURNS` came from the owner's TinyPedal files (`tools/burns.py`); the
+    app must not need TinyPedal. Online events multiply fuel use (1x/2x/3x):
+    a session counts only if it `fits` today's burn. LITRES are compared
+    first: %VE per litre changes by event and game version (Long Beach 2.13
+    and 3.25 %VE for the same 2.1 L). `tests/test_burns.py` holds every
+    figure to 0.45-0.72 litres a km per 1x. `/rest/sessions` has
+    `SESSSET_Fuel_Usage`; whether it is right online is unknown, so not used.
 22. **The last stop always gets odds.** `distribution_available` is true
     on the final stint at up to `MC_LAST_STOP_MAX_LAPS` (80), not just
     `mc_max_laps` (25). At Watkins Glen the last stop came 26 laps out and
@@ -590,7 +606,7 @@ to a quarter of that monitor. Two things about this machine bite:
 - **The app's Monte Carlo has a fixed seed**, so odds near a limit do not
   flip the pill, the fills or the stop between frames.
 - `Engine.silent_for` > 10 s without a reading blanks the numbers.
-- **In the pits the band counts the stop down** (`energy.StopClock`,
+- **In the pits the goal card counts the stop down** (`energy.StopClock`,
   `render.box_call`; the owner, 15 Dec 2026): timed by the level rising, not by
   standing still, with the overhead before the hose and nothing after it.
   Fits the one real stop logged to about a second. Never says "go".

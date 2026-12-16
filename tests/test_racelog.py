@@ -71,10 +71,13 @@ class TestRaceLog(unittest.TestCase):
         # A followed save must not read as a flat-out plan with odd figures.
         self.assertTrue(self.log.record(live()))
         (row,) = self.lines()
-        self.assertEqual([o[0] for o in row["opts"]], [0, 1, 2])
-        self.assertIn(row["best"], (0, 1, 2))
+        self.assertEqual([o[0] for o in row["opts"]], [0])
+        self.assertEqual(row["best"], 0)
         self.assertIs(row["follow_save"], False)
         self.assertEqual(row["burn_now"], 7.4)
+        # What a save was measured from, and where that came from.
+        self.assertIn("burn_normal", row)
+        self.assertIn("burn_normal_from", row)
 
     def test_it_records_which_car_and_whose_tank_it_planned_on(self):
         # Without these, a log cannot answer "did it recognise my car?" -

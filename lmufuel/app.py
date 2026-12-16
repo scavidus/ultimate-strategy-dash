@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
+from .burns import built_in, normal_burn
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import PAUSED, Estimate, Estimator
@@ -65,6 +66,9 @@ class Readout:
     # the stop (standing still, fuelling, the tyre part) and the lane. The
     # same dict until the next visit, so the race log writes each once.
     stop_note: Optional[dict] = None
+    # What a save is measured from, and where that came from (`burns`).
+    normal_burn: float = 0.0
+    normal_from: str = ""
     lane_note: Optional[dict] = None
 
 
@@ -244,6 +248,13 @@ class Engine:
         self._pit_frozen: Optional[Readout] = None
         self._prev_live: Optional[Readout] = None
         self._prev_in_pits = False
+        # A save is measured from your normal burn, and called once steady.
+        self._burn_session: tuple = ()
+        self._burn_known: list = []
+        self.normal_from = ""          # "own", "built in" or not known
+        self._burn_top = self._burn_at = 0.0
+        self._save_since: Optional[float] = None
+        self._save_called = False
         self._last_read = 0.0
         self._stop_clock = StopClock()
         self._last_snapshot: Optional[Snapshot] = None
@@ -480,6 +491,66 @@ class Engine:
         self._prev_in_pits = in_pits
         return r
 
+    # A burn counts as how you drive from this many laps on.
+    NORMAL_BURN_LAPS = 4
+
+    def _normal_burn(self, est: Estimate, snap: Optional[Snapshot]) -> float:
+        """What a lap costs you when you are not saving; 0.0 if unknown.
+
+        From EARLIER sessions: who starts saving on lap three has no normal
+        lap in this race to measure a save from. What this app measured there,
+        or the built-in figure to start with (`burns`). With neither, no
+        saving is asked for.
+        """
+        burn = est.limit_per_lap
+        if not burn or snap is None or not snap.track_name:
+            return 0.0
+        track, unit = snap.track_name, est.limit_unit
+        key = f"{track}|{est.my_class}|{unit}"
+        session = (key, snap.session_type)
+        if (session != self._burn_session
+                or est.session_elapsed < self._burn_at - 30.0):
+            self._burn_session, self._burn_top = session, 0.0
+            self._burn_known = self.learned.normal_burn(key)
+        self._burn_at = est.session_elapsed
+        if (not est.energy_provisional
+                and est.limit_samples >= self.NORMAL_BURN_LAPS
+                and burn > self._burn_top + 5e-4):
+            self.learned.note_normal_burn(key, burn, new=not self._burn_top)
+            self._burn_top = burn
+        base = built_in(track, est.my_class, unit, burn, est.burn_ratio)
+        normal, self.normal_from = normal_burn(self._burn_known, base, burn)
+        return normal
+
+    # Seconds a save has to be the way to go before it is called.
+    SAVE_STEADY = 60.0
+    # Laps inside the limit it has to be by then: the need wanders a little,
+    # and a save called at the very limit would be gone a lap later.
+    SAVE_ROOM = 0.5
+
+    def _steady_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
+        """The plan, with a save called only once it has stood for a minute.
+
+        With the leader due at the line seconds from zero the flag moves a
+        lap back and forth, and the call went from "save" to "one stop" and
+        back dozens of times in 18 minutes (the owner, 16 Dec 2026). It is
+        dropped at once when it would take more than the limit.
+        """
+        called = self._save_called
+        plan = plan_fastest(now=now, max_save_laps=max_save_laps if called
+                            else max(0.0, max_save_laps - self.SAVE_ROOM), **kw)
+        g = plan.strategy
+        if g is None or not g.following_save:
+            self._save_since, self._save_called = None, False
+            return plan
+        if self._save_since is None or now < self._save_since:
+            self._save_since = now
+        self._save_called = called or now - self._save_since >= self.SAVE_STEADY
+        if self._save_called:
+            return plan
+        return plan_fastest(allow_save=False, now=now,
+                            max_save_laps=max_save_laps, **kw)
+
     def _readout(self) -> Readout:
         cfg = self.cfg
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
@@ -617,6 +688,7 @@ class Engine:
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),
             pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
+            normal_per_lap=self._normal_burn(est, self._last_snapshot),
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace,
                        laps_done=est.my_laps_completed)
@@ -647,7 +719,7 @@ class Engine:
         if by is not None:
             level = min(level, by.usable_energy)
         try:
-            plan = plan_fastest(
+            plan = self._steady_plan(
                 now=est.session_elapsed,
                 time_remaining=est.time_remaining,
                 leader=leader, me=me, rivals=rivals, contest=contest,
@@ -733,6 +805,7 @@ class Engine:
             source=self.source.describe() if self.source else "",
             warnings=warnings, background=background,
             pit_lane_text=lane.text, pit_lane_known=lane.known,
+            normal_burn=settings.normal_per_lap, normal_from=self.normal_from,
         )
 
     def close(self) -> None:

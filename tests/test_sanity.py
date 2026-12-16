@@ -9,7 +9,7 @@ from lmufuel.app import Engine, Readout
 from lmufuel.config import Config
 from lmufuel.estimator import PAUSED, ClockMonitor
 from lmufuel.energy import StopClock
-from lmufuel.render import advice, box_call, burn_to_spare, pit_call
+from lmufuel.render import advice, box_call, burn_to_spare, goal_view
 from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest
 
 try:
@@ -33,7 +33,7 @@ def plan(remaining, ve, leading=False, fraction=0.3, seed=1, service=0.0):
             pit_loss_sigma=5.0, pit_lane_fuel=0.3, other_service_time=service))
 
 
-AT = N(my_laps_completed=40)
+AT = N(my_laps_completed=40, my_fraction=0.3, limit_unit="%VE", limit_recent=None)
 
 
 class TestLeading(unittest.TestCase):
@@ -58,22 +58,24 @@ class TestTheCall(unittest.TestCase):
     def test_the_last_lap_in_the_tank_is_called_at_any_stop(self):
         p = plan(6400.0, 4.0)
         self.assertGreater(p.strategy.stops_left, 1)
-        self.assertEqual(pit_call(p, AT), "PIT THIS LAP")
+        self.assertEqual(goal_view(p, AT).text, "pit this lap")
 
     def test_with_more_stops_to_come_it_says_when(self):
         p = plan(6400.0, 40.0)
         self.assertGreater(p.strategy.stops_left, 1)
-        self.assertEqual(pit_call(p, AT),
-                         f"NEXT STOP BY LAP {40 + p.strategy.stop_laps[0]}")
+        self.assertEqual(goal_view(p, AT).lap,
+                         f"lap {40 + p.strategy.stop_laps[0]}")
+        self.assertIn("more stop", goal_view(p, AT).note)
 
     def test_before_the_window_opens_too(self):
         p = plan(5000.0, 95.0)
         self.assertEqual(p.strategy.stops_left, 1)
         self.assertFalse(p.is_last_stop)
-        self.assertIn("NEXT STOP BY LAP", pit_call(p, AT))
+        self.assertIn("window opens lap", goal_view(p, AT).note)
 
     def test_none_without_a_stop(self):
-        self.assertIsNone(pit_call(plan(700.0, 60.0), AT))
+        self.assertEqual(goal_view(plan(700.0, 60.0), AT).title,
+                         "no stop - to the flag")
 
 
 class TestTheStrip(unittest.TestCase):
@@ -241,8 +243,6 @@ class TestOnScreen(unittest.TestCase):
             self.assertLessEqual(a[2], b[0] + 2, boxes)
         self.assertEqual(len(c.find_withtag("pin")), 2)
         self.assertTrue(c.find_withtag("tick"))
-        for cell, _, _ in self.app.option_cells:
-            self.assertLessEqual(cell.inner.winfo_reqwidth(), cell.winfo_width())
 
     def test_a_few_stops_keep_their_pins(self):
         p = plan(6400.0, 40.0)

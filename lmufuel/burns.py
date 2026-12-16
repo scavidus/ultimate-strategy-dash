@@ -1,0 +1,233 @@
+"""What a lap costs you when you are not saving, per track and class.
+
+A fuel save is measured from this (`strategy.lowest_burn`). `BURNS` is only
+where it starts: the owner's own laps as TinyPedal had them, built in on 16 Dec
+2026 by `tools/burns.py` so that TinyPedal is not needed. What this app
+measures takes over: see `normal_burn`.
+
+Every session is (rate, litres a lap, %VE a lap). Rate 2 is an online event at
+double fuel use. The litres are the steadier of the two: at Long Beach the
+same car burned 2.08 l a lap twice, at 3.25 %VE and at 2.13.
+"""
+from __future__ import annotations
+
+import statistics
+from typing import Iterable, Optional
+
+# Fuel use an event may be set to, the likeliest first.
+RATES = (1, 2, 3)
+
+# Your own sessions there needed before the built-in figure is dropped. One
+# may have been a race spent saving, which reads as a low normal burn.
+OWN_SESSIONS = 3
+
+
+def fits(normal: float, live: float) -> bool:
+    """Could someone who normally burns `normal` be burning `live` today?
+
+    From a little over it, down to 23% less: the most the game's Save Target
+    asks is 21%, at Le Mans, where a tank is eleven laps. Anything outside
+    that is another kind of event, not another way of driving.
+    """
+    return live > 0 and live * 0.95 <= normal <= live * 1.3
+
+
+def highest_usual(values: Iterable[float]) -> Optional[float]:
+    """The highest of these sessions: in the others you may have been saving,
+    and a save must not become what the next one is measured from. Not one
+    that stands out on its own - rain, or a car in trouble."""
+    values = list(values)
+    if not values:
+        return None
+    usual = statistics.median(values)
+    return max(v for v in values if v <= usual * 1.08)
+
+
+def built_in(track: str, car_class: str, unit: str, live: float,
+             litres_per_unit: Optional[float] = None) -> Optional[float]:
+    """The built-in normal burn that goes with what you burn today.
+
+    `litres_per_unit` is the measured fuel ratio of a car on virtual energy,
+    which turns the table's litres into today's %VE.
+    """
+    rows = BURNS.get((track, car_class), ())
+
+    def best(column: int, scale: float) -> Optional[float]:
+        for rate in RATES:
+            measured = [r[column] for r in rows if r[0] == rate and r[column]]
+            # Never driven there at this rate: worked out from the normal one.
+            values = measured or [r[column] * rate for r in rows
+                                  if r[0] == 1 and r[column]]
+            found = highest_usual(v * scale for v in values if fits(
+                v * scale, live))
+            if found:
+                return found
+        return None
+
+    if unit == "L":
+        return best(1, 1.0)
+    if unit != "%VE":
+        return None
+    return (best(1, 1.0 / litres_per_unit) if litres_per_unit else None
+            ) or best(2, 1.0)
+
+
+def normal_burn(own: Iterable[float], base: Optional[float],
+                live: float) -> tuple[float, str]:
+    """(normal burn, "own" / "built in" / ""), 0.0 when nothing is known.
+
+    `own` is what this app measured there in earlier sessions. The built-in
+    figure stands in while there are none, and is weighed as one more session
+    until there are enough. Today's burn lifts it at once, but cannot lower
+    it: burning less may well be the saving itself.
+    """
+    mine = [v for v in own if fits(v, live)]
+    values = mine + ([base] if base and len(mine) < OWN_SESSIONS else [])
+    normal = highest_usual(values)
+    if not normal:
+        return 0.0, ""
+    return max(normal, live), "own" if normal in mine else "built in"
+
+
+BURNS: dict = {
+    ('Algarve International Circuit', 'GT3'): [
+        (1, 3.22, 3.63),
+        (1, 2.94, 3.47),
+        (1, 2.96, 3.49),
+        (1, 2.94, 3.46),
+    ],
+    ('Autodromo Enzo e Dino Ferrari', 'GT3'): [
+        (1, 2.96, 3.57),
+        (1, 3.3, 3.79),
+    ],
+    ('Autodromo Nazionale Monza', 'GT3'): [
+        (2, 6.87, 8.23),
+        (2, 6.98, 8.36),
+        (2, 6.98, 8.35),
+        (1, 3.64, 3.98),
+    ],
+    ('Autódromo José Carlos Pace', 'GT3'): [
+        (1, 2.75, 3.06),
+        (1, 2.78, 3.1),
+        (1, 2.78, 3.1),
+    ],
+    ('Bahrain Endurance Circuit', 'GT3'): [
+        (1, 3.89, 4.66),
+    ],
+    ('Bahrain International Circuit', 'GT3'): [
+        (1, 3.26, 3.91),
+        (1, 3.21, 3.85),
+        (1, 3.42, 4.09),
+        (1, 3.36, 4.06),
+        (2, 7.18, 8.07),
+        (2, 7.27, 8.16),
+        (2, 7.34, 8.25),
+        (1, 3.67, 4.02),
+        (1, 3.38, 4.0),
+    ],
+    ('Bahrain Outer Circuit', 'GT3'): [
+        (1, 1.84, 2.47),
+        (1, 1.87, 2.53),
+    ],
+    ('COTA National Circuit', 'GT3'): [
+        (1, 1.99, 2.83),
+        (1, 1.95, 2.78),
+    ],
+    ('Circuit de Barcelona', 'GT3'): [
+        (1, 2.82, 3.14),
+        (1, 2.88, 3.2),
+        (1, 2.87, 3.19),
+    ],
+    ('Circuit de Spa-Francorchamps', 'GT3'): [
+        (1, 3.97, 4.77),
+        (1, 3.94, 4.73),
+        (1, 3.96, 4.75),
+        (1, 3.89, 4.68),
+        (1, 3.95, 4.74),
+        (1, 3.97, 4.78),
+        (1, 3.94, 4.67),
+    ],
+    ('Circuit de Spa-Francorchamps Endurance', 'GT3'): [
+        (1, 3.8, 4.49),
+        (1, 3.87, 4.56),
+        (1, 3.92, 4.68),
+    ],
+    ('Circuit de Spa-Francorchamps Endurance', 'LMP2'): [
+        (1, 3.48, 0.0),
+        (1, 3.49, 0.0),
+        (1, 3.47, 0.0),
+        (1, 3.53, 0.0),
+    ],
+    ('Circuit de la Sarthe', 'GT3'): [
+        (1, 8.09, 9.03),
+        (1, 8.11, 8.93),
+    ],
+    ('Circuit of the Americas', 'GT3'): [
+        (1, 3.14, 3.96),
+    ],
+    ('Daytona International Speedway Road Course', 'GT3'): [
+        (1, 3.39, 3.44),
+        (1, 3.43, 3.47),
+        (1, 3.43, 3.47),
+        (1, 3.35, 3.38),
+    ],
+    ('Fuji Speedway', 'GT3'): [
+        (2, 5.16, 5.96),
+        (2, 5.33, 6.2),
+        (2, 5.36, 6.25),
+        (1, 2.64, 3.09),
+        (1, 2.49, 2.9),
+        (1, 2.64, 3.08),
+        (2, 5.14, 5.96),
+    ],
+    ('Fuji Speedway Classic', 'GT3'): [
+        (1, 2.77, 3.29),
+        (1, 2.84, 3.37),
+        (1, 2.8, 3.33),
+        (1, 2.78, 3.29),
+    ],
+    ('Grand Prix of Long Beach', 'GT3'): [
+        (1, 2.09, 2.13),
+        (1, 2.08, 3.25),
+    ],
+    ('Lusail International Circuit', 'GT3'): [
+        (1, 3.15, 3.72),
+        (1, 3.33, 3.9),
+        (1, 3.35, 3.91),
+        (1, 3.47, 4.04),
+    ],
+    ('Michelin Raceway Road Atlanta', 'GT3'): [
+        (1, 2.37, 2.41),
+    ],
+    ('Monza Curva Grande Circuit', 'GT3'): [
+        (1, 2.84, 3.99),
+        (1, 2.81, 3.94),
+        (1, 2.83, 3.98),
+        (1, 2.83, 3.98),
+        (1, 2.85, 3.96),
+        (1, 2.83, 3.95),
+    ],
+    ('Paul Ricard - ELMS', 'GT3'): [
+        (1, 3.3, 3.54),
+        (1, 3.12, 3.3),
+    ],
+    ('Sebring International Raceway', 'GT3'): [
+        (1, 3.72, 4.4),
+        (1, 3.82, 4.52),
+        (1, 3.8, 4.51),
+    ],
+    ('Silverstone Grand Prix Circuit - ELMS', 'GT3'): [
+        (2, 7.84, 8.11),
+        (1, 3.46, 3.68),
+    ],
+    ('Silverstone Grand Prix Circuit - ELMS', 'LMP3'): [
+        (1, 2.78, 0.0),
+    ],
+    ('Silverstone International Circuit', 'GT3'): [
+        (1, 1.87, 2.05),
+        (1, 1.9, 2.09),
+    ],
+    ('Watkins Glen International', 'GT3'): [
+        (1, 3.02, 3.05),
+    ],
+}

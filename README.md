@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 5.2.0.** What changed in each version:
+**Version 6.0.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -121,13 +121,10 @@ measured continuously, and the app says which source it came from:
 If two sources disagree, or nothing has confirmed the fuel ratio for a while, it
 says so.
 
-The title bar shows the fuel ratio you are **actually running**, as
-`FUEL RATIO 0.99`: the litres in the tank over the %VE in it, taken while the game
-reports both. Failing that it is worked out from your burn (litres a lap over
-%VE a lap) and marked `BURN`. Only measured fuel ratios are shown: until there is
-one, the title bar shows none. The pit menu's fuel ratio figure is never shown.
-Every litre figure on the overlay, the burn target included, uses the
-measured fuel ratio; the pit menu's figure is used only to convert litres before
+The ratio itself is not on the overlay, only the one thing you can do about
+it: `RAISE FUEL RATIO TO 0.99`, when the next stint would run out of fuel
+before energy (below). Every litre figure, the burn target included, uses the
+measured ratio; the pit menu's figure is used only to convert litres before
 anything has been measured.
 
 ### What the fuel ratio is and is not used for
@@ -156,26 +153,25 @@ is right even when the fuel ratio is unknown and no litres can be shown at all.
 
 The window is laid out for a glance on a straight, top to bottom:
 
-1. **The stops** — across the full width: how many stops are left, and where
-   they fall between now and the flag (below).
-2. **The number** (left card) — the %VE to fill *to* at your next stop,
-   exactly as the pit menu asks for it: the level you leave the stall with,
-   not the amount added. Litres beneath it are what will be in the tank. Its
-   headline says which stop that is: **LAST STOP**, **NEXT STOP** (a full
-   tank, `FULL TANK + 1 MORE`), **IF YOU STOP NOW** (one stop to make, but it
-   is too early for it: `PIT WINDOW OPENS LAP 18` says from when, and the planned
-   stop is on the right card; it stays until the lap you plan to stop), **NO STOP LEFT**, or **IN THE PITS**.
-3. **The strategy** (right card) — fuel save, the burn, and the last
-   stop's fill (below).
-4. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
-   tenth like every lap count here: it falls all the way round the lap), laps
-   of VE or fuel, whichever runs out first (how far it goes, counted the same way: green with a lap to
-   spare at the flag, yellow with less, red up to a lap short), the tyres at the stop
-   (**`+13s` `4 TYRES`** or **`NO` `TYRE CHANGE`**) and the damage repair
-   (**`+113s` `REPAIR ALL`** or **`NO` `DAMAGE`**). The last two are read
-   from the game's pit menu.
-5. **The call** — one line saying what to do, with the odds of an extra lap
-   beside it.
+1. **The timeline** — across the full width: where your stops fall between
+   now and the flag (below).
+2. **The goal** (big card) — **how many laps until you pit, and which lap that
+   is**: `PIT IN` `14.3 LAPS` `LAP 35`. Blue, `SAVE FUEL - PIT IN`, when that
+   lap takes some saving. Below it the burn that gets you there (`BURN 2.86
+   OR LESS`) and what comes next (`THEN 1 MORE STOP`, `WINDOW OPENS LAP 18`).
+   On the lap itself it reads `PIT THIS LAP`; in the pits it counts the stop
+   down; with no stop left it is the distance to the flag.
+3. **The fill** (beside it) — the %VE to fill *to* **at that stop**, exactly
+   as the pit menu asks for it: the level you leave the stall with, not the
+   amount added. Litres beneath it are what will be in the tank.
+4. **The burn** — your last lap against the target (below).
+5. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
+   tenth like every lap count here: it falls all the way round the lap); what
+   to fill to `IF YOU STOP NOW`, or with no stop left the laps of VE or fuel
+   in the car (green with a lap to spare at the flag, yellow with less, red
+   up to a lap short); the tyres at the stop (**`+13s` `4 TYRES`** or **`NO`
+   `TYRE CHANGE`**); and the damage repair (**`+113s` `REPAIR ALL`** or **`NO`
+   `DAMAGE`**). The last two are read from the game's pit menu.
 6. **The bar** — where your finish sits between one lap more and one lap
    fewer, with the lap count either way and the seconds the leader's flag
    would have to move.
@@ -183,45 +179,40 @@ The window is laid out for a glance on a straight, top to bottom:
 All text on the overlay is in capitals, units excepted (`29s`, `84 L`, `x2`).
 
 Labels are kept short so the type can be big. Everything else — pace, fuel
-fuel ratio, refuel rate, where the lane and tyre times came from, which crossing
+ratio, refuel rate, where the lane and tyre times came from, which crossing
 you are stopping on — is in the console (`run.bat --console`). The details
 view (`d`) was removed when the overlay moved to the dash screen.
 
-## The stops and the strategy card
+## The goal, and saving fuel to reach it
 
-Answered all race long, drawn rather than written - the stops in the band
-across the top, the rest on the right card:
-
-- **Stops and the timeline** — how many stops the fuel needs between now and
-  the flag, and a line from `NOW` to the chequered flag with a **P** pin at
-  the latest lap each stop can come. **Green is your next pit window**: stop
+- **The timeline** — a line from `NOW` to the chequered flag with a **P** pin
+  at the latest lap each stop can come. **Green is your next pit window**: stop
   on any of those laps and it costs no extra stop. The green numbers are the
   lap it opens and the last lap to come in; once it is open the green starts
   at `NOW`. With no stop left, the whole line is green when your fuel reaches
   the flag.
-- **Flat out, save 1 lap, save 2 laps** — three cells at the top of the card with the stops
-  each way of driving needs: `FLAT OUT / 2 STOPS`, `SAVE 1 LAP / 2 STOPS`,
-  `SAVE 2 LAPS / 1 STOP`. The fastest is the blue pill.
-  "Save 1 lap" means stretching every stint by a lap of fuel saving. A cell
-  where saving takes a stop away has blue text; one where it takes none away
-  is grey with no box, since it is no choice at all. **The fastest of the
-  three is the solid blue cell**: the lap time the saving costs over the rest
-  of the race, against the stops it takes away. On a tie the one with less
-  saving wins, so with nothing to gain it is `FLAT OUT`. With no stop left
-  the cells are hidden.
-
-  **When saving is fastest, the whole display follows it**: the stop count,
-  the timeline, the fill and the last-stop fill are planned at the saving
-  burn, so a one-stop save shows one stop, not "full tank + 1 more". Hit the
-  burn on the gauge, or the plan does not hold. Two things stay honest about
-  that: **LAPS OF VE (or FUEL) LEFT IN CAR is always the tank at the burn you are on now**, and
-  when the save removes your last stop the screen says **`NO STOP IF YOU
-  SAVE`** in blue, never a plain "no stop needed".
-
-  The third cell is the most saving you allow (`fuel_save_max_laps`, 2 by
-  default): set it to 4 and it reads `SAVE 4 LAPS`; set it to 1 and there
-  are only two cells. No save beyond the limit is offered or followed. The console prints each
-  option's burn and net time (`save 2 laps 1 stop (2.95/lap, -30s)`).
+- **The lap to pit on already holds the saving.** The dash never asks for a
+  number of laps to save: it names the lap, and the burn that gets you there.
+  A save is planned only when it takes a stop away **and** is the faster way
+  to the flag: the lap time it costs over the rest of the race against the
+  stop it saves. When saving is fastest the whole display follows it: goal,
+  timeline and fills. If it takes away your last stop the goal reads
+  **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop".
+- **It never asks for more than the game's own Save Target at +3**
+  (`fuel_save_max_laps`): three laps on what a tank *normally* lasts, not on
+  what you burn at the moment. Counted from the burn of the moment, as it was
+  before 6.0.0, every lap you saved moved the target further away, until it
+  was out of reach. A save has to stand for a minute before it is called, with
+  half a lap in hand, and is dropped at once when it goes out of reach.
+- **Your normal burn** is what that is counted from, and the dash works it
+  out itself: from your earlier sessions at the track in that class (the
+  highest steady burn of each, kept in `learned.json`). Until it has three,
+  the figure built in for the track and class counts as one more; there is
+  one for 27 combinations, from your own TinyPedal laps (TinyPedal itself is
+  not needed). Burn more today and it rises at once; burn less and it stays.
+  Events at double or triple fuel use are told apart by what you are burning.
+  **On a track neither knows, no saving is asked for** until you have driven a
+  session there; a practice run is enough.
 
   What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
   less burn. The default, **0.08** (5% less burn = 0.4 s a lap), comes from
@@ -233,21 +224,16 @@ across the top, the rest on the right card:
   clean lap**; the white line is the burn per lap to drive to, with
   `TARGET 2.96 %VE` under it. Left of the line, in the green, is good; right,
   in the red, is too much. The arrow and figure over the right end of the bar
-  say by how much (`▲ 0.06`). The pill above it says what the target is:
-  - `FASTEST: SAVE 2 LAPS -30s` (blue) — saving is the fastest way to the
-    flag, by that much against flat out: burn at or under the line and you
-    need one stop fewer. Only offered when every stint has to stretch by **at
-    most two laps** — lift-and-coast, not crawling (`fuel_save_max_laps`).
-  - `FLAT OUT IS FASTEST` (white) — saving could take a stop away, but would
-    cost more lap time than the stop. Race flat out.
+  say by how much (`▲ 0.06`). With a stop to come, the line is the most you
+  can burn and still make the lap in the goal. A pill names the state when
+  there is one:
   - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
     a lap and you need a stop more.
-  - no pill — burning as now is fine; the line is your present burn.
   - `FUEL TO SPARE` (green) — the tank already reaches the flag. With far
     more than you need, the target and the arrow are left out: nobody
     drives to a figure twice their own.
   - `BURN TOO HIGH` (red) — on the last stint, the average of your last
-    three laps is more than the tank can keep up to the flag. The call
+    three laps is more than the tank can keep up to the flag. The goal
     changes to `SAVE FUEL TO REACH THE FLAG` and the bottom strip gives the
     figures (`LAST 3 LAPS 3.28 %VE, MAX 3.20 %VE A LAP`). It goes as soon as
     the three-lap average is back under the line.
@@ -259,7 +245,7 @@ across the top, the rest on the right card:
   the bottom strip gives the laps of each aboard. Running out of energy is
   a pit stop; running out of fuel is the end of the race.
 
-  **`RAISE FUEL RATIO TO 0.99`** (yellow, top right, in place of `FUEL RATIO`). With a
+  **`RAISE FUEL RATIO TO 0.99`** (yellow, top right). With a
   stop still to come, the car burns more fuel per 1% of energy than the
   pit menu's fuel ratio, so the next stint would run out of fuel first.
   Less than 0.5% over the setting gets no call. The figure is the lowest setting that keeps energy the limit. Set
@@ -269,78 +255,58 @@ across the top, the rest on the right card:
   gauge's centre line - the ideal - is the most you can burn a lap and
   still reach the flag: green to its left, red to its right. Earlier in the
   race it is the burn the plan is built on.
-- **Last stop - fill to** — the level for the stop that takes you to the
-  flag. While that stop is still stints away it is **projected**: the stops
-  before it made as late as the fuel allows, which is how they are made, and
-  the number firms up as the race goes on; the lap it comes on is shown
-  beside it. An open pit window does not move it: the plan is to empty the
-  tank. On the last lap you can stop, or once you come in, it turns green,
-  reads **THIS STOP**, and is the same number as the big one on the left.
+- **The fill** — `THEN FILL TO` is for the stop in the goal, made on that lap,
+  so it does not change because the window has opened. With more than one stop
+  to go the next is a full tank, and the line under it gives the last one:
+  `LAST STOP: 62 ON LAP 70`. Too far out to call the lap count it is tagged
+  `ESTIMATE`. What to take if you came in right now is the second tile.
 
 The projection is made with the same lap-count rules as the headline, so it
 covers an extra lap whenever there is any chance of one. It assumes your
 present burn; save fuel, and it falls.
 
-## The call it makes for you
-
-Below the numbers is a single line telling you what to do:
+## Colours, and the extra lap
 
 Every colour means one thing, wherever it appears:
 
 | colour | means | where |
 | --- | --- | --- |
-| green | safe | the SAFE level; the chance cell when it reads 0%; the chip when settled |
-| yellow | a risk exists | the RISKY level; the chance cell whenever the odds are above zero; the chip and the laps tile |
-| red | danger | the chance cell and the single level (tagged MAX) when the tank cannot hold the safe load |
-| blue | strategy | a stop that saving fuel can take away |
-| neutral | prose | the band's text panel, and states with no lap count to judge |
+| green | safe | the SAFE level; the pill and the laps tile when the count is settled |
+| yellow | a risk exists | the RISKY level; the pill and the laps tile while an extra lap is possible |
+| red | danger | `PIT THIS LAP`, `BURN TOO HIGH`, and the level (tagged MAX) when the tank cannot hold the safe load |
+| blue | strategy | a goal that depends on saving fuel |
+| neutral | a plain fact | a goal you reach as you are driving now |
 
-The band's text panel deliberately carries no colour of its own. The chance
-cell beside it is the signal - a big yellow number next to a yellow RISKY
-level says "these are the same fact" - while a coloured panel next to a green
-SAFE number read as a contradiction.
-
-| | when | reads |
-| --- | --- | --- |
-| cell green | no extra lap is possible | `LAP COUNT SETTLED` |
-| cell yellow | an extra lap is possible; SAFE covers it | `MAYBE ONE MORE LAP` - *SAFE covers it (+7.4%, +3.0s in the pits). RISKY runs dry if it happens.* |
-| cell red | an extra lap is possible and the **tank cannot hold** enough for it, at the planned stop either | `MAYBE ONE MORE LAP` - *the tank cannot hold enough for a 12th lap; a full tank is the most you can take* |
+The pill top left says how sure the lap count is: `LAP COUNT SURE`, `EXTRA LAP
+UNLIKELY` (under 5%), `EXTRA LAP POSSIBLE`, `EXTRA LAP 50/50`, `MAYBE ONE LAP
+LESS` (5% or more that the race ends a lap sooner), or `LAP COUNT ESTIMATED`
+while the flag is too far off to say.
 
 **The rule is simple: any chance of an extra lap above zero, and the number
 on screen includes it.** A 1% chance is still a chance of running dry on the
 last lap, and the extra energy costs a few seconds of pit time; the app never
 trades one for the other on your behalf.
 
-While a last stop is ahead, the band says when to make it instead:
-**PIT WINDOW OPEN UNTIL LAP 32**, then **PIT THIS LAP**. Before that window, or
-with more stops to come, it is **NEXT STOP BY LAP 34**. In the pits it
-counts the stop down. The table's headlines remain for a stop that cannot be
-timed, and below 5% `MAYBE ONE MORE LAP` reads `EXTRA LAP
-UNLIKELY`, as the pill does.
-
 At low odds the gamble is a legitimate call, though, so **up to a 5% chance
-the overlay shows both levels side by side**: `SAFE - FILL TO 79%` (covers
-the extra lap) and `RISKY - FILL TO 72%` (exact - runs dry if it happens).
+the overlay shows both levels side by side**: `SAFE` 79 (covers
+the extra lap) and `RISKY` 72 (exact - runs dry if it happens).
 The safe one is the recommendation; the risky one is there so you can take it
 with your eyes open. Above 5% only the safe level is shown. `split_threshold`
 in the config moves the cut-off.
 
 **A stop is never planned only for an unlikely extra lap.** When the tank
 already reaches the likely flag and the chance is 5% or less (the same
-`split_threshold`), the call is `NO STOP NEEDED`: a stop costs half a minute.
+`split_threshold`), the goal is `NO STOP - TO THE FLAG`: a stop costs half a minute.
 If the lap comes after all you have to save fuel, so the card shows what it
 would take (`IF EXTRA LAP`) and the laps left turn yellow. Above 5% the lap
 has to be covered, by saving a little or with a stop.
 
 Both are **levels to fill to**, because that is what LMU's pit menu asks for.
-The band still quotes the extra energy as a delta (`+7.4%`), since that is
-what covering the extra lap costs you.
 
 The confidence setting can only push the count *higher* (a real chance of two
 extra laps); it can never argue the extra lap away.
 
-It also says plainly when there is nothing to decide: `NO STOP NEEDED` if you
-take the flag first.
+It also says plainly when there is nothing to decide: `NO STOP - TO THE FLAG`.
 
 **Leading overall, the flag is your own**: your first crossing after the
 clock reaches zero. A crossing just before zero means a whole lap more, so
@@ -553,7 +519,7 @@ run.bat --write-config
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling when the pit menu has them, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
-| `fuel_save_max_laps` | The most each stint may have to stretch before "save a stop" is offered. Default 2.0 |
+| `fuel_save_max_laps` | The most saving ever asked for, as the game's own Save Target: laps on what a tank normally lasts. Default 3.0 |
 | `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. Default 0.08 - from published guidance, time your own |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
@@ -973,7 +939,7 @@ to ignore. `"source": "sim"` in a config file is always ignored: practice mode
 runs only from the command line, so a stale entry cannot quietly replay a
 simulation when you meant to read the game.
 
-Over 570 tests covering the race-end maths (including both knife-edge cases),
+Nearly 800 tests covering the race-end maths (including both knife-edge cases),
 the strategy (stops left, fuel save, the last stop's fill), the lane and tyre
 times learnt from your stops, the plan held in the pits, the advice the
 overlay gives, the energy model and live fuel-ratio tracking, the

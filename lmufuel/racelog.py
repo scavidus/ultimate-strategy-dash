@@ -217,6 +217,8 @@ class RaceLog:
                     out["best"] = g.best
                     out["follow_save"] = g.following_save
                     out["burn_now"] = round(g.now_per_lap, 3)
+                    out["burn_normal"] = _r(getattr(r, "normal_burn", 0.0), 3)
+                    out["burn_normal_from"] = getattr(r, "normal_from", "")
                 if g.last_stop is not None:
                     out["last_fill"] = [g.last_stop.crossing,
                                         round(g.last_stop.fill_to, 1)]
