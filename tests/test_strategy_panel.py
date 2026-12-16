@@ -433,8 +433,8 @@ class TestPlanHeldInThePits(unittest.TestCase):
     """From pit entry to pit exit, the plan made on the way in stands."""
 
     def frame(self, eng, in_pits, elapsed, fill, level=40.0):
-        est = SimpleNamespace(in_pits=in_pits, session_elapsed=elapsed,
-                              limit_level=level)
+        est = Estimate(in_pits=in_pits, session_elapsed=elapsed,
+                       energy=level)
         p = SimpleNamespace(race_end=SimpleNamespace(on_the_clock=False),
                             fill_to=fill)
         return eng._hold_in_the_pits(Readout(ok=True, estimate=est, plan=p))
@@ -644,8 +644,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # And the engine does it on pit entry.
         eng = self.app.engine
         def frame(in_pits, t):
-            return Readout(ok=True, status="live", plan=p, estimate=SimpleNamespace(
-                in_pits=in_pits, session_elapsed=t, limit_level=40.0))
+            return Readout(ok=True, status="live", plan=p, estimate=Estimate(
+                in_pits=in_pits, session_elapsed=t, energy=40.0))
         eng._hold_in_the_pits(frame(False, 10.0))
         held = eng._hold_in_the_pits(frame(True, 11.0))
         self.assertTrue(held.pit_stop)

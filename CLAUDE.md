@@ -78,7 +78,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   817 tests. UI tests need a display and skip without one.
+tests/                   834 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -189,7 +189,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    `by_the_odds` lets them, not the timeline's seconds, say the likely lap. Above it the lap must be covered, by a
    save if fastest, else a stop. Decided once, so both cards always agree. Red = only when the tank cannot hold
    the safe load (`recommended_limited`) at the planned stop either
-   (`waiting_covers`: short only if you came in now -> yellow).
+   (`waiting_covers`: short only if you came in now, window open or not -> yellow).
 6. **Never trust the inputs blindly.** The race clock is verified against wall
    time (`ClockMonitor`) and the app refuses to plan if it is wrong - a missing
    elapsed-time field once doubled every lap count. Lap times are also timed
@@ -229,7 +229,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    tyres. There is NO `t` key: removed 15 Dec 2026 (the owner). The third tile
    states it - `+13s` `4 TYRES`, `NO` `TYRE CHANGE`, `--` `TYRES > NOT READ`.
    One or two tyres cost `tyre_change_time_two` (5 s)
-   and are not learned; three or four are charged at `ServiceLearner.measured` or
+   and are not learned, nor is any stop (or lane) with over `MAX_STOP_GAP` (2 s)
+   between the readings at the hose-out or the car leaving; three or four are charged at `ServiceLearner.measured` or
    `tyre_change_time` (13 s). `ServiceLearner` keeps the time standing still
    AFTER fuelling and overhead - the tyre change itself - not the whole
    stop. `tyre_service_time` and learned `tyre_service` were whole stops
@@ -436,6 +437,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     after standing 60 s (`SAVE_STEADY`) a tenth of a lap (`SAVE_ROOM`) inside the
     limit, and dropped at once beyond it. The advice changed 24 times in that
     race; replayed, 4.
+    **So are the flag's lap and the pit lap** (Spa, 16 Dec 2026). While a stop
+    is left the count is the likeliest by the odds, not the timeline's seconds,
+    and the one shown stays while it has `COUNT_HOLDS` (25%) or more
+    (`_likely_count` -> `plan_stop(count_shift=)`; never allowed to change the
+    number of stops). A later pit lap needs `STOP_ROOM` (0.2 lap) to spare
+    (`keep_stop`, `keep_room`), and waits for a whole lap while the burn is
+    provisional. Earlier is immediate. Replayed: 12+ changes became 3.
     The gauge: `Strategy.target_per_lap` as a line, the last lap -
     `Estimate.limit_last_lap`, None after a pit lap - as a marker, the delta
     above. With a stop to come the line is `pit_per_lap`, the most that still
@@ -692,6 +700,13 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   and tyre times learnt or logged before 6.0.1 are that coarse: do not build
   on them. A read now takes ~0.07 s (85 kB of standings), a plan ~0.06 s;
   `update_hz` is 2, to spare the game.
+- **A reading without a clock is no reading** (`read` returns None once a clock
+  was seen and cars are there). As zeros it was a new session with no time left.
+- **Only the standings and the session are waited for.** Ratio, pit menu and
+  repair are read on a thread (`_refresh_side_pages`, waits 0.15 s). At Spa a
+  third of the log lines came ~1.5 s late, one request's time-out. Which page
+  was NOT established: the log now has `slowest` [s, page] on every line. If
+  that names the standings or the session, the thread does not help.
 - **Back to REST from the backup** (`Engine._return_to_the_main_source`), on
   a thread every 5 s, unless REST was given up on for reporting no energy.
 - **Past your own flag nothing is planned** (`Estimate.finished`,

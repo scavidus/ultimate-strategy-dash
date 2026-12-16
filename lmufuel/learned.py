@@ -31,7 +31,9 @@ class LearnedStore:
         # "tyre_change" replaced "tyre_service", which held whole stop times
         # measured as if tyres and fuel ran together. Those are not tyre
         # change times, so the old key is not read and drops out on next save.
-        self.data: dict = {"lane_loss": {}, "tyre_change": {}, "normal_burn": {}}
+        # "tyre_seconds" replaced "tyre_change" the same way: its one figure
+        # was 9.4 s for a 13 s change, timed across missing readings.
+        self.data: dict = {"lane_loss": {}, "tyre_seconds": {}, "normal_burn": {}}
         if path and os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as fh:
@@ -79,10 +81,10 @@ class LearnedStore:
 
     def tyre_change(self, car_class: str) -> Optional[tuple[float, int]]:
         """(median seconds, samples) the tyre change itself takes, per class."""
-        return self._get("tyre_change", car_class)
+        return self._get("tyre_seconds", car_class)
 
     def add_tyre_change(self, car_class: str, seconds: float) -> None:
-        self._add("tyre_change", car_class, seconds)
+        self._add("tyre_seconds", car_class, seconds)
 
     def normal_burn(self, key: str) -> list[float]:
         """What a lap cost there, one figure a session. Which of them say

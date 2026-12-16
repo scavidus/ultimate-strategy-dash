@@ -15,7 +15,7 @@ from typing import Callable, ClassVar, Optional
 
 from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel, actual_ratio,
                      MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
-                     ServiceLearner, StopRecord, same_spot)
+                     ServiceLearner, StopRecord, same_spot, MAX_STOP_GAP)
 from .model import CarSnapshot, Snapshot
 
 # A lap this much slower than the car's own median is traffic, a yellow or an
@@ -806,6 +806,7 @@ class LaneLossLearner:
                 t0, lap0 = self._cross if self._cross else (t, lap)
                 self._visit = {"t0": t0, "lap0": lap0, "still": 0.0,
                                "from": None, "at": 0.0, "prev": None, "out": False,
+                               "gap": 0.0,
                                "void": ("no line crossed before the stop"
                                         if self._cross is None else None),
                                "entry": (t, lap, fraction)}
@@ -826,6 +827,8 @@ class LaneLossLearner:
                     v["from"], v["at"] = prev[0], metres
                     v["still"] = max(v["still"], t - prev[0])
                 else:
+                    if v["from"] is not None:
+                        v["gap"] = t - prev[0]      # it left in between
                     v["from"] = None
             v["prev"] = (t, lap, metres)
         elif self._visit is not None:
@@ -848,6 +851,9 @@ class LaneLossLearner:
             return
         if v["still"] > MAX_SERVICE_SECONDS:
             note.update(kept=False, why="stood too long - a repair")
+            return
+        if v["gap"] > MAX_STOP_GAP:
+            note.update(kept=False, why=f"{v['gap']:.1f}s without a reading")
             return
         loss = (at - v["t0"]) - n * pace - v["still"]
         note.update(lane=round(loss, 1), timed="line")

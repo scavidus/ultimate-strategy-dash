@@ -103,6 +103,8 @@ class RaceLog:
             # which rules it was made under.
             "app": __version__,
             "ok": bool(r.ok),
+            "slowest": [round(r.slowest[0], 2), r.slowest[1]]
+            if getattr(r, "slowest", (0.0, ""))[1] else None,
             "status": r.status,
             "lane": getattr(r, "pit_lane_text", ""),
             # Tyres planned (key T) and the time charged for them: whether a

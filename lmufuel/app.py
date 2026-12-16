@@ -1,6 +1,7 @@
 ﻿"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -71,6 +72,9 @@ class Readout:
     normal_burn: float = 0.0
     normal_from: str = ""
     lane_note: Optional[dict] = None
+    # Seconds the slowest page of the game took since the last line of the
+    # race log, and which one: what holds the dash up, if anything does.
+    slowest: tuple = (0.0, "")
 
 
 @dataclass(frozen=True)
@@ -263,6 +267,9 @@ class Engine:
         self._burn_top = self._burn_at = 0.0
         self._save_since: Optional[float] = None
         self._save_called = False
+        # The flag's lap and the pit lap on screen, as race laps; 0 for none.
+        self._flag_lap = self._pit_lap = self._plan_laps = 0
+        self._plan_at = float("-inf")
         self._last_read = 0.0
         self._stop_clock = StopClock()
         self._last_snapshot: Optional[Snapshot] = None
@@ -492,7 +499,8 @@ class Engine:
 
     def readout(self) -> Readout:
         self._harvest()
-        r = self._hold_in_the_pits(self._readout())
+        live = self._readout()
+        r = self._hold_in_the_pits(live)
         count, basis = self.tyre_plan()
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
         r.tyre_text = (self.tyre_time_for(count)[1] if count
@@ -503,7 +511,11 @@ class Engine:
         # Nothing to log until a source is attached: an engine built bare,
         # as the tests do, must not leave files in the user's log folder.
         if self.log is not None and self.source is not None:
-            self.log.record(r)
+            # With where the car really is, not where the plan was held.
+            r.slowest = getattr(self.source, "slowest", (0.0, ""))
+            if self.log.record(replace(r, estimate=live.estimate)):
+                if hasattr(self.source, "slowest"):
+                    self.source.slowest = (0.0, "")
         return r
 
     def _time_the_stop(self, r: Readout, tyres: int) -> tuple[str, float]:
@@ -559,7 +571,12 @@ class Engine:
                     > held.plan.pit_loss + 60.0):
                 self._pit_frozen = held = None      # parked, not a stop
             if held is not None:
-                r = replace(held, estimate=est, snapshot=r.snapshot,
+                # The plan counts laps from where you came in. The line crossed
+                # in the lane made 20 and 28 read 21 and 29 in the box (Spa,
+                # 16 Dec 2026).
+                r = replace(held, snapshot=r.snapshot, estimate=replace(
+                    est, my_laps_completed=held.estimate.my_laps_completed,
+                    my_fraction=held.estimate.my_fraction),
                             pit_stop=True, pit_level=est.limit_level)
         if r.ok and not in_pits:
             self._prev_live = r
@@ -608,7 +625,61 @@ class Engine:
     # And this much inside that to be called at all: the need wanders.
     SAVE_ROOM = 0.1
 
-    def _steady_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
+    # What the flag count on screen keeps its place with, against a likelier
+    # one, and the laps of fuel a later pit lap needs to take over.
+    COUNT_HOLDS = 0.25
+    STOP_ROOM = 0.2
+
+    def _steady_plan(self, *, now: float, keep_room: float = STOP_ROOM,
+                     **kw) -> StopPlan:
+        """`_called_plan`, with the flag's lap and the pit lap held steady.
+
+        Spa, 16 Dec 2026. The flag went 28, 27, 28, 27, 28 in five laps as
+        the timeline's seconds fell either side of the line, and once showed
+        28 with its own odds at 66% for 27: so the odds say which lap it is,
+        and the one on screen stays until it is clearly the less likely. The
+        pit lap went from 20 to 21 and back a dozen times while the tank
+        only just reached 21: a later lap has to be in reach with room. The
+        fill covers the extra lap in every case.
+        """
+        done = kw["me"].laps_done
+        if now < self._plan_at or done < self._plan_laps:
+            self._flag_lap = self._pit_lap = 0
+        self._plan_at, self._plan_laps = now, done
+        kw.update(now=now, keep_room=keep_room,
+                  keep_stop=max(0, self._pit_lap - done))
+        plan = self._called_plan(**kw)
+        shift = self._likely_count(plan, done, kw.get("on_the_clock", False))
+        if shift:
+            kept = self._save_since, self._save_called
+            other = self._called_plan(count_shift=shift, **kw)
+            a, b = plan.strategy, other.strategy
+            # Only the count may change with it, never the call.
+            if (b is not None and a.stops_left == b.stops_left
+                    and a.following_save == b.following_save):
+                plan = other
+            else:
+                self._save_since, self._save_called = kept
+        g = plan.strategy
+        self._flag_lap = done + plan.laps_to_flag
+        self._pit_lap = (done + g.stop_laps[0] if g is not None and g.stop_laps
+                         and not g.following_save else 0)
+        return plan
+
+    def _likely_count(self, plan: StopPlan, done: int, on_the_clock: bool) -> int:
+        """Laps to move the flag by to have it where the odds put it."""
+        g, dist = plan.strategy, plan.lap_probabilities
+        # With no stop left `plan_stop` goes by the odds itself.
+        if on_the_clock or g is None or not g.stops_left or not dist:
+            return 0
+        likely = max(dist, key=dist.get)
+        shown = self._flag_lap - done
+        if abs(shown - likely) == 1 and dist.get(shown, 0.0) >= self.COUNT_HOLDS:
+            likely = shown
+        shift = likely - plan.laps_to_flag
+        return shift if abs(shift) == 1 else 0
+
+    def _called_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         """The plan, with a save called only once it has stood for a minute.
 
         With the leader due at the line seconds from zero the flag moves a
@@ -829,6 +900,9 @@ class Engine:
                 # few points four times a second, and near the 5% limit the
                 # pill, the two fills and even the stop went with them.
                 seed=1,
+                # A burn off part of a lap wanders by two laps of reach: a
+                # later pit lap waits for a whole one.
+                keep_room=math.inf if est.energy_provisional else self.STOP_ROOM,
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )

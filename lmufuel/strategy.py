@@ -324,8 +324,10 @@ class StopPlan:
 
     def made_now(self) -> "StopPlan":
         """This plan once you come in: the stop is this one, whatever lap it
-        was planned for, and what does not fit now does not fit."""
-        return replace(self, waiting_covers=False, strategy=(
+        was planned for, and what does not fit now does not fit. With more
+        stops to come it is the last of them that has to hold it."""
+        return replace(self, waiting_covers=(
+            self.waiting_covers and not self.is_last_stop), strategy=(
             self.strategy.made_now() if self.strategy is not None else None))
     # Laps of DRIVING still to do, the part-lap in progress included: at 0.7
     # round with 11 crossings left, 10.3. `laps_to_flag` is the count of
@@ -893,6 +895,17 @@ def laps_at_confidence(dist: dict[int, float], confidence: float) -> int:
     return laps
 
 
+def _shifted(end: RaceEnd, laps: int, lap_time: float) -> RaceEnd:
+    """The same race with your flag `laps` further on (or sooner)."""
+    if not laps or end.my_laps_remaining + laps < 1:
+        return end
+    over = lap_time if laps > 0 else 0.0
+    return replace(end, my_laps_remaining=end.my_laps_remaining + laps,
+                   my_finish_time=end.my_finish_time + laps * lap_time,
+                   buffer=over, extra_lap_threshold=over,
+                   save_lap_threshold=lap_time - over)
+
+
 def plan_stop(
     now: float,
     time_remaining: float,
@@ -915,8 +928,16 @@ def plan_stop(
     by_the_odds: bool = False,
     rivals: tuple[CarTiming, ...] = (),
     contest: bool = False,
+    count_shift: int = 0,
+    keep_stop: int = 0,
+    keep_room: float = 0.0,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
+
+    `count_shift` plans for the flag that many laps from where the timeline
+    puts it (the odds say so: `Engine._likely_count`). `keep_stop` is the
+    crossing the stop was planned on: a later one only counts as in reach
+    with `keep_room` laps to spare.
 
     There is a loop here because the answers feed each other - more fuel means
     a longer stop, a longer stop means you cross the line later, and crossing
@@ -940,10 +961,11 @@ def plan_stop(
     fuel_at_stop = _fuel_at_stop(fuel_now, me.lap_fraction, laps_before_stop, settings)
 
     def timeline(delays: dict[int, float]) -> RaceEnd:
-        return predict_race_end(now, time_remaining, leader, me,
-                                my_stop_delays=delays, i_am_leader=i_am_leader,
-                                on_the_clock=on_the_clock,
-                                rivals=rivals, contest=contest)
+        return _shifted(predict_race_end(
+            now, time_remaining, leader, me,
+            my_stop_delays=delays, i_am_leader=i_am_leader,
+            on_the_clock=on_the_clock,
+            rivals=rivals, contest=contest), count_shift, me.lap_time)
 
     delays = {laps_before_stop: pit_loss}
     for _ in range(6):
@@ -980,9 +1002,7 @@ def plan_stop(
     # Decided once, here, rather than inside the loop above: the two
     # questions answer each other ("no fuel needed, so no stop" / "no stop,
     # so fuel needed") and iterating them oscillates instead of settling.
-    no_stop = predict_race_end(
-        now, time_remaining, leader, me, i_am_leader=i_am_leader,
-        on_the_clock=on_the_clock, rivals=rivals, contest=contest)
+    no_stop = timeline({})
     need_without_stopping = (
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
         * settings.fuel_per_lap + settings.finish_reserve)
@@ -1004,19 +1024,13 @@ def plan_stop(
         if not stopping and sum(
                 p for laps, p in odds.items() if laps > count) > 0.5:
             # The likely lap is the next one: show and plan that.
-            no_stop = replace(no_stop, my_laps_remaining=count + 1,
-                              my_finish_time=no_stop.my_finish_time + me.lap_time,
-                              buffer=me.lap_time, extra_lap_threshold=me.lap_time,
-                              save_lap_threshold=0.0)
+            no_stop = _shifted(no_stop, 1, me.lap_time)
             stopping = fuel_now < (need_without_stopping
                                    + settings.fuel_per_lap - 1e-9)
         elif stopping and sum(
                 p for laps, p in odds.items() if laps >= count) <= stay_out_chance:
             stopping = False
-            no_stop = replace(no_stop, my_laps_remaining=count - 1,
-                              my_finish_time=no_stop.my_finish_time - me.lap_time,
-                              buffer=0.0, extra_lap_threshold=0.0,
-                              save_lap_threshold=me.lap_time)
+            no_stop = _shifted(no_stop, -1, me.lap_time)
     # ...or the stop in the timeline asks for nothing, which says the same in
     # a different way: a stop that takes no fuel on is not a stop you make.
     # That is the other end of the race - nearly dry, a lap still owed, where
@@ -1167,6 +1181,10 @@ def plan_stop(
         return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
 
     latest = latest_stop_crossing(fuel_now, me.lap_fraction, settings)
+    if 1 <= keep_stop < latest and keep_stop >= latest_stop_crossing(
+            fuel_now - keep_room * settings.fuel_per_lap, me.lap_fraction,
+            settings):
+        latest = keep_stop
     earliest_last = next(
         (k for k in range(laps_before_stop, latest + 1)
          if not _add_for(laps_to_flag, k, _fuel_at_stop(
@@ -1176,10 +1194,24 @@ def plan_stop(
     # crossings, so the lap in progress counts as a whole one; what the
     # energy has to cover is the part of it that is left.
     laps_of_driving_left = max(0.0, laps_to_flag - me.lap_fraction)
-    waiting_covers = (
-        rec_limited and not tank_limited and latest > laps_before_stop
-        and not _add_for(rec_laps, latest, _fuel_at_stop(
-            fuel_now, me.lap_fraction, latest, settings), settings)[2])
+
+    def planned(laps: int) -> list[ChainStop]:
+        k = max(latest, laps_before_stop)
+        level = _fuel_at_stop(fuel_now, me.lap_fraction, k, settings)
+        return stop_chain(laps, k, level,
+                          _add_for(laps, k, level, settings)[0], settings)
+
+    # The safety lap fits when, stopping as late as the tank allows, the last
+    # fill holds it and it takes no stop more. Asked of the stop made right now it did not, for as long
+    # as the window was shut: a red MAX 34% on a fill that was fine (Spa, 16
+    # Dec 2026).
+    waiting_covers = False
+    if rec_limited:
+        chain = planned(rec_laps)
+        waiting_covers = (
+            len(chain) <= len(planned(laps_to_flag))
+            and chain[-1].fill_to >= settings.reserve - 1e-6 + settings.fuel_per_lap
+            * _laps_of_fuel_needed(rec_laps, chain[-1].crossing, settings))
     # Costed on the RECOMMENDED count, not the expected one: any chance of an
     # extra lap above zero is covered everywhere else in here, and "you can
     # get to the line on this" is the last claim that should quietly drop it.
@@ -1512,7 +1544,7 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
         return plan
     o = g.options[g.best]
     settings = kwargs["settings"]
-    saving = plan_stop(**{**kwargs, "settings": replace(
+    saving = plan_stop(**{**kwargs, "keep_stop": 0, "settings": replace(
         settings, fuel_per_lap=o.target_per_lap)})
     sg = saving.strategy
     if (sg is None or sg.stops_left != o.stops

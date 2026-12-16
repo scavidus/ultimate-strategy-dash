@@ -56,6 +56,10 @@ STILL_METRES = 0.5
 BOX_METRES = 4.0
 # A level still rising by less than this since the last rise has settled.
 CREEP = 0.05
+# The hose out and the car away are each known to one reading. With the
+# readings further apart than this, the time between is not a measurement:
+# 13 s of tyres came out as 9.4 (Spa, 16 Dec 2026, 3.8 s without a reading).
+MAX_STOP_GAP = 2.0
 
 
 def same_spot(metres: float, at: float) -> bool:
@@ -510,6 +514,8 @@ class ServiceLearner:
     _low: Optional[tuple[float, float]] = None
     _high: Optional[tuple[float, float]] = None
     _teleported: bool = False
+    _hose_gap: float = 0.0           # seconds the hose-out may be off by
+    _away_gap: float = 0.0           # and the car leaving
     # Repair seconds booked for this visit; None when no repair was.
     _repair: Optional[float] = None
 
@@ -518,7 +524,7 @@ class ServiceLearner:
 
     def new_session(self) -> None:
         self._prev = self._still_from = self._low = self._high = None
-        self._longest_still = 0.0
+        self._longest_still = self._hose_gap = self._away_gap = 0.0
         self._teleported = False
 
     def update(self, session_time: float, level: Optional[float], in_pits: bool,
@@ -528,6 +534,7 @@ class ServiceLearner:
         if level is None or session_time <= 0:
             return
         if not in_pits:
+            self._left(session_time)
             self._flush(overhead)
             self.new_session()
             self._repair = repair
@@ -535,12 +542,14 @@ class ServiceLearner:
         # The most seen this visit: it falls to nothing once the work is done.
         if repair is not None:
             self._repair = max(self._repair or 0.0, repair)
+        dt = 0.0
         if self._prev is not None:
             dt = session_time - self._prev[0]
             if dt < 0:
                 self.new_session()
             else:
                 if self._still_from is None or not same_spot(metres, self._at):
+                    self._left(session_time)
                     self._still_from = None
                     if (lap == self._prev[1]
                             and abs(metres - self._prev[2]) < STILL_METRES):
@@ -559,6 +568,13 @@ class ServiceLearner:
         elif level > self._high[1] + CREEP:
             # The last hundredths take seconds to settle; that is not fuelling.
             self._high = (session_time, level)
+            self._hose_gap = dt
+
+    def _left(self, now: float) -> None:
+        """Moving again: how long since it was last seen standing."""
+        if (self._still_from is not None and self._prev is not None
+                and self._still_until == self._prev[0]):
+            self._away_gap = now - self._still_until
 
     def _flush(self, overhead: float) -> None:
         if self._low is None:
@@ -588,6 +604,10 @@ class ServiceLearner:
         if not 0 < stationary <= MAX_SERVICE_SECONDS:
             note.update(kept=False, why="never still" if stationary <= 0
                         else "stood too long - a repair")
+            return
+        gap = max(self._hose_gap, self._away_gap)
+        if gap > MAX_STOP_GAP:
+            note.update(kept=False, why=f"{gap:.1f}s without a reading")
             return
         bound = service > SERVICE_MARGIN
         note.update(kept=bound, why="" if bound else

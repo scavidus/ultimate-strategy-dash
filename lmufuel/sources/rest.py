@@ -8,6 +8,7 @@ whatever the game is actually serving so the mapping can be corrected.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -467,6 +468,11 @@ class LmuRestSource(TelemetrySource):
         self._repair_at = -1e9          # last asked
         self._repair_ok_at = -1e9       # last answered
         self._repair_backoff = 2.0
+        self._had_clock = False
+        self._side: Optional[threading.Thread] = None
+        # Which page answered slowest since the race log last asked, and how
+        # slow: for finding what holds the dash up.
+        self.slowest: tuple[float, str] = (0.0, "")
         self._ve_scale = PercentScale()
         self._fuel_reading = "unknown"   # how the fuel field was interpreted
         self.session_keys: list = []
@@ -486,8 +492,14 @@ class LmuRestSource(TelemetrySource):
     def get(self, path: str) -> Any:
         url = self.base + path
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            raw = resp.read().decode("utf-8", "replace")
+        asked = time.monotonic()
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read().decode("utf-8", "replace")
+        finally:
+            took = time.monotonic() - asked
+            if took > self.slowest[0]:
+                self.slowest = (took, path)
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
@@ -620,6 +632,29 @@ class LmuRestSource(TelemetrySource):
         return capacity_for_class(car_class, self.tank_capacities,
                                   self.tank_capacity)
 
+    # Seconds a reading waits for the garage pages. They answer in hundredths,
+    # or they hold up the clock and the levels: those must not wait for them.
+    SIDE_WAIT = 0.15
+
+    def _refresh_side_pages(self, in_pits: bool) -> None:
+        """The fuel ratio, the pit menu and the repair, off to the side.
+
+        At Spa (16 Dec 2026) every third reading came a second and a half
+        late, the time-out of one request, and the car left its box in such
+        a gap. A page that is slow now only makes its own figure late.
+        """
+        if self._side is not None and self._side.is_alive():
+            return
+
+        def look() -> None:
+            self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
+            self.refresh_pit_menu(time.monotonic(), in_pits=in_pits)
+            self.refresh_repair(time.monotonic(), in_pits=in_pits)
+
+        self._side = threading.Thread(target=look, daemon=True)
+        self._side.start()
+        self._side.join(self.SIDE_WAIT)
+
     def refresh_pit_menu(self, now: float, in_pits: bool = False) -> Optional[int]:
         """The tyres the pit menu will change, re-read every few seconds.
 
@@ -741,11 +776,18 @@ class LmuRestSource(TelemetrySource):
                 session = {}
 
         sf = self.SESSION_FIELDS
+        if (self.session_path and find_key(session, sf["elapsed"]) is None
+                and self._had_clock and self._rows(standings)):
+            # Cars but no clock: an answer missed. Planned on, it was a race
+            # with no time left in a new session - NO STOP, flag on lap 15 of
+            # 28 (Spa, 16 Dec 2026). The last reading stands instead.
+            return None
         track_length = _num(find_key(session, sf["track_len"]), 0.0)
         raw_elapsed = find_key(session, sf["elapsed"])
         raw_end = find_key(session, sf["end"])
         raw_remaining = find_key(session, sf["remaining"])
         elapsed = _num(raw_elapsed, 0.0)
+        self._had_clock = raw_elapsed is not None
         end = _num(raw_end, 0.0)
         if raw_remaining is not None:
             remaining = _num(raw_remaining, 0.0)
@@ -789,9 +831,10 @@ class LmuRestSource(TelemetrySource):
             if found:
                 self.detected_ratio = found
                 break
-        ratio = self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
-        menu_tyres = self.refresh_pit_menu(time.monotonic(), in_pits=in_pits)
-        repair = self.refresh_repair(time.monotonic(), in_pits=in_pits)
+        self._refresh_side_pages(in_pits)
+        ratio = self.detected_ratio
+        menu_tyres = self.pit_menu_tyres
+        repair = self.repair_seconds
 
         # Fuel and energy. Builds differ on whether these come back as a
         # fraction (0-1) or a percentage (0-100), so both are normalised.

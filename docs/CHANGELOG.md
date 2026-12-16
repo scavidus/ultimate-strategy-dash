@@ -10,6 +10,32 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.0.2 — 2026-12-16
+
+From the live watch-along at Spa.
+
+- **A freeze of the game no longer gives a wrong plan.** When the game missed
+  one answer, the dash took it for a race with no time left: NO STOP, flag on
+  lap 15 of 28, and what it knew of the leaders was gone. It now keeps the last
+  good reading, and after ten seconds says the game does not answer.
+- **No more false red MAX.** Before the pit window opened, a fill of 34% was
+  shown in red as MAX although there was plenty of room for it.
+- **The pit lap stays put.** It went from 20 to 21 and back a dozen times when
+  the energy only just reached lap 21. A later lap now has to be in reach with
+  a fifth of a lap to spare, and in the first laps waits for a whole lap to
+  be measured.
+- **The flag's lap follows the odds.** It went 28, 27, 28, 27, 28 in five laps
+  and once showed 28 while 27 was twice as likely. The fill covers a possible
+  extra lap as before.
+- **The lap numbers stay right in the box.** Crossing the line in the pit lane
+  made them one too high: 21 and 29 for 20 and 28.
+- **Tyre and pit lane times are only learned when they were really seen.** Your
+  tyre change was remembered as 9 seconds instead of about 13, because the car
+  left its box between two readings. The tyre time remembered so far is
+  dropped.
+- **A slow pit menu no longer holds up the dash.** It is now read in the
+  background, so the levels and the clock do not wait for it.
+
 ## 6.0.1 — 2026-12-16
 
 - **The dash refreshes twice a second. It was once every six to eight
