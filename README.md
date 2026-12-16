@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 5.0.0.** What changed in each version:
+**Version 5.1.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -229,12 +229,11 @@ across the top, the rest on the right card:
   not from your car: one LMU test at Spa found less (0.7 s for 42% less
   fuel), and heavy saving costs more. Time a lap of lift-and-coast against a
   normal one at the burn the gauge asks for, and set your own.
-- **The burn gauge** — the white line is the ideal burn per lap, written
-  above it against your last lap's: `VE  IDEAL 2.96  ·  LAST LAP 3.02 %VE`.
-  The triangle is your **last clean lap**: left of the line, in the green, is
-  good; right, in the red, is too much. The
-  arrow and figure top right say by how much (`▲ 0.06`), and a dashed tick
-  marks your average. The pill above it says what the target is:
+- **The burn gauge** — the marker with the big number over it is your **last
+  clean lap**; the white line is the burn per lap to drive to, with
+  `TARGET 2.96 %VE` under it. Left of the line, in the green, is good; right,
+  in the red, is too much. The arrow and figure over the right end of the bar
+  say by how much (`▲ 0.06`). The pill above it says what the target is:
   - `FASTEST: SAVE 2 LAPS -30s` (blue) — saving is the fastest way to the
     flag, by that much against flat out: burn at or under the line and you
     need one stop fewer. Only offered when every stint has to stretch by **at
@@ -243,9 +242,9 @@ across the top, the rest on the right card:
     cost more lap time than the stop. Race flat out.
   - `HOLD THE BURN` (yellow) — the plan you are on only just works; any more
     a lap and you need a stop more.
-  - `BURN / LAP` — burning as now is fine; the line is your present burn.
+  - no pill — burning as now is fine; the line is your present burn.
   - `FUEL TO SPARE` (green) — the tank already reaches the flag. With far
-    more than you need, the ideal burn and the arrow are left out: nobody
+    more than you need, the target and the arrow are left out: nobody
     drives to a figure twice their own.
   - `BURN TOO HIGH` (red) — on the last stint, the average of your last
     three laps is more than the tank can keep up to the flag. The call
@@ -253,10 +252,8 @@ across the top, the rest on the right card:
     figures (`LAST 3 LAPS 3.28 %VE, MAX 3.20 %VE A LAP`). It goes as soon as
     the three-lap average is back under the line.
 
-  **Above the line: ideal against actual.** Always the same sentence, in
-  the unit of whatever runs out first this stint:
-  `VE  IDEAL 3.10  ·  LAST LAP 3.22 %VE`. `VE` is how it should be.
-  `FUEL  IDEAL 3.05  ·  LAST LAP 3.20 L`, in yellow, means the litres are
+  **The unit is that of whatever runs out first this stint.**
+  `TARGET 3.10 %VE` is how it should be. `TARGET 3.05 L FUEL`, in yellow, means the litres are
   gone before the energy: the gauge, the arrow and the burn warning switch
   to litres, the plan is worked out on the fuel, and
   the bottom strip gives the laps of each aboard. Running out of energy is

@@ -76,7 +76,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   763 tests. UI tests need a display and skip without one.
+tests/                   767 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -201,7 +201,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 589 px, warning strip included.
+   At 1024x600 the layout needs 582 px, warning strip included.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -376,7 +376,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     bar.** The stops band (`_build_stops_band`) is full width above the cards
     (the owner, 16 Dec 2026); EXTRA LAP has its caption beside the number to pay
     for its height, and `_digit_height` trims the blank above the big digits.
-    At 1024x600 it needs 589 px with a warning. The
+    At 1024x600 it needs 582 px with a warning. The
     bar and the status strip hold the bottom edge, so `main` is packed last
     and is the only thing that expands — spare pixels go to the numbers
     rather than pooling as a dead band. Bottom-packed widgets stack *upwards*
@@ -398,7 +398,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     PITS", "FULL TANK + 1 MORE", "MAYBE ONE MORE LAP", "LAP COUNT SETTLED",
     "PITLANE 29s" - source in the console, "+13s" on the tyre tile). Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (589/600 px with a warning). The status
+    captions at 12 pt, gaps 0.6 (582/600 px with a warning). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **The strategy card answers three questions and nothing else, in
@@ -427,9 +427,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
     **Last stint (stops_left == 0): the gauge line is `limit_per_lap`**,
     the most a lap may burn and still reach the flag (modes "hold" and
-    "free"), never the average. Gauge label, every mode: "VE|FUEL|TANK  IDEAL
-    x.xx  ·  LAST LAP y.yy <unit>" in the limiting unit, yellow for FUEL;
-    no MAX / LIMITS words (the owner: they hid the ideal). `render.burn_too_high`
+    "free"), never the average. The gauge (the owner, 16 Dec 2026):
+    the last lap's figure big over its marker, `TARGET x.xx <unit>` small
+    under the white line, in the limiting unit, yellow and `L FUEL` when fuel
+    limits; no MAX / LIMITS words. The bar never changes size or
+    place (`_gauge_sizes`, the options' slot). `render.burn_too_high`
     compares it with `Estimate.limit_recent` - the mean of the last three
     CLEAN laps of this stint (`ConsumptionTracker.recent`, emptied by a pit
     visit) - and when over: red BURN TOO HIGH pill, the band reads SAVE FUEL

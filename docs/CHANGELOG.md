@@ -10,6 +10,22 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 5.1.0 — 2026-12-16
+
+- **The burn gauge reads at a glance.** Your last lap is a big number above
+  the bar with its own marker on it, and `TARGET 3.10 %VE` stands small under
+  the white line. The `VE IDEAL ... LAST LAP ...` text is gone, and so is the
+  dashed line for your average.
+- The arrow with the difference to the target sits right above the end of the bar,
+  level with the last lap. After a lap far off the target the scale widens, so
+  the two never touch.
+- The bar keeps the same size and place always; it used to shift with a
+  warning, or with no stop left.
+- The `BURN / LAP` pill is gone: it only named the gauge. No pill means
+  burning as you do now is fine. The real status pills are centred.
+- More room around the gauge. The last-stop number is a little smaller, and
+  the four tiles and the bottom row are a little lower.
+
 ## 5.0.0 — 2026-12-16
 
 - **The pit stop timeline has its own band**, the full width of the dash,
