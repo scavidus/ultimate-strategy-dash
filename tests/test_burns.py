@@ -201,6 +201,81 @@ class TestTheCallIsSteady(unittest.TestCase):
         self.assertFalse(self.plan(62.0, 9000.0).following_save)
 
 
+class TestTheGamesOwnPlusThree(unittest.TestCase):
+    """Watkins Glen, 16 Dec 2026: 85.58% aboard, flag on lap 36. The game's
+    +3 made it without a stop; the dash said to pit on lap 35."""
+
+    def follow(self, remaining, fuel=85.58, my_frac=0.096, now_burn=2.80,
+               sigma=0.5):
+        engine = Engine(Config(source="rest", log_races=False))
+        s = replace(SETTINGS, fuel_per_lap=now_burn, normal_per_lap=3.05)
+        for now in (0.0, 61.0):
+            p = engine._steady_plan(
+                now=now, time_remaining=remaining, fuel_now=fuel, settings=s,
+                leader=CarTiming(0.04, 95.4), me=CarTiming(my_frac, 110.2),
+                sigma_leader=sigma, sigma_me=sigma, mc_runs=400, seed=1,
+                stay_out_chance=0.05, max_save_laps=3.0)
+        return p
+
+    def test_a_flag_plus_three_reaches_takes_no_stop(self):
+        p = self.follow(3305.0)
+        self.assertEqual(p.laps_to_flag, 31)            # lap 36, from lap 5
+        self.assertEqual(p.strategy.stops_left, 0)
+        self.assertAlmostEqual(p.strategy.limit_per_lap, 85.58 / 30.9, places=1)
+
+    def test_the_lap_after_it_is_still_out_of_reach(self):
+        self.assertEqual(self.follow(3440.0).strategy.stops_left, 1)
+
+    def odds(self, low, high, **kw):
+        """A race whose extra lap, without a stop, is this likely."""
+        from lmufuel.strategy import lap_count_distribution
+        for remaining in range(3300, 3345):
+            dist = lap_count_distribution(
+                0.0, float(remaining), CarTiming(0.04, 95.4),
+                CarTiming(0.096, 110.2), 1.5, 1.5, my_stop_delays={},
+                runs=400, seed=1)
+            extra = sum(v for k, v in dist.items() if k > 31)
+            if low < extra < high:
+                return float(remaining)
+        self.fail("no such race")
+
+    def test_an_extra_lap_that_may_not_come_is_decided_later(self):
+        # A stop can still be made thirty laps from now, so one chance in
+        # five of a lap more is no reason to plan it yet.
+        p = self.follow(self.odds(0.12, 0.28), sigma=1.5)
+        self.assertEqual((p.strategy.stops_left, p.laps_to_flag), (0, 31))
+        self.assertGreater(p.extra_lap_probability, 0.05)
+        # And the screen says what happens if it does come.
+        from lmufuel.render import goal_view
+        from tests.test_strategy_panel import estimate
+        goal = goal_view(p, estimate(laps_done=5))
+        self.assertEqual(goal.lap, "lap 36")
+        self.assertIn("extra lap: pit lap 35", goal.note)
+
+    def test_at_the_last_chance_to_stop_it_is_covered(self):
+        from lmufuel.strategy import plan_fastest
+        seen = 0
+        for tenths in range(600, 2200, 10):
+            p = plan_fastest(
+                now=0.0, time_remaining=tenths / 10.0, fuel_now=5.9,
+                leader=CarTiming(0.04, 95.4), me=CarTiming(0.1, 110.2),
+                settings=replace(SETTINGS, fuel_per_lap=2.80), seed=1,
+                sigma_leader=1.5, sigma_me=1.5, mc_runs=200,
+                stay_out_chance=0.05, max_save_laps=3.0)
+            if p.strategy.stops_left == 0 and p.laps_to_reach == p.laps_to_flag:
+                seen += 1
+                self.assertLessEqual(p.extra_lap_probability, 0.05)
+        self.assertGreater(seen, 0)
+
+    def test_the_ratio_does_not_bend_a_known_burn(self):
+        for ratio in (0.97, 0.98, 0.99):
+            self.assertEqual(built_in(GLEN, "GT3", "%VE", 2.77, ratio), 3.05)
+
+    def test_three_races_spent_saving_do_not_become_the_norm(self):
+        self.assertEqual(normal_burn([2.77, 2.76, 2.78], 3.05, 2.77),
+                         (3.05, "built in"))
+
+
 class TestNoLapsToSaveOnScreen(unittest.TestCase):
     def test_the_goal_is_a_lap_never_a_number_of_laps_to_save(self):
         import re

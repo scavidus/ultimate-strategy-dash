@@ -448,6 +448,7 @@ class Strategy:
     flat_fill: Optional[tuple] = None
     # The most you can burn a lap and still make the lap of the next stop.
     pit_per_lap: Optional[float] = None
+    stop_seconds: float = 0.0  # what the stops left cost, the repair not counted
 
     def made_now(self) -> "Strategy":
         """The same race with the stop being made now, not when planned."""
@@ -911,6 +912,7 @@ def plan_stop(
     save_cost: float = SAVE_COST_PER_PERCENT,
     on_the_clock: bool = False,
     stay_out_chance: float = 0.05,
+    by_the_odds: bool = False,
     rivals: tuple[CarTiming, ...] = (),
     contest: bool = False,
 ) -> StopPlan:
@@ -985,6 +987,36 @@ def plan_stop(
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
         * settings.fuel_per_lap + settings.finish_reserve)
     stopping = fuel_now < need_without_stopping - 1e-9
+    # When seconds decide whether a lap is added, the timeline says one thing
+    # in one frame and another in the next, and a stop came and went with it.
+    # With the tank good for the lap before, the odds of not stopping decide.
+    count = no_stop.my_laps_remaining
+    if (by_the_odds and 1 < count <= MC_LAST_STOP_MAX_LAPS
+            and settings.repair_time <= 0
+            and fuel_now >= need_without_stopping - settings.fuel_per_lap):
+        odds = lap_count_distribution(
+            now, time_remaining, leader, me, sigma_leader, sigma_me,
+            my_stop_delays={}, runs=max(300, min(
+                mc_runs, int(mc_runs * mc_max_laps / count))), seed=seed,
+            sigma_pit_loss=settings.pit_loss_sigma,
+            on_the_clock=on_the_clock or (i_am_leader and not contest),
+            rivals=rivals, contest=contest, i_am_leader=i_am_leader)
+        if not stopping and sum(
+                p for laps, p in odds.items() if laps > count) > 0.5:
+            # The likely lap is the next one: show and plan that.
+            no_stop = replace(no_stop, my_laps_remaining=count + 1,
+                              my_finish_time=no_stop.my_finish_time + me.lap_time,
+                              buffer=me.lap_time, extra_lap_threshold=me.lap_time,
+                              save_lap_threshold=0.0)
+            stopping = fuel_now < (need_without_stopping
+                                   + settings.fuel_per_lap - 1e-9)
+        elif stopping and sum(
+                p for laps, p in odds.items() if laps >= count) <= stay_out_chance:
+            stopping = False
+            no_stop = replace(no_stop, my_laps_remaining=count - 1,
+                              my_finish_time=no_stop.my_finish_time - me.lap_time,
+                              buffer=0.0, extra_lap_threshold=0.0,
+                              save_lap_threshold=me.lap_time)
     # ...or the stop in the timeline asks for nothing, which says the same in
     # a different way: a stop that takes no fuel on is not a stop you make.
     # That is the other end of the race - nearly dry, a lap still owed, where
@@ -1398,12 +1430,48 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                           / (stop_laps[0] - me.lap_fraction))
     return Strategy(stops_left=stops_left, spare_laps=spare,
                     pit_per_lap=pit_per_lap,
+                    stop_seconds=sum(delays.values()) - unrepaired,
                     limit_per_lap=limit, hold_per_lap=hold,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
                     flag_laps=laps_to_flag, options=options, best=best,
                     if_now=if_now,
                     window=next_stop_window(laps_to_flag, stops_left, latest, s))
+
+
+# While a stop can still be made later, an extra lap up to this likely is no
+# reason to plan one. The odds settle as the flag comes near; a stop called
+# early cannot be taken back. From the last laps it can be made on,
+# `stay_out_chance` decides.
+LATER_CHANCE = 0.35
+LATER_LAPS = 3
+
+
+def _without_stopping(g: Strategy, kwargs: dict, floor: float,
+                      save_cost: float) -> Optional[SaveOption]:
+    """The save that makes no stop at all, or None when it is out of reach.
+
+    Planned at the lowest burn allowed, and the plan's own answer taken. Not
+    making the stop puts you half a minute further round, so the flag can be
+    a lap later than with it: only a plan without the stop knows its odds.
+    """
+    s = kwargs["settings"]
+    b = s.fuel_per_lap
+    if not 0.0 < floor < b:
+        return None
+    trial = plan_stop(**{**kwargs, "settings": replace(s, fuel_per_lap=floor)})
+    t = trial.strategy
+    if t is None or t.stops_left != 0:
+        return None
+    # A hair under: what is kept for the finish is a share of the burn, so the
+    # plan built at exactly this comes out short and the stop is back.
+    target = min(b, t.limit_per_lap * (1.0 - 1e-4))
+    distance = max(0.0, trial.laps_to_reach - kwargs["me"].lap_fraction)
+    lost = max(0.0, 1.0 - target / b) * 100.0 * save_cost * distance
+    # How much further the same tank has to go: from the two burns, so that a
+    # save of a few hundredths of a lap is still a save and not a plain stop.
+    further = kwargs["fuel_now"] * (1.0 / target - 1.0 / b)
+    return SaveOption(further, 0, target, lost - g.stop_seconds)
 
 
 def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
@@ -1423,8 +1491,20 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
 
     Without `allow_save` the plan is the one for how you drive now.
     """
+    if (latest_stop_crossing(kwargs["fuel_now"], kwargs["me"].lap_fraction,
+                             kwargs["settings"]) >= LATER_LAPS
+            and 0.0 < kwargs.get("stay_out_chance", 0.0) < LATER_CHANCE):
+        kwargs.update(stay_out_chance=LATER_CHANCE, by_the_odds=True)
     plan = plan_stop(**kwargs)
     g = plan.strategy
+    if g is not None and allow_save and g.stops_left and g.options:
+        none = _without_stopping(
+            g, kwargs, lowest_burn(kwargs["settings"], kwargs.get(
+                "max_save_laps", MAX_SAVE_LAPS_PER_STINT)),
+            kwargs.get("save_cost", 0.0))
+        opts = tuple(o for o in g.options if o.stops) + ((none,) if none else ())
+        plan.strategy = g = replace(g, options=opts, best=min(
+            range(len(opts)), key=lambda i: (round(opts[i].net_seconds, 3), i)))
     if g is not None and not allow_save:
         plan.strategy = replace(g, options=g.options[:1], best=0, save=None)
         return plan

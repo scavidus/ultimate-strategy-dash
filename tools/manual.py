@@ -385,7 +385,10 @@ def reading_it(pdf: Pdf) -> None:
         "No stop is planned only for an extra lap with a chance of 5% or "
         "less: a stop costs half a minute. If that lap comes after all you "
         "have to save fuel, and the laps left are yellow to say so. Above "
-        "5% it has to be covered, by saving a little or with a stop.")
+        "5% it has to be covered, by saving a little or with a stop - but "
+        "only once the last chance to stop is near. Until then, up to 35%, the "
+        "goal stays NO STOP, with the fallback under it: EXTRA LAP: PIT LAP "
+        "35. The odds settle as the flag comes near.")
     shot(pdf, "manual-finish.png",
          "NEED TO FINISH: the energy the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")

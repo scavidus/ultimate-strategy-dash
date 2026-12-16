@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
@@ -125,10 +126,14 @@ UNKNOWN_FILL, UNKNOWN_FILL_SIGMA = 50.0, 29.0
 SPARE_LAPS = 2.0
 
 
+# Past the flag: nothing left to plan.
+FINISHED = "chequered flag - you have finished"
+
+
 def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     fraction: float, pace: float, laps: int, stops: int,
                     uncertain: bool, margin: Optional[float],
-                    per_lap: Optional[float]) -> CarTiming:
+                    per_lap: Optional[float], spent: float = 0.0) -> CarTiming:
     """Another car as the race-end maths wants it, its stops at full length.
 
     Their stop was the lane and five seconds. In the owner's race logs a leader
@@ -136,7 +141,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
     followed on the same car (Road Atlanta, 28 Sep 2026, 1% to 81%) cost it
     84 s. What they still need is known - `margin`, laps of energy in hand at
     the flag, negative when short - and they take SPARE_LAPS more. Their tyres are not: half the time
-    here, all or nothing in the odds.
+    here, all or nothing in the odds. `spent`: seconds of it already gone,
+    for a car in the pits now.
     """
     base = dict(lap_fraction=fraction, lap_time=pace, laps_done=laps,
                 pit_stops_remaining=stops, pit_stops_uncertain=uncertain)
@@ -157,8 +163,10 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                  dict(other_stops=stops + 1,
                       other_pit_loss=still + per_lap * seconds_per_percent))
     tyres = max(0.0, cfg.tyre_change_time)
+    loss = still + fill * seconds_per_percent + tyres / 2
     return CarTiming(
-        pit_loss=still + fill * seconds_per_percent + tyres / 2,
+        # One figure for every stop they owe, so the part done is spread.
+        pit_loss=loss - min(spent, loss) / max(stops, 1),
         pit_loss_sigma=sigma, tyre_time=tyres, **other, **base)
 
 
@@ -260,6 +268,10 @@ class Engine:
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
         self._tried: list[str] = []
+        self._retry_at = 0.0
+        self._retry: Optional[threading.Thread] = None
+        self._found: Optional[TelemetrySource] = None
+        self._fallback_notes: list[str] = []
         self.log: Optional[RaceLog] = RaceLog(cfg.log_dir) if cfg.log_races else None
 
     def connect(self) -> str:
@@ -267,6 +279,9 @@ class Engine:
             self.source, notes = connect(self.cfg)
             # Anything odd found in the config file is worth saying out loud.
             self.warnings = list(getattr(self.cfg, "load_notes", [])) + notes
+            if self._on_the_backup():
+                self._fallback_notes = [n for n in notes
+                                        if n.startswith(AUTO_ORDER[0] + ":")]
         self._tried = [self.source.name]
         # Never from the simulator: its lane and its stops are made up, and
         # a made-up lane time remembered for a real track is a stop planned
@@ -285,6 +300,60 @@ class Engine:
         if clock is not None and self.learned.path:
             clock.path = os.path.join(os.path.dirname(self.learned.path),
                                       "green.json")
+
+    # Seconds between looks for the main source while on the backup.
+    RETRY_MAIN_SOURCE = 5.0
+
+    def _on_the_backup(self) -> bool:
+        return (self.cfg.source == "auto" and self.source is not None
+                and self.source.name == AUTO_ORDER[1])
+
+    def _forget_the_fallback(self) -> None:
+        """The main source answers: why it did not is no longer news. The
+        message stayed on the dash for a whole race (the owner, 16 Dec 2026)."""
+        self.warnings = [w for w in self.warnings
+                         if w not in self._fallback_notes]
+        self._fallback_notes = []
+
+    def _return_to_the_main_source(self) -> None:
+        """Back to the REST API as soon as it has a session to show.
+
+        Started while the game is loading, the app finds no standings and
+        takes the backup, which knows no pit menu and no damage. Looked for on a
+        thread: a game that is loading can take seconds to answer. Never back
+        to a source given up on for reporting no energy.
+        """
+        if not self._on_the_backup() or AUTO_ORDER[0] in self._tried:
+            return
+        found, self._found = self._found, None
+        if found is not None:
+            old, self.source = self.source, found
+            self._tried = [found.name]
+            self._unusable_frames = 0
+            self._remember_green()
+            self._forget_the_fallback()
+            old.close()
+            return
+        now = time.monotonic()
+        if (now < self._retry_at
+                or self._retry is not None and self._retry.is_alive()):
+            return
+        self._retry_at = now + self.RETRY_MAIN_SOURCE
+
+        def look() -> None:
+            try:
+                candidate = build_source(self.cfg, AUTO_ORDER[0])
+                candidate.open()
+                snap = candidate.read()
+            except Exception:
+                return                          # not there yet; asked again
+            if snap is not None and snap.player is not None:
+                self._found = candidate
+            else:
+                candidate.close()
+
+        self._retry = threading.Thread(target=look, daemon=True)
+        self._retry.start()
 
     def _try_other_source(self) -> None:
         """Swap to the other source when this one will not give us energy.
@@ -315,9 +384,11 @@ class Engine:
             old = self.source
             self.source = candidate
             self._remember_green()
-            self.warnings.append(
-                f"switched to {which}: the previous source never reported energy"
-            )
+            if which == AUTO_ORDER[0]:
+                self._forget_the_fallback()
+            else:
+                self.warnings.append(f"switched to {which}: the previous "
+                                     "source never reported energy")
             if old is not None:
                 old.close()
             self._unusable_frames = 0
@@ -328,6 +399,7 @@ class Engine:
     def poll(self) -> Optional[Snapshot]:
         if self.source is None:
             return None
+        self._return_to_the_main_source()
         snap = self.source.read()
         if snap is not None:
             self.estimator.update(snap)
@@ -464,7 +536,10 @@ class Engine:
         """
         est = r.estimate
         in_pits = bool(est is not None and est.in_pits)
-        if not in_pits:
+        if getattr(est, "finished", False):
+            # Back in the garage after the flag is not a stop.
+            self._pit_frozen, self._prev_live = None, None
+        elif not in_pits:
             self._pit_frozen = None
         else:
             if (self._pit_frozen is None and not self._prev_in_pits
@@ -524,9 +599,14 @@ class Engine:
 
     # Seconds a save has to be the way to go before it is called.
     SAVE_STEADY = 60.0
-    # Laps inside the limit it has to be by then: the need wanders a little,
-    # and a save called at the very limit would be gone a lap later.
-    SAVE_ROOM = 0.5
+    # The game's target is a lap to REACH, and its stint is a little over the
+    # whole laps counted here: 33.1 at Watkins Glen, so +3 ends on lap 36.1,
+    # by two photos of its fuel page. Held to a bare 36, a flag on lap 36 was
+    # out of reach for a tenth of a lap burnt at the start (the owner, 16 Dec
+    # 2026). Half a lap over still never reaches the lap after.
+    SAVE_SLACK = 0.5
+    # And this much inside that to be called at all: the need wanders.
+    SAVE_ROOM = 0.1
 
     def _steady_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         """The plan, with a save called only once it has stood for a minute.
@@ -537,16 +617,21 @@ class Engine:
         dropped at once when it would take more than the limit.
         """
         called = self._save_called
-        plan = plan_fastest(now=now, max_save_laps=max_save_laps if called
-                            else max(0.0, max_save_laps - self.SAVE_ROOM), **kw)
+        limit = max_save_laps
+        if limit > 0:
+            limit += self.SAVE_SLACK - (0.0 if called else self.SAVE_ROOM)
+        plan = plan_fastest(now=now, max_save_laps=limit, **kw)
         g = plan.strategy
-        if g is None or not g.following_save:
+        # Reaching the flag as you drive now counts as well. At the limit your
+        # burn is a hair over it one lap and under it the next, and the call
+        # went from "no stop" to "pit in" and back with it.
+        if g is None or not (g.following_save or g.stops_left == 0):
             self._save_since, self._save_called = None, False
             return plan
         if self._save_since is None or now < self._save_since:
             self._save_since = now
         self._save_called = called or now - self._save_since >= self.SAVE_STEADY
-        if self._save_called:
+        if self._save_called or not g.following_save:
             return plan
         return plan_fastest(allow_save=False, now=now,
                             max_save_laps=max_save_laps, **kw)
@@ -632,6 +717,15 @@ class Engine:
         # the clock runs out in practice.
         timed = timed or est.flag_fallen
 
+        if est.finished:
+            return Readout(
+                ok=False, status=FINISHED,
+                source=self.source.describe() if self.source else "",
+                estimate=est, snapshot=self._last_snapshot,
+                background=background,
+                pit_lane_text=lane.text, pit_lane_known=lane.known,
+            )
+
         missing = [name for name, value in (
             ("fuel per lap" if not est.uses_energy else "energy per lap",
              energy_per_lap),
@@ -700,7 +794,8 @@ class Engine:
             pace=leader_pace, laps=est.leader_laps_completed,
             stops=est.leader_stops_estimated,
             uncertain=est.leader_stops_uncertain,
-            margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap)
+            margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
+            spent=est.leader_stop_spent)
         # Who leads at the end is only worth asking of cars whose stops are
         # known: one with no reading looks like a car that never stops.
         contest = not timed and (est.i_am_leader
@@ -708,7 +803,7 @@ class Engine:
         rivals = tuple(opponent_timing(
             cfg, lane, per_percent, fraction=c.fraction, pace=c.pace,
             laps=c.laps, stops=c.stops, uncertain=c.uncertain,
-            margin=c.margin, per_lap=c.per_lap)
+            margin=c.margin, per_lap=c.per_lap, spent=c.spent)
             for c in est.rivals) if contest else ()
 
         # A car with virtual energy stops when its energy OR its fuel is

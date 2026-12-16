@@ -46,9 +46,10 @@ class CarSnapshot:
     # this is here for - how much of a stint has this car got left - without
     # needing to know its fuel ratio, which we can only read for our own car.
     energy_pct: Optional[float] = None
-    # Seconds since this car last crossed the line (-1 = not reported). What
-    # the maths actually wants is the fraction of a LAP TIME still to run, and
-    # this over the car's representative pace gives it - see
+    # Time into the lap (-1 = not reported). From the game this is a place on
+    # ITS reference lap, `estimated_lap_time` long and the same for all cars,
+    # not seconds since the line. The maths wants the fraction of a LAP TIME
+    # still to run, which this over that gives - see
     # `estimator.lap_fraction_of`, and the warning attached to the next field.
     time_into_lap: float = -1.0
     # Some sources report how far through the lap a car is directly, without

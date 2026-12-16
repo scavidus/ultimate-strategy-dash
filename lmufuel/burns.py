@@ -22,6 +22,14 @@ RATES = (1, 2, 3)
 OWN_SESSIONS = 3
 
 
+# The energy and litre figures this close are the same kind of event.
+SAME_EVENT = 0.06
+
+# Your own laps this far under the built-in figure may have been spent saving
+# (one lap a stint is 3%): they do not show that you normally burn less.
+SAVING = 0.96
+
+
 def fits(normal: float, live: float) -> bool:
     """Could someone who normally burns `normal` be burning `live` today?
 
@@ -68,8 +76,14 @@ def built_in(track: str, car_class: str, unit: str, live: float,
         return best(1, 1.0)
     if unit != "%VE":
         return None
-    return (best(1, 1.0 / litres_per_unit) if litres_per_unit else None
-            ) or best(2, 1.0)
+    energy = best(2, 1.0)
+    litres = best(1, 1.0 / litres_per_unit) if litres_per_unit else None
+    # The litres only to tell one kind of event from another. Where the two
+    # agree the energy is exact, and a ratio off by 0.01 is a whole lap of
+    # saving: 3.05 became 3.08 at Watkins Glen, and +3 the game's +2.
+    if energy and litres and abs(litres / energy - 1.0) < SAME_EVENT:
+        return energy
+    return litres or energy
 
 
 def normal_burn(own: Iterable[float], base: Optional[float],
@@ -78,10 +92,12 @@ def normal_burn(own: Iterable[float], base: Optional[float],
 
     `own` is what this app measured there in earlier sessions. The built-in
     figure stands in while there are none, and is weighed as one more session
-    until there are enough. Today's burn lifts it at once, but cannot lower
+    until there are enough. A session well under it was spent saving, and
+    counts for neither: three of those would make the save the new norm. Today's burn lifts it at once, but cannot lower
     it: burning less may well be the saving itself.
     """
-    mine = [v for v in own if fits(v, live)]
+    mine = [v for v in own if fits(v, live)
+            and not (base and v < base * SAVING)]
     values = mine + ([base] if base and len(mine) < OWN_SESSIONS else [])
     normal = highest_usual(values)
     if not normal:

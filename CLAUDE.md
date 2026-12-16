@@ -78,7 +78,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   796 tests. UI tests need a display and skip without one.
+tests/                   817 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -180,7 +180,13 @@ These were each arrived at the hard way. Do not relax them without asking.
    planned only for an extra lap at or under `split_threshold`**
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
-   as NEED TO FINISH / IF EXTRA LAP. Above it the lap must be covered, by a
+   as NEED TO FINISH / IF EXTRA LAP. **While a stop can still be made
+   `LATER_LAPS` (3) crossings on, the limit is `LATER_CHANCE` (35%)** (16 Dec
+   2026): at Watkins Glen the 5% rule asked for a stop thirty laps early over
+   a 20% chance, on a race +3 made without one. The goal then names the
+   fallback lap. Skipping the stop gains its time, which can itself add a
+   lap: `_without_stopping` takes the odds from a plan WITHOUT the stop, and
+   `by_the_odds` lets them, not the timeline's seconds, say the likely lap. Above it the lap must be covered, by a
    save if fastest, else a stop. Decided once, so both cards always agree. Red = only when the tank cannot hold
    the safe load (`recommended_limited`) at the planned stop either
    (`waiting_covers`: short only if you came in now -> yellow).
@@ -340,8 +346,12 @@ These were each arrived at the hard way. Do not relax them without asking.
     is always predicted early and our own lap count always comes out short —
     and because `lap_count_distribution` starts from the same figure, it
     reports the wrong answer as a certainty. It cost a race: 4% chance, ran
-    dry. Use `estimator.lap_fraction_of` — time into the lap over the car's
-    MEDIAN pace, distance round the lap as the fallback.
+    dry. Use `estimator.lap_fraction_of` — time into the lap over the
+    game's OWN reference lap (`estimated_lap_time`), else the car's MEDIAN
+    pace, distance round the lap as the fallback. `timeIntoLap` is no
+    stopwatch: it is the distance round read off one reference lap, shared by
+    all cars (cars level on a grid read the same). Over its own 96 s a
+    Hypercar ran 14% fast and stood at 1.0 for 12 s a lap (16 Dec 2026).
 18. **Three things bias the lap count the same way, and they compound.** All
     of them make it read one lap short, which is the direction that empties
     the tank. Rule 17 is the first. The others: a pit stop charged to the
@@ -410,9 +420,12 @@ These were each arrived at the hard way. Do not relax them without asking.
     (`MAX_SAVE_LAPS_PER_STINT`, `fuel_save_max_laps`). The game counts from a
     FIXED normal stint, so `strategy.lowest_burn` does too: capacity /
     (round(capacity / normal) + 3). Counted from the burn of the moment,
-    every lap saved moved the target one on, to a lap +3 could not make. Read
-    off one photo of the fuel page (2.86 at +2, Watkins Glen) and the logs:
-    compare again when there is another.
+    every lap saved moved the target one on, to a lap +3 could not make. The
+    limit held is half a lap over that (`Engine.SAVE_SLACK`): the game's
+    target is a lap to REACH, and two photos of its fuel page (25.8 laps at
+    2.86 with 73.74%, 30.1 at 2.85 with 85.73%, both +2, Watkins Glen) both
+    end on lap 35.1, so +3 ends on 36.1. Held to a bare 36 it refused a flag
+    on lap 36 that +3 reached.
     `Strategy.options` = as now, + the one save that drops a stop within that
     limit. Fastest = lap time lost saving (`fuel_save_cost` s/lap per 1% less
     burn x laps left) less the stops dropped. **`fuel_save_cost` = 0.08 is
@@ -420,7 +433,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     the owner's car** - sources in `strategy.SAVE_COST_PER_PERCENT`; replace it
     when the owner times a lift-and-coast lap.
     **The call is steady** (`Engine._steady_plan`): a save is followed only
-    after standing 60 s (`SAVE_STEADY`) half a lap (`SAVE_ROOM`) inside the
+    after standing 60 s (`SAVE_STEADY`) a tenth of a lap (`SAVE_ROOM`) inside the
     limit, and dropped at once beyond it. The advice changed 24 times in that
     race; replayed, 4.
     The gauge: `Strategy.target_per_lap` as a line, the last lap -
@@ -474,12 +487,14 @@ These were each arrived at the hard way. Do not relax them without asking.
     first (`learned.json` `normal_burn`, one figure a session), the built-in
     one weighed as one more until there are `OWN_SESSIONS` (3), so one race
     spent saving does not become the norm. Today's burn lifts it, never
-    lowers it. Nothing known = no saving asked; never guess one.
+    lowers it. Own sessions over 4% under the base (`SAVING`) were spent
+    saving and do not count. Nothing known = no saving asked; never guess one.
     `burns.BURNS` came from the owner's TinyPedal files (`tools/burns.py`); the
     app must not need TinyPedal. Online events multiply fuel use (1x/2x/3x):
     a session counts only if it `fits` today's burn. LITRES are compared
     first: %VE per litre changes by event and game version (Long Beach 2.13
-    and 3.25 %VE for the same 2.1 L). `tests/test_burns.py` holds every
+    and 3.25 %VE for the same 2.1 L) - but only to tell events apart: where they agree
+    within `SAME_EVENT` the %VE figure is used, since 0.01 of ratio is a lap. `tests/test_burns.py` holds every
     figure to 0.45-0.72 litres a km per 1x. `/rest/sessions` has
     `SESSSET_Fuel_Usage`; whether it is right online is unknown, so not used.
 22. **The last stop always gets odds.** `distribution_available` is true
@@ -537,6 +552,9 @@ tank against distance into (stops, margin in laps), and only a margin inside
   so `RaceEnd.i_am_leader` is about the flag, `Estimate.i_am_leader` about
   now. Lap scatter is SHARED by the front cars in the odds: drawn apart, the
   first of several is early every time, the direction that runs you dry.
+- **A stop under way is frozen at the pit entry** (`_stop_under_way`): stops
+  and margin as they were, less the seconds lost since (`spent`). Read live,
+  the tank says "a stop owed" and then none with the hose still in.
 - A car that stopped this lap is placed by DISTANCE (`lap_fraction_of(
   stopped=True)`): its time into the lap holds the time in the box.
 - The race log has `rivals`, `ld_name` and `flag_by`. Logs before 5.2.0 hold
@@ -665,6 +683,22 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   `rest.py` is for. No tank-size key exists anywhere in the payload, and no
   fuel ratio is served for that class either. Monza is **not** in the pit
   lane table.
+
+## Talking to the game
+
+- **127.0.0.1, never "localhost"** (16 Dec 2026). The game listens on IPv4
+  only and Windows tries IPv6 first: 1.5 s on EVERY request, so all races
+  logged up to then were sampled once in 6-8 s, not at 4 Hz. Lane, fuelling
+  and tyre times learnt or logged before 6.0.1 are that coarse: do not build
+  on them. A read now takes ~0.07 s (85 kB of standings), a plan ~0.06 s;
+  `update_hz` is 2, to spare the game.
+- **Back to REST from the backup** (`Engine._return_to_the_main_source`), on
+  a thread every 5 s, unless REST was given up on for reporting no energy.
+- **Past your own flag nothing is planned** (`Estimate.finished`,
+  `app.FINISHED`), and the pit hold is dropped.
+- `RepairAndRefuel` has `fuelInfo.maxFuel` (120 for the owner's GT3 at Watkins
+  Glen) and `pitStopTimes`, neither used yet. No endpoint has the game's own
+  Save Target or normal burn.
 
 ## Open items
 

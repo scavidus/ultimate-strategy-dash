@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.0.0.** What changed in each version:
+**Version 6.0.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -202,8 +202,8 @@ view (`d`) was removed when the overlay moved to the dash screen.
   (`fuel_save_max_laps`): three laps on what a tank *normally* lasts, not on
   what you burn at the moment. Counted from the burn of the moment, as it was
   before 6.0.0, every lap you saved moved the target further away, until it
-  was out of reach. A save has to stand for a minute before it is called, with
-  half a lap in hand, and is dropped at once when it goes out of reach.
+  was out of reach. A save has to stand for a minute before it is called,
+  and is dropped at once when it goes out of reach.
 - **Your normal burn** is what that is counted from, and the dash works it
   out itself: from your earlier sessions at the track in that class (the
   highest steady burn of each, kept in `learned.json`). Until it has three,
@@ -299,7 +299,10 @@ already reaches the likely flag and the chance is 5% or less (the same
 `split_threshold`), the goal is `NO STOP - TO THE FLAG`: a stop costs half a minute.
 If the lap comes after all you have to save fuel, so the card shows what it
 would take (`IF EXTRA LAP`) and the laps left turn yellow. Above 5% the lap
-has to be covered, by saving a little or with a stop.
+has to be covered, by saving a little or with a stop — **but only once the
+last chance to stop is near** (two laps of fuel left). Until then, up to 35%,
+the goal stays `NO STOP`, with the fallback under it: `EXTRA LAP: PIT LAP 35`.
+The odds settle as the flag comes near, and a stop can still be made then.
 
 Both are **levels to fill to**, because that is what LMU's pit menu asks for.
 
@@ -394,7 +397,7 @@ PyInstaller, so Python is not needed to run it afterwards.
 
 The app tries the REST API first and falls back to shared memory.
 
-**1. LMU's own REST API** on `http://localhost:6397` — on by default, needs no
+**1. LMU's own REST API** on `http://127.0.0.1:6397` — on by default, needs no
 plugin installed, and can report virtual energy directly. This is the default
 source. Builds differ on whether VE comes back as a fraction (`0.62`) or a
 percentage (`62.0`); the app works out which from the first reading above 1.0
@@ -402,7 +405,8 @@ and then sticks with it, rather than guessing per reading — a raw `1.0` is a
 full tank on one build and nearly empty on another, and that is not a mistake
 worth risking at the last stop.
 
-Where it can, the app takes your position on track from *time into the lap*
+Where it can, the app takes each car's position on track from the game's
+*time into the lap*, over the game's own reference lap,
 rather than distance travelled, which is both more accurate for this purpose
 (what matters is the time still to run, and you are not going the same speed
 everywhere) and works even if the build never reports a track length.

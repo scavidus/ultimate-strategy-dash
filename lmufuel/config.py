@@ -92,7 +92,7 @@ class Config:
 
     # Where telemetry comes from: auto, sharedmem, rest, sim.
     source: str = "auto"
-    rest_base: str = "http://localhost:6397"
+    rest_base: str = "http://127.0.0.1:6397"
     tank_capacity: float = 0.0        # litres; 0 = take it from telemetry
     # One tank size is one car. Race an LMP2 and an LMP3 on the same config
     # and the single figure above is wrong by a quarter for one of them,
@@ -105,7 +105,7 @@ class Config:
     # It beats both of those and the single figure - but not a tank the game
     # itself reports, which is the one nobody had to type.
     tank_capacities: dict = field(default_factory=dict)
-    update_hz: float = 4.0
+    update_hz: float = 2.0
 
     # Everything is planned in virtual energy, because that is what limits the
     # stint. Litres are shown alongside, via the fuel ratio.

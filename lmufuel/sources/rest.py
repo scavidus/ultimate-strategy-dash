@@ -19,7 +19,7 @@ from ..model import CarSnapshot, Snapshot, ends_on_the_clock
 from .base import SourceError, TelemetrySource
 from .raceclock import RaceClock
 
-DEFAULT_BASE = "http://localhost:6397"
+DEFAULT_BASE = "http://127.0.0.1:6397"
 
 # Endpoints seen across LMU builds, tried in order until one answers.
 STANDINGS_PATHS = [
@@ -445,7 +445,10 @@ class LmuRestSource(TelemetrySource):
                  tank_capacity: float = 0.0,
                  tank_capacities: Optional[dict] = None,
                  field_overrides: Optional[dict] = None) -> None:
-        self.base = base.rstrip("/")
+        # The game listens on 127.0.0.1 only. Windows tries "localhost" on IPv6
+        # first and waits for it: 1.5 s on EVERY request, so the dash moved
+        # once in six seconds and not four times in one (the owner, 16 Dec 2026).
+        self.base = base.rstrip("/").replace("://localhost", "://127.0.0.1", 1)
         self.timeout = timeout
         self.tank_capacity = tank_capacity
         self.tank_capacities = dict(tank_capacities or {})
@@ -532,8 +535,8 @@ class LmuRestSource(TelemetrySource):
         self.session_path = self._first_working(SESSION_PATHS)
         if not self.standings_path:
             raise SourceError(
-                f"reached {self.base} but found no standings endpoint. "
-                f"Run 'lmufuel discover --source rest' and send me the output."
+                "the game is up but shows no session yet - on the backup "
+                "source, still looking"
             )
 
     # -- parsing -----------------------------------------------------------

@@ -10,6 +10,35 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.0.1 — 2026-12-16
+
+- **The dash refreshes twice a second. It was once every six to eight
+  seconds.** Every question to the game first waited 1.5 seconds on an address
+  the game does not use. The pit stop countdown and the pit lane and tyre
+  times it learns were measured that coarsely too.
+- **Save Target +3 now reaches the same lap as in the game.** The limit fell a
+  lap short: at Watkins Glen it told you to pit on lap 35 with the flag on lap
+  36, which +3 could reach without a stop.
+- **No stop is planned early for an extra lap that may not come.** While you
+  can still stop later, a chance of up to 35% no longer forces a stop. The
+  goal reads NO STOP with the fallback under it: EXTRA LAP: PIT LAP 35. When
+  the last chance to stop is near, the old 5% rule decides.
+- The lap of the flag no longer jumps back and forth when it is a matter of
+  seconds: the most likely lap is shown.
+- Your normal burn at a known track is no longer thrown off by the fuel ratio
+  (3.08 instead of 3.05 %VE at Watkins Glen), and sessions you spent saving no
+  longer lower it.
+- **The other cars are placed where they really are.** The game scales their
+  position to your lap time, and the dash took it for theirs: a Hypercar
+  seemed to finish each lap some twelve seconds early. That moved the flag
+  about and called for stops that came and went.
+- **A leader in the pits no longer upsets the call.** Their stop counts as it
+  was when they came in, less the time gone by.
+- After your own flag the dash says you have finished. It planned another stop
+  and one more lap.
+- Started while the game is still loading, the dash goes back to its main
+  source as soon as it can, and the yellow message about it disappears.
+
 ## 6.0.0 — 2026-12-16
 
 - **A new screen, built around one thing: how many laps until you pit, and

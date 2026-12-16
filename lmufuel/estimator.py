@@ -79,6 +79,12 @@ def lap_fraction_of(car, track_length: float, pace: Optional[float],
     left before it crosses. Distance round the lap is the fallback - honest,
     but a car is not going the same speed everywhere.
 
+    Where the game gives its own lap estimate, over THAT. Its "time into the
+    lap" is no stopwatch: it is the distance round, read off one reference lap
+    of that length, and the same for every car. A Hypercar's over its own 96 s
+    ran 14% fast against the owner's 109 s GT3 and stood at the line for the last
+    twelve seconds of every lap (Watkins Glen, 16 Dec 2026).
+
     Never over the car's LAST lap time. That ratio pins at 1.0 for the whole
     of any lap slower than the one before it, which reads as "about to cross
     the line" while the car still has a chunk of lap to run. It can only
@@ -92,7 +98,9 @@ def lap_fraction_of(car, track_length: float, pace: Optional[float],
     would look a stop further round than it is: distance, that once.
     """
     if not stopped and pace and pace > 0 and getattr(car, "time_into_lap", -1.0) >= 0:
-        return min(max(car.time_into_lap / pace, 0.0), 1.0)
+        whole = getattr(car, "estimated_lap_time", -1.0)
+        return min(max(car.time_into_lap / (whole if whole > 0 else pace),
+                       0.0), 1.0)
     return car.lap_fraction(track_length)
 
 
@@ -553,6 +561,7 @@ class Rival:
     per_lap: float
     stops: int
     margin: float             # laps of energy in hand at the flag
+    spent: float = 0.0        # seconds already lost in the stop being made
 
     @property
     def uncertain(self) -> bool:
@@ -664,6 +673,7 @@ class Estimate:
     clock_problem: str = ""
     clock_expired: bool = False          # run out; the flag is on its way
     flag_fallen: bool = False            # the leader has taken it
+    finished: bool = False               # and so have you
     clock_from: str = ""                 # `sources.raceclock`: the green's source
     clock_raw: dict = field(default_factory=dict)    # the game's own fields
     my_pace_mismatch: Optional[tuple] = None
@@ -692,6 +702,7 @@ class Estimate:
     # "guess" - nothing to go on, in which case the odds treat one more stop
     # as a coin flip.
     leader_stops_basis: str = "guess"
+    leader_stop_spent: float = 0.0     # seconds lost in the stop being made
     leader_laps_since_stop: int = 0
     # What the leader is carrying and using, when the game reports it, and
     # how many laps of energy they have in hand at the flag: positive means
@@ -880,6 +891,11 @@ class Estimator:
         self._laps_at_zero: dict[int, int] = {}
         self._zero_at: Optional[float] = None
         self.flag_fallen = False
+        self.finished = False
+        self._my_laps_at_flag: Optional[int] = None
+        # Per car, as it was before it turned into the pits: (time, laps
+        # round, what it owed).
+        self._before_pits: dict[int, tuple] = {}
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
         # None until the first frame says which it is; then it stays put, so
@@ -925,6 +941,7 @@ class Estimator:
         for tracker in self.pace.values():
             tracker.new_session()
         self.car_energy.clear()
+        self._before_pits.clear()
         for tracker in (self.energy, self.tank, self.fuel):
             tracker.new_session()
         self.refuel.new_session()
@@ -961,6 +978,7 @@ class Estimator:
         me = snap.player
         if me is None:
             return
+        self._watch_my_finish(snap, me)
 
         # Re-read the ratio every frame: it belongs to the car and can change
         # between stints, so it is tracked rather than settled.
@@ -1052,6 +1070,23 @@ class Estimator:
                 first.slot_id, first.laps_completed):
             self.flag_fallen = True
 
+    def _watch_my_finish(self, snap: Snapshot, me: CarSnapshot) -> None:
+        """Have you taken the flag? Then there is nothing left to plan.
+
+        The lap count goes on past it, and the dash called a stop and a lap
+        37 to a car that had finished on 36 (the owner, 16 Dec 2026)."""
+        if not self.flag_fallen:
+            self._my_laps_at_flag = None
+            self.finished = (me.finished
+                             and snap.session_time_remaining < NEAR_THE_END)
+            return
+        if self._my_laps_at_flag is None:
+            # Leading, the crossing that brought the flag down was yours.
+            self._my_laps_at_flag = (me.laps_completed
+                                     - (1 if me.place_overall == 1 else 0))
+        self.finished = (me.finished
+                         or me.laps_completed > self._my_laps_at_flag)
+
     def _fraction(self, car: CarSnapshot, pace: Optional[float]) -> float:
         return lap_fraction_of(car, self.last.track_length, pace,
                                stopped=self._tracker(car.slot_id).stopped_this_lap)
@@ -1081,6 +1116,28 @@ class Estimator:
             max(0.0, self.last.session_time_remaining - to_line) / pace)
         return stops_from_energy(
             car.energy_pct, burn.per_lap, (1.0 - fraction) + after)
+
+    def _stop_under_way(self, car: CarSnapshot, pace: Optional[float],
+                        ) -> Optional[tuple[int, float, float]]:
+        """`_stops_owed`, and the seconds already lost if it is in the pits.
+
+        While the hose is in, the tank says a stop is still owed and then,
+        from one frame to the next, that none is - with the tyres and the way
+        out still to come. The flag jumped a lap and back, and "pit lap 35"
+        with it (the owner, 16 Dec 2026). So a stop stays what it was at the pit
+        entry, less what has gone by.
+        """
+        now = self.last.session_elapsed
+        round_ = car.laps_completed + car.lap_fraction(self.last.track_length)
+        owed = self._stops_owed(car, pace)
+        if not car.in_pits:
+            self._before_pits[car.slot_id] = (now, round_, owed)
+        else:
+            t0, round0, before = self._before_pits.get(
+                car.slot_id, (now, round_, None))
+            if before is not None and before[0] > 0 and pace:
+                return (*before, max(0.0, now - t0 - (round_ - round0) * pace))
+        return None if owed is None else (*owed, 0.0)
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
@@ -1130,6 +1187,7 @@ class Estimator:
             clock_problem=clock_problem,
             clock_expired=self.clock.expired,
             flag_fallen=self.flag_fallen,
+            finished=self.finished,
             clock_from=snap.clock_from,
             clock_raw=snap.clock_raw,
             my_pace_mismatch=my_tr.pace_mismatch,
@@ -1247,11 +1305,12 @@ class Estimator:
         est.leader_energy_per_lap = ld_burn.per_lap if ld_burn else None
         est.leader_energy_laps = ld_burn.samples if ld_burn else 0
 
-        measured = self._stops_owed(leader, ld_pace)
+        measured = self._stop_under_way(leader, ld_pace)
         if measured is not None:
             # With the stops set by hand too: how much they still need is how
             # long those stops take.
-            est.leader_stops_estimated, est.leader_stop_margin_laps = measured
+            (est.leader_stops_estimated, est.leader_stop_margin_laps,
+             est.leader_stop_spent) = measured
             est.leader_stops_basis = "energy"
         for car in snap.cars:
             if (car.slot_id in (leader.slot_id, me.slot_id) or car.finished
@@ -1260,14 +1319,14 @@ class Estimator:
                 continue
             tracker = self._tracker(car.slot_id)
             pace, _ = pace_for(car, tracker, False)
-            owed = self._stops_owed(car, pace)
+            owed = self._stop_under_way(car, pace)
             if owed is not None:
                 est.rivals.append(Rival(
                     name=car.driver or car.vehicle, car_class=car.car_class,
                     laps=car.laps_completed, fraction=self._fraction(car, pace),
                     pace=pace, energy=car.energy_pct,
                     per_lap=self.car_energy[car.slot_id].per_lap,
-                    stops=owed[0], margin=owed[1]))
+                    stops=owed[0], margin=owed[1], spent=owed[2]))
 
         if leader_stops_override is not None:
             est.leader_stops_estimated = max(0, leader_stops_override)
