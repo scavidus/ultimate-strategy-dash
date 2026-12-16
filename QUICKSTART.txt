@@ -200,9 +200,9 @@ WHAT THE TWO MARGINS MEAN
         How close you were to not needing this lap at all. A small number
         means you are carrying nearly a lap of energy you barely need.
 
-   The bar shows the same thing: hard LEFT is a knife edge (efficient, but
-   the smallest slip costs you a lap), hard RIGHT means a near-wasted lap
-   (safe, but heavy).
+   The bar shows the same thing: hard RIGHT, in the red, is a knife edge
+   (efficient, but the smallest slip costs you a lap), hard LEFT, in the
+   green, means a near-wasted lap (safe, but heavy).
 
 
 IF run.bat SHOWS A SIMULATED RACE

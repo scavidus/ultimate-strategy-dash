@@ -11,6 +11,7 @@ went to bigger type. `run.bat --console` prints the same diagnostics.
 """
 from __future__ import annotations
 
+import colorsys
 import math
 import re
 import sys
@@ -313,7 +314,6 @@ LEVEL_COLOUR = {
 # and the marker to stand out, bright enough to be seen as colour at all.
 ZONE_GOOD = "#1c8a4a"
 ZONE_BAD = "#b0232f"
-ZONE_RISK = "#a07a0c"
 ZONE_OFF = "#3d4757"    # the bar before the lap count can be called
 
 # Said in full, on two lines (the owner, 15 Dec 2026): "laps to run to the flag",
@@ -375,6 +375,25 @@ class Canvas(tk.Canvas):
         if "text" in kw:
             kw["text"] = caps(str(kw["text"]))
         return super().create_text(*args, **kw)
+
+
+def blend(stops, f: float) -> str:
+    """The colour at `f` (0..1) along `stops`, [(position, colour), ...].
+
+    Round the colour wheel, not straight across it: green mixed with red is
+    brown, and on the dash screen mud.
+    """
+    f = min(max(f, stops[0][0]), stops[-1][0])
+    for (a, ca), (b, cb) in zip(stops, stops[1:]):
+        if f <= b:
+            break
+    t = (f - a) / (b - a)
+    p, q = (colorsys.rgb_to_hsv(*(int(col[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+            for col in (ca, cb))
+    turn = (q[0] - p[0] + 0.5) % 1.0 - 0.5          # the short way: by yellow
+    rgb = colorsys.hsv_to_rgb((p[0] + t * turn) % 1.0, p[1] + t * (q[1] - p[1]),
+                              p[2] + t * (q[2] - p[2]))
+    return "#" + "".join(f"{round(255 * v):02x}" for v in rgb)
 
 
 def zone_bar(c, x0, y0, x1, y1, parts, **kw) -> None:
@@ -1779,6 +1798,18 @@ class Overlay(tk.Tk):
         if self._last_bar is not None:
             self._draw_bar(*self._last_bar)
 
+    def _bar_shade(self, w: int, h: int) -> tk.PhotoImage:
+        """The bar's colours, made once per size: green on the left to red on
+        the right, where the extra lap is (the owner, 16 Dec 2026)."""
+        shade = getattr(self, "_shade", None)
+        if shade is None or (shade.width(), shade.height()) != (w, h):
+            stops = ((0.0, ZONE_GOOD), (1.0, ZONE_BAD))
+            row = " ".join(blend(stops, x / max(w - 1, 1)) for x in range(w))
+            shade = tk.PhotoImage(master=self, width=w, height=h)
+            shade.put(" ".join(["{" + row + "}"] * h))
+            self._shade = shade
+        return shade
+
     def _draw_bar(self, plan, est) -> None:
         """Where your finish sits between one lap more and one lap fewer.
 
@@ -1820,7 +1851,7 @@ class Overlay(tk.Tk):
         # never cover them.
         mid = top + h / 2
         c.create_text(2, mid, text="\u22121 LAP",
-                      fill=WARN if callable_ else DIM, anchor="w",
+                      fill=GOOD if callable_ else DIM, anchor="w",
                       font=self.f_cap, tags="minus")
         c.create_text(w - 2, mid, text="+1 LAP", fill=BAD if callable_ else DIM,
                       anchor="e", font=self.f_cap, tags="plus")
@@ -1838,13 +1869,12 @@ class Overlay(tk.Tk):
         # The marker stays whole inside the bar, even hard against an end.
         # `frac` runs from the +1 end (0) to the -1 end (1): mirrored here.
         x = min(max(x1 - frac * (x1 - x0), x0 + rx), x1 - rx)
-        edge = 0.18 * (x1 - x0)
-        # Three zones: a marker on the right is sent round again, on the
-        # left is saved a lap (and the fuel for it is carried for nothing),
-        # between is a margin either way.
-        zone_bar(c, x0, top, x1, top + h, [(x0 + edge, ZONE_RISK),
-                                           (x1 - edge, ZONE_GOOD),
-                                           (x1, ZONE_BAD)])
+        # The further right, the nearer to being sent round again; the far
+        # left is a lap saved. It shades from one to the other: there were
+        # three zones with an edge at 18%, and nothing happens at an edge
+        # (the owner, 16 Dec 2026).
+        c.create_image(x0, top, anchor="nw", tags="shade",
+                       image=self._bar_shade(int(x1 - x0), int(h)))
         # You: a marker through the bar in the colour of the lap-count pill -
         # how likely the extra lap is, not merely where you sit. A marker in
         # the red zone at a 2% chance read as danger the rest of the screen
@@ -1872,11 +1902,10 @@ class Overlay(tk.Tk):
                         f"{save:.0f}s" if timed
                    else f"\u25c0  {fewer} IF LEADER "
                         f"{save:.0f}s EARLIER")
-        # Lit in the colour of their zone when the marker is in it.
         c.create_text(2, y, text=earlier, anchor="w", font=self.f_cap,
-                      fill=WARN if frac > 0.82 else DIM, tags="earlier")
+                      fill=DIM, tags="earlier")
         c.create_text(w - 2, y, text=later, anchor="e", font=self.f_cap,
-                      fill=colour if frac < 0.18 else DIM, tags="later")
+                      fill=DIM, tags="later")
 
 
 def fuel_colour(plan, in_pits: bool = False) -> str:

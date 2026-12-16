@@ -596,7 +596,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_context.cget("text"), "IF YOU STOP NOW")
         self.assertEqual(app.lbl_last_note.cget("text"), f"~ LAP {16 + k}")
         self.assertEqual(app.lbl_advice.cget("text"),
-                         f"PIT WINDOW OPEN TO LAP {16 + k}")
+                         f"PIT WINDOW OPEN UNTIL LAP {16 + k}")
         # The tank is a lap short of safe only if you came in right now.
         self.assertTrue(p.recommended_limited and p.waiting_covers)
         self.assertEqual(app.lbl_risk.cget("text"), "EXTRA LAP UNLIKELY")

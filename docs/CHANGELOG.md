@@ -10,6 +10,16 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 5.1.1 — 2026-12-16
+
+- **The bar at the bottom is one smooth gradient**, green on the left to red on
+  the right: the further right, the less it takes to be sent round again. It
+  had three zones, which looked as if something changed at their edges.
+- The captions under the bar no longer light up at those edges, and `-1 LAP` is
+  green, since that side only saves you a lap.
+- `PIT WINDOW OPEN TO LAP 32` now reads `PIT WINDOW OPEN UNTIL LAP 32`.
+- The quick start guide had left and right of this bar swapped.
+
 ## 5.1.0 — 2026-12-16
 
 - **The burn gauge reads at a glance.** Your last lap is a big number above

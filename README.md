@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 5.1.0.** What changed in each version:
+**Version 5.1.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -312,7 +312,7 @@ last lap, and the extra energy costs a few seconds of pit time; the app never
 trades one for the other on your behalf.
 
 While a last stop is ahead, the band says when to make it instead:
-**PIT WINDOW OPEN TO LAP 32**, then **PIT THIS LAP**. Before that window, or
+**PIT WINDOW OPEN UNTIL LAP 32**, then **PIT THIS LAP**. Before that window, or
 with more stops to come, it is **NEXT STOP BY LAP 34**. In the pits it
 counts the stop down. The table's headlines remain for a stop that cannot be
 timed, and below 5% `MAYBE ONE MORE LAP` reads `EXTRA LAP
@@ -392,15 +392,14 @@ The two margins are the heart of it:
 
 The bar along the bottom of the window plots exactly that. The marker is you,
 carrying the lap count you are expected to run; and it reads as a number line: fewer laps on
-the left, more on the right. The red zone on the right (`+1 LAP`) is a flag
-late enough to send you round again, the yellow zone on the left (`-1 LAP`)
-is one early enough to save you a lap, and green between is a margin either
-way. The captions underneath name the count and the
+the left, more on the right. It shades from green on the left to red on the
+right: the further right, the less it takes to send you round again
+(`+1 LAP`). At the far left (`-1 LAP`) a slightly earlier flag saves you a
+lap. There are no zones: nothing changes at any one point. The captions underneath name the count and the
 seconds for each, so there is no sum to do: `◀ 9.8 LAPS IF LEADER 185s EARLIER`
-and `11.8 LAPS IF LEADER 25s LATER ▶`. The caption on the side the marker is
-nearest lights up.
+and `11.8 LAPS IF LEADER 25s LATER ▶`.
 
-The zones say where you sit; the **marker's colour says how likely the extra
+The shade says where you sit; the **marker's colour says how likely the extra
 lap is**, the same colour as the pill in the title bar and LAPS TO FLAG:
 green when the lap count is sure, yellow when an extra lap is possible. Until
 the lap count can be called the bar is grey and reads `TOO EARLY TO TELL`,

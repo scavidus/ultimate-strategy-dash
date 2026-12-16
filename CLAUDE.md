@@ -76,7 +76,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   767 tests. UI tests need a display and skip without one.
+tests/                   768 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -271,7 +271,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    but the pit pin, the NOW dot and the bar's marker, which are circles. Four type sizes: `f_huge`,
    `f_big`, `f_mid`, `f_cap` (+ split/advice/narrow-chance variants); a unit
    sits on its number's baseline via `_base`. With no plan `_show_live`
-   swaps everything for `wait_card`. No gradients, shadows or animation.
+   swaps everything for `wait_card`. No shadows or animation, and one
+   gradient: the margin bar (`_bar_shade`).
    **One case, too: everything on screen is in capitals** (`ui.caps`),
    units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
@@ -384,7 +385,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     two swap places.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
     the left, +1 LAP and LATER on the right - mirrored from
-    `margin_position`, whose 0 is the +1 end.
+    `margin_position`, whose 0 is the +1 end. It shades green (left) to red
+    (right), never in zones: nothing happens at an edge (the owner, 16 Dec 2026).
     The bar states absolute lap counts, never "one more"/"one fewer": the
     marker carries the likely count, the captions `n+1 LAPS IF LEADER Xs LATER`
     and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
@@ -461,7 +463,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     from `stop_chain` at the latest lap, window open or not (the owner, 15 Dec
     2026: the pin jumped to the current lap). The left card is then IF YOU
     STOP NOW (`Strategy.if_now`), and the band is `render.pit_call`: PIT
-    WINDOW OPEN TO LAP n / PIT THIS LAP (always, with no lap after this one
+    WINDOW OPEN UNTIL LAP n / PIT THIS LAP (always, with no lap after this one
     in the tank) / NEXT STOP BY LAP n - never odds beside the pill's odds. All text in
     `render.strategy_view`, testable without a window.
 22. **The last stop always gets odds.** `distribution_available` is true

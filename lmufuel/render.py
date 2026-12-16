@@ -392,7 +392,7 @@ def pit_call(plan, est) -> Optional[str]:
         return f"NEXT STOP BY LAP {lap_number(est, g.stop_laps[0])}"
     k = g.last_stop.crossing
     if not g.last_stop.is_next:
-        return f"PIT WINDOW OPEN TO LAP {lap_number(est, k)}"
+        return f"PIT WINDOW OPEN UNTIL LAP {lap_number(est, k)}"
     return "PIT THIS LAP" if k <= 1 else f"PIT LAP {lap_number(est, k)}"
 
 

@@ -288,7 +288,7 @@ def reading_it(pdf: Pdf) -> None:
                "plan is to empty the tank. Green and marked THIS STOP on the "
                "last lap you can stop or once you come in, when it matches "
                "the big number. The line at the bottom says the same: PIT "
-               "WINDOW OPEN TO LAP 32, then PIT THIS LAP. Before the window "
+               "WINDOW OPEN UNTIL LAP 32, then PIT THIS LAP. Before the window "
                "opens, or with more stops to come: NEXT STOP BY LAP 34.")
     shot(pdf, "manual-projected.png",
          "Two stops, neither avoidable. The first is a full tank; the last "
@@ -332,15 +332,18 @@ def reading_it(pdf: Pdf) -> None:
         "it takes: \"9.8 LAPS IF LEADER 185s EARLIER\" on the left, \"11.8 "
         "LAPS IF LEADER 25s LATER\" on the right. It reads as a number "
         "line: fewer laps to the left, more to the right.")
-    pdf.bullet("Red, right (+1 LAP) - a slightly later flag sends you round "
-               "again. Efficient, but the smallest slip costs you a lap.")
-    pdf.bullet("Green, middle - a margin either way.")
-    pdf.bullet("Yellow, left (-1 LAP) - a slightly earlier flag saves you a "
-               "lap, so the fuel for it is carried for nothing.")
+    pdf.bullet("Red, towards the right (+1 LAP) - a slightly later flag sends "
+               "you round again. Efficient, but the smallest slip costs you a "
+               "lap.")
+    pdf.bullet("Green, towards the left (-1 LAP) - safe from an extra lap. At "
+               "the far end a slightly earlier flag saves you a lap, so the "
+               "fuel for it is carried for nothing.")
+    pdf.bullet("The colour shades from one to the other: nothing changes at "
+               "any one point.")
     pdf.para("The marker is coloured by how likely the extra lap is - green "
              "when the lap count is sure, yellow when an extra lap is "
              "possible - the same colour as the pill in the title bar, LAPS "
-             "TO FLAG and EXTRA LAP, so a marker in the red zone at a 2% "
+             "TO FLAG and EXTRA LAP, so a marker in the red at a 2% "
              "chance is yellow, not alarming. Until the lap count can be "
              "called the bar is grey and says TOO EARLY TO TELL. When you "
              "lead, the race ends on your own flag and the bar says so; a "
