@@ -136,6 +136,29 @@ def expected_burn(own: Iterable[float], track: str, car_class: str, unit: str,
     return highest_usual(values) or 0.0
 
 
+# What the earlier burn counts for beside the laps measured so far, in laps:
+# after one lap, two, and so on. Nothing from the sixth.
+EARLIER_LAPS = (3.0, 3.0, 3.0, 2.0, 1.0)
+
+
+def mixed_burn(measured: float, laps: int, earlier: float) -> float:
+    """The first laps' burn, steadied with the one from earlier races.
+
+    Tried on eleven logged races (17 Dec 2026): in the nine driven normally it
+    halves the error in how far the tank goes over the first laps. In the two
+    spent saving, the earlier burn was laps wrong. So it counts in full up to
+    3% from what you burn now, and not at all from 5%. Only one lap is no
+    evidence of anything: lap one has been 7% low and 4% high.
+    """
+    if not measured or not earlier or not 1 <= laps <= len(EARLIER_LAPS):
+        return measured
+    weight = EARLIER_LAPS[laps - 1]
+    if laps > 1:
+        off = abs(measured / earlier - 1.0)
+        weight *= min(1.0, max(0.0, (0.05 - off) / 0.02))
+    return (laps * measured + weight * earlier) / (laps + weight)
+
+
 BURNS: dict = {
     ('Algarve International Circuit', 'GT3'): [
         (1, 3.22, 3.63),

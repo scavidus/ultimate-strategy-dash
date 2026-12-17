@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
-from .burns import built_in, expected_burn, normal_burn
+from .burns import built_in, expected_burn, mixed_burn, normal_burn
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import PAUSED, Estimate, Estimator
@@ -597,6 +597,18 @@ class Engine:
     # A burn counts as how you drive from this many laps on.
     NORMAL_BURN_LAPS = 4
 
+    def _burns_before(self, est: Estimate, snap: Snapshot) -> str:
+        """The key this car's burn here is kept under, with `_burn_known` as
+        it was when the session began: not this session's own laps."""
+        key = f"{snap.track_name}|{est.my_class}|{est.limit_unit}"
+        session = (key, snap.session_type)
+        if (session != self._burn_session
+                or est.session_elapsed < self._burn_at - 30.0):
+            self._burn_session, self._burn_top = session, 0.0
+            self._burn_known = self.learned.normal_burn(key)
+        self._burn_at = est.session_elapsed
+        return key
+
     def _normal_burn(self, est: Estimate, snap: Optional[Snapshot]) -> float:
         """What a lap costs you when you are not saving; 0.0 if unknown.
 
@@ -605,17 +617,11 @@ class Engine:
         or the built-in figure to start with (`burns`). With neither, no
         saving is asked for.
         """
-        burn = est.limit_per_lap
+        burn = getattr(est, "burn_measured", None) or est.limit_per_lap
         if not burn or snap is None or not snap.track_name:
             return 0.0
         track, unit = snap.track_name, est.limit_unit
-        key = f"{track}|{est.my_class}|{unit}"
-        session = (key, snap.session_type)
-        if (session != self._burn_session
-                or est.session_elapsed < self._burn_at - 30.0):
-            self._burn_session, self._burn_top = session, 0.0
-            self._burn_known = self.learned.normal_burn(key)
-        self._burn_at = est.session_elapsed
+        key = self._burns_before(est, snap)
         if (not est.energy_provisional
                 and est.limit_samples >= self.NORMAL_BURN_LAPS
                 and burn > self._burn_top + 5e-4):
@@ -636,11 +642,19 @@ class Engine:
         if (snap is None or est.finished or est.flag_fallen
                 or ends_on_the_clock(snap.session_type) or not est.my_class):
             return
-        if not est.limit_per_lap or est.energy_provisional:
-            key = f"{snap.track_name}|{est.my_class}|{est.limit_unit}"
-            burn = expected_burn(self.learned.normal_burn(key), snap.track_name,
-                                 est.my_class, est.limit_unit,
-                                 est.limit_per_lap or 0.0)
+        self._burns_before(est, snap)
+        measured = est.limit_per_lap
+        burn = expected_burn(self._burn_known, snap.track_name, est.my_class,
+                             est.limit_unit, measured or 0.0)
+        if measured and not est.energy_provisional:
+            est.burn_measured = measured
+            by = mixed_burn(measured, est.limit_samples, burn) / measured
+            # Both, or the litres per %VE would change with it.
+            if est.energy_per_lap and est.limit_unit == "%VE":
+                est.energy_per_lap *= by
+            if est.fuel_per_lap:
+                est.fuel_per_lap *= by
+        else:
             if burn:
                 if est.limit_unit == "L":
                     est.fuel_per_lap = burn

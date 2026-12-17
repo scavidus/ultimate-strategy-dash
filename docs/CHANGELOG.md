@@ -10,6 +10,16 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.1.1 — 2026-12-17
+
+- **The first measured laps no longer throw the plan about.** After one lap the
+  dash dropped the burn from earlier races for yours of that single lap. The
+  two are now mixed, and the earlier one is gone by your sixth measured lap.
+  In nine of your logged races driven normally, the error in how far the tank
+  goes fell from 0.4 to 0.2 laps after three laps.
+- Saving fuel is still believed from your second measured lap: when you burn
+  clearly less (or more) than before, the earlier burn does not count.
+
 ## 6.1.0 — 2026-12-17
 
 - **There is a plan before the start.** At a track you have raced before, or

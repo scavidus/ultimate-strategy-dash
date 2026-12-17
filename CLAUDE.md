@@ -78,7 +78,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   852 tests. UI tests need a display and skip without one.
+tests/                   855 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -294,6 +294,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     figure only tells a double-fuel race (`burns.expected_burn`). The leader's
     lap is then `CLASS_PACE` against yours, a rough figure, so the count is an
     ESTIMATE without odds (`laps_are_a_guess`) until both have done a lap.
+    Then it fades out over five measured laps (`burns.mixed_burn`, weights
+    `EARLIER_LAPS`), only within 3-5% of what is measured: mixed regardless it
+    was up to 2 laps wrong in both races spent saving. Energy and fuel are
+    scaled together, or the ratio would move; what is remembered is
+    `Estimate.burn_measured`, against `_burn_known` from before the session.
     Replayed on Spa from the built-in burn: lap 20, 39-40%, flag 28, as raced.
 11. **One layout, scaled to fit — never a second layout.** Every font *and
     every gap* in `ui.py` is a multiple of `BASE_W x BASE_H` (1280x720), and

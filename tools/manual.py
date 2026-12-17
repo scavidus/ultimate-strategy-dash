@@ -175,7 +175,8 @@ def installing(pdf: Pdf) -> None:
         "Start it any time; on the grid is fine. At a track it knows the burn "
         "for, yours from an earlier race or a built-in one, the plan is there "
         "at once. It says FROM EARLIER RACES until your own first full lap "
-        "has been measured:")
+        "has been measured. Your own laps then take over step by step, "
+        "completely by the sixth, or at once when you are saving:")
     shot(pdf, "manual-grid.png",
          "On the grid at Spa, 65 minutes to go, nothing driven yet.")
     pdf.para(

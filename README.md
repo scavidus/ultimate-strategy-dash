@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.1.0.** What changed in each version:
+**Version 6.1.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -163,6 +163,7 @@ The window is laid out for a glance on a straight, top to bottom:
    down; with no stop left it is the distance to the flag.
    **Before the start** it is planned on your burn from earlier races there, or
    the built-in one, and says `FROM EARLIER RACES` until a lap is measured.
+   Over the next five laps that burn fades out, at once if you are saving.
 3. **The fill** (beside it) — the %VE to fill *to* **at that stop**, exactly
    as the pit menu asks for it: the level you leave the stall with, not the
    amount added. Litres beneath it are what will be in the tank.

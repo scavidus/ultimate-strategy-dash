@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from lmufuel.app import FINISHED, Engine, Readout
-from lmufuel.burns import expected_burn
+from lmufuel.burns import expected_burn, mixed_burn
 from lmufuel.config import Config
 from lmufuel.estimator import Estimate
 from lmufuel.model import Snapshot
@@ -85,12 +85,39 @@ class TestAPlanOnTheGrid(unittest.TestCase):
         eng._readout()
         self.assertEqual(est.my_fraction, 0.51)
 
-    def test_the_first_measured_lap_takes_over(self):
-        eng, est = on_the_grid(energy_per_lap=4.64, energy_samples=1,
-                               my_laps_completed=2, my_fraction=0.1)
-        eng._readout()
-        self.assertEqual(est.energy_per_lap, 4.64)
+    def after(self, laps, burn, **kw):
+        eng, est = on_the_grid(energy_per_lap=burn, energy_samples=laps,
+                               fuel_per_lap=burn * 0.83, fuel_samples=laps,
+                               fuel_reported=True, leader_pace=128.0,
+                               clock_from="lap start", time_remaining=3000.0,
+                               my_laps_completed=laps + 1, my_fraction=0.1, **kw)
+        r = eng._readout()
+        self.assertTrue(r.ok, r.status)
+        return eng, est
+
+    def test_the_first_laps_are_steadied_with_the_earlier_burn(self):
+        _, est = self.after(1, 4.64)
+        self.assertAlmostEqual(est.energy_per_lap, (4.64 + 3 * 4.78) / 4)
+        self.assertAlmostEqual(est.fuel_per_lap / est.energy_per_lap, 0.83)
+        self.assertEqual(est.burn_measured, 4.64)
         self.assertFalse(est.burn_from_earlier)
+        _, est = self.after(6, 4.64)
+        self.assertEqual(est.energy_per_lap, 4.64)
+
+    def test_a_save_is_believed_from_the_second_lap(self):
+        _, est = self.after(2, 4.4)
+        self.assertEqual(est.energy_per_lap, 4.4)
+
+    def test_what_is_remembered_is_what_was_measured(self):
+        eng, est = self.after(4, 4.70)
+        self.assertNotEqual(est.energy_per_lap, 4.70)
+        self.assertEqual(eng.learned.normal_burn(f"{SPA}|GT3|%VE"), [4.70])
+        # And it does not come back as an earlier race while this one lasts.
+        before = est.energy_per_lap
+        est.energy_per_lap, est.energy_samples = 4.70, 4
+        est.fuel_per_lap = 4.70 * 0.83
+        eng._readout()
+        self.assertAlmostEqual(est.energy_per_lap, before)
 
     def test_a_part_lap_does_not(self):
         eng, est = on_the_grid(energy_per_lap=4.52, energy_provisional=True,
@@ -108,6 +135,16 @@ class TestTheBurnExpected(unittest.TestCase):
     def test_a_race_at_double_fuel_use_shows_on_the_first_lap(self):
         self.assertAlmostEqual(expected_burn([4.8], SPA, "GT3", "%VE", 9.3), 9.56)
         self.assertEqual(expected_burn([9.5], SPA, "GT3", "%VE"), 4.78)
+
+    def test_mixed_fades_by_lap_and_by_distance(self):
+        self.assertEqual(mixed_burn(4.7, 2, 0.0), 4.7)
+        self.assertAlmostEqual(mixed_burn(4.7, 2, 4.8), (2 * 4.7 + 3 * 4.8) / 5)
+        self.assertEqual(mixed_burn(4.5, 2, 4.8), 4.5)      # 6% under: saving
+        self.assertEqual(mixed_burn(4.7, 6, 4.8), 4.7)
+        # No step at the edges.
+        for edge in (0.97, 0.95):
+            a, b = (mixed_burn(4.8 * (edge + d), 3, 4.8) for d in (-1e-4, 1e-4))
+            self.assertLess(abs(a - b), 0.01)
 
     def test_unknown_is_none(self):
         self.assertEqual(expected_burn([], "Nowhere", "GT3", "%VE"), 0.0)
