@@ -364,8 +364,9 @@ class TestOverlayRenders(unittest.TestCase):
         self.app.update()
         val, cap = self.app.tile_stay
         self.assertEqual(cap.cget("text"), "LAPS OF VE\nLEFT IN CAR")
+        # Against the laps to the flag, which the goal has.
         self.assertGreater(float(val.cget("text")),
-                           float(self.app.tile_laps[0].cget("text")))
+                           float(self.app.lbl_goal_num.cget("text")))
 
     def test_the_name_of_the_limit_is_held_in_the_pits(self):
         r = self.live(fuel=90.0)

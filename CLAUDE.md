@@ -78,7 +78,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   834 tests. UI tests need a display and skip without one.
+tests/                   852 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -287,7 +287,14 @@ These were each arrived at the hard way. Do not relax them without asking.
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
    `tk.Label`/`tk.Canvas`, or lower case creeps back in.
 10. **The app refuses to show a number it cannot stand behind** rather than
-    guessing. "waiting for ..." is a feature.
+    guessing. "waiting for ..." is a feature. A burn from an earlier race there
+    (`learned.json`, `burns.BURNS`) is a number it can: since 6.1.0 the plan is
+    up on the grid (`Engine._before_the_first_lap`, races only), marked FROM
+    EARLIER RACES, and stands until a full lap is measured - the part-lap
+    figure only tells a double-fuel race (`burns.expected_burn`). The leader's
+    lap is then `CLASS_PACE` against yours, a rough figure, so the count is an
+    ESTIMATE without odds (`laps_are_a_guess`) until both have done a lap.
+    Replayed on Spa from the built-in burn: lap 20, 39-40%, flag 28, as raced.
 11. **One layout, scaled to fit — never a second layout.** Every font *and
     every gap* in `ui.py` is a multiple of `BASE_W x BASE_H` (1280x720), and
     a window of any other size is a scale factor (`fit_scale`) applied to
@@ -323,7 +330,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     (`LAP 43`, the timeline) stay whole. LAPS OF VE/FUEL
     (`render.limit_name`: the limiting one, as the gauge; held in the pits)
     is `laps_of_fuel`, from here and this lap included, so it compares with
-    LAPS TO FLAG; shown only with no stop left, the tile is IF YOU STOP NOW
+    the goal's laps. With no stop left the first tile is IN THE TANK and the
+    third LEFT AT THE FLAG (`ui._set_last_stint`; 1.5 at Spa's lap 22, 1.42 in
+    the end); shown only with no stop left, the tile is IF YOU STOP NOW
     before that (6.0.0). `laps_can_stay_out` (beyond this lap,
     the continuous `latest_possible_stop - 1`) only drives PIT THIS LAP, the
     timeline and the console. **The reserve only counts when choosing a
@@ -332,6 +341,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
     or more to spare at the flag, yellow = less (as HOLD THE BURN), red = up
     to a lap short (not while in the pits), white = further off.
+    **"27 OR 28"** (`StopPlan.or_laps`, `Engine._other_lap`): named from a 35%
+    chance of the other lap until under 25%, yellow, in pill, timeline and goal.
 20. **The laps tile is the LIKELY count, the covered one under it** ("8.0
     LAPS TO RUN / 9.0 IF EXTRA LAP"; the owner, 15 Dec 2026). It was the other
     way round, since on a September race the bare count was right on 18% of

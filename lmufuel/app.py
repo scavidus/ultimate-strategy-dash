@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
-from .burns import built_in, normal_burn
+from .burns import built_in, expected_burn, normal_burn
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import PAUSED, Estimate, Estimator
@@ -128,6 +128,16 @@ UNKNOWN_FILL, UNKNOWN_FILL_SIGMA = 50.0, 29.0
 # figure (16 Dec 2026): 2 at most. Their logs read 2.5 to 4.3 in three races:
 # a second or three of refuelling apart.
 SPARE_LAPS = 2.0
+
+
+# A lap against a Hypercar's, roughly: only until the leader has done one.
+CLASS_PACE = (("hyper", 1.0), ("lmp2", 1.04), ("lmp3", 1.1), ("gte", 1.11),
+              ("gt3", 1.12))
+
+
+def class_pace(car_class: str) -> Optional[float]:
+    name = (car_class or "").lower()
+    return next((v for k, v in CLASS_PACE if k in name), None)
 
 
 # Past the flag: nothing left to plan.
@@ -270,6 +280,7 @@ class Engine:
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
+        self._either: frozenset = frozenset()    # "27 OR 28", when it is
         self._last_read = 0.0
         self._stop_clock = StopClock()
         self._last_snapshot: Optional[Snapshot] = None
@@ -614,6 +625,47 @@ class Engine:
         normal, self.normal_from = normal_burn(self._burn_known, base, burn)
         return normal
 
+    def _before_the_first_lap(self, est: Estimate, snap: Optional[Snapshot]) -> None:
+        """Fill in what is not measured yet, so there is a plan on the grid.
+
+        At Spa (16 Dec 2026) the first plan came 4:45 into the race, and its
+        burn swung from 4.5 to 4.9 for another lap. The race length, the tank
+        and your burn there were known all along. Only for a race, and only
+        with a burn from an earlier one: never a made-up figure.
+        """
+        if (snap is None or est.finished or est.flag_fallen
+                or ends_on_the_clock(snap.session_type) or not est.my_class):
+            return
+        if not est.limit_per_lap or est.energy_provisional:
+            key = f"{snap.track_name}|{est.my_class}|{est.limit_unit}"
+            burn = expected_burn(self.learned.normal_burn(key), snap.track_name,
+                                 est.my_class, est.limit_unit,
+                                 est.limit_per_lap or 0.0)
+            if burn:
+                if est.limit_unit == "L":
+                    est.fuel_per_lap = burn
+                else:
+                    est.energy_per_lap = burn
+                est.energy_provisional = est.burn_from_earlier = True
+        if not est.limit_per_lap or not est.my_pace:
+            return
+        if not est.leader_pace:
+            mine, theirs = class_pace(est.my_class), class_pace(est.leader_class)
+            if mine is None or theirs is None:
+                return
+            est.leader_pace = est.my_pace * theirs / mine
+            est.laps_are_a_guess = True
+        if est.my_laps_completed == 0:
+            est.laps_are_a_guess |= est.my_pace_estimated
+            # Up to the line for the first time the lap has not begun: 0.95
+            # round on the way to the green is not 0.05 from finishing one.
+            gone = snap.session_end_time - est.time_remaining
+            for who in ("my", "leader"):
+                at = getattr(est, f"{who}_fraction")
+                if est.clock_from == "formation" or (
+                        at > 0.5 and gone < 0.25 * getattr(est, f"{who}_pace")):
+                    setattr(est, f"{who}_fraction", 0.0)
+
     # Seconds a save has to be the way to go before it is called.
     SAVE_STEADY = 60.0
     # The game's target is a lap to REACH, and its stint is a little over the
@@ -628,6 +680,9 @@ class Engine:
     # What the flag count on screen keeps its place with, against a likelier
     # one, and the laps of fuel a later pit lap needs to take over.
     COUNT_HOLDS = 0.25
+    # Both laps are named from this chance of the less likely one, and until
+    # it is under COUNT_HOLDS.
+    EITHER_LAP = 0.35
     STOP_ROOM = 0.2
 
     def _steady_plan(self, *, now: float, keep_room: float = STOP_ROOM,
@@ -662,6 +717,7 @@ class Engine:
                 self._save_since, self._save_called = kept
         g = plan.strategy
         self._flag_lap = done + plan.laps_to_flag
+        plan.or_laps = self._other_lap(plan, done, kw.get("on_the_clock", False))
         self._pit_lap = (done + g.stop_laps[0] if g is not None and g.stop_laps
                          and not g.following_save else 0)
         return plan
@@ -678,6 +734,19 @@ class Engine:
             likely = shown
         shift = likely - plan.laps_to_flag
         return shift if abs(shift) == 1 else 0
+
+    def _other_lap(self, plan: StopPlan, done: int, on_the_clock: bool) -> int:
+        """The lap beside `laps_to_flag` the flag is about as likely on, or 0."""
+        n, dist = plan.laps_to_flag, plan.lap_probabilities
+        other = max((n - 1, n + 1), key=lambda k: dist.get(k, 0.0))
+        pair = frozenset((done + n, done + other))
+        limit = self.COUNT_HOLDS if pair == self._either else self.EITHER_LAP
+        if (on_the_clock or not plan.distribution_available
+                or dist.get(other, 0.0) < limit):
+            self._either = frozenset()
+            return 0
+        self._either = pair
+        return other
 
     def _called_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         """The plan, with a save called only once it has stood for a minute.
@@ -710,6 +779,8 @@ class Engine:
     def _readout(self) -> Readout:
         cfg = self.cfg
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
+
+        self._before_the_first_lap(est, self._last_snapshot)
 
         # Manual overrides stand in for anything telemetry has not learnt yet.
         # The per-lap override is in whatever unit the car is limited by.
@@ -906,6 +977,9 @@ class Engine:
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )
+            if est.laps_are_a_guess:
+                # Odds off lap times nobody has driven are no odds.
+                plan = replace(plan, distribution_available=False, or_laps=0)
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,
@@ -940,12 +1014,17 @@ class Engine:
                                            ("the leader's", est.leader_pace_estimated
                                             and not timed))
                      if flag]
-        if estimated:
+        if est.laps_are_a_guess or est.burn_from_earlier:
+            background.append("planned on your burn and lap times from earlier "
+                              "races until a lap has been driven")
+        elif estimated:
             warnings.append(
                 f"{' and '.join(estimated)} lap time is the game's own estimate, "
                 f"not a lap anyone has turned - it firms up on the first clean one")
         what = "energy" if est.uses_energy else "fuel"
-        if est.energy_provisional:
+        if est.burn_from_earlier:
+            pass                            # said already
+        elif est.energy_provisional:
             warnings.append(f"{what} use is a part-lap estimate - it firms up "
                             f"when you next cross the line")
         elif est.limit_samples < 2 and not cfg.manual_energy_per_lap:

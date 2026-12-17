@@ -126,12 +126,13 @@ REST API is on localhost, so it cannot watch the game from another machine.
    Run LMU in WINDOWED or BORDERLESS mode. An always-on-top window cannot
    draw over exclusive fullscreen.
 
-   Start run.bat any time from the green flag. Drag the window where you
+   Start run.bat any time, on the grid is fine. Drag the window where you
    want it - the position is remembered.
 
-   It needs to see you cross the line once to set a baseline, then shows a
-   provisional figure (marked ~) partway round the next lap. Call it a lap and
-   a half from when you open it. Until then it says what it is waiting for.
+   At a track it knows the burn for, yours from an earlier race or a built-in
+   one, the plan is there at once, marked FROM EARLIER RACES. Your own laps
+   take over after the first full one. At any other track it first has to see
+   about a lap and a half, and says what it is waiting for.
 
    Keys:
      +  /  -     plan for a stop one lap later / earlier
@@ -162,9 +163,12 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    LAPS TO RUN is the distance left to the flag, to a tenth, the rest of
    this lap included. It is the likely count; when an extra lap is
-   possible it says "9.0 IF EXTRA LAP" underneath. With no stop
-   left, LAPS OF VE (or FUEL) LEFT IN CAR is counted the same way, so
-   compare the two.
+   possible it says "9.0 IF EXTRA LAP" underneath. With no stop left
+   that row shows what is in the tank, how many LAPS OF VE (or FUEL) that
+   is, and what will be left at the flag.
+
+   "LAP 27 OR 28": the flag is about as likely to fall on either. The fill
+   covers the longer one.
 
    Top right of the title bar is the pit lane time being used, e.g.
    "PITLANE 36s". If it turns yellow and says "unknown track", the app fell back to the generic figure from your config -

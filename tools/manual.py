@@ -172,9 +172,14 @@ def installing(pdf: Pdf) -> None:
     pdf.subheading("6. Race with it")
     pdf.para("run.bat", "F2", 10)
     pdf.para(
-        "Start it any time from the green flag. It needs to see you cross the "
-        "line once to set a baseline, then shows a provisional figure partway "
-        "round the next lap. Call it a lap and a half from when you open it. "
+        "Start it any time; on the grid is fine. At a track it knows the burn "
+        "for, yours from an earlier race or a built-in one, the plan is there "
+        "at once. It says FROM EARLIER RACES until your own first full lap "
+        "has been measured:")
+    shot(pdf, "manual-grid.png",
+         "On the grid at Spa, 65 minutes to go, nothing driven yet.")
+    pdf.para(
+        "At any other track it first has to see about a lap and a half. "
         "Until then it says what it is waiting for:")
     shot(pdf, "manual-waiting.png",
          "Before it has learnt enough. It names what is missing rather than "
@@ -311,6 +316,11 @@ def reading_it(pdf: Pdf) -> None:
                "than flag means you make it. Green: a lap or more to spare. "
                "Yellow: you make it with less than that. Red: up to a lap "
                "short, so save or stop.")
+    pdf.bullet("IN THE TANK and LEFT AT THE FLAG - with no stop left, in "
+               "place of the laps (the goal has them) and the tyres. Left at "
+               "the flag is green when you make it, yellow when an extra lap "
+               "is possible and you would not make that, red when you do not "
+               "make the flag. The figure for the extra lap is under it.")
     pdf.bullet("+13s 4 TYRES (or +5s 2 TYRES) or NO TYRE CHANGE - whether the stop is planned "
                "with a tyre change, and what that adds to it. Read "
                "from the game's pit menu, so set tyres there as usual. TYRES "
@@ -702,7 +712,8 @@ def limits(pdf: Pdf) -> None:
     pdf.heading("If something looks wrong")
     pdf.subheading("It says \"waiting for ...\"")
     pdf.para("It genuinely has not got that data yet - it is not stuck. Give "
-             "it a lap and a half from a standing start.")
+             "it a lap and a half from a standing start. It happens only at a "
+             "track it has no burn for.")
     pdf.subheading("It says \"not trusting the race clock\"")
     pdf.para(
         "The app checks the game's time remaining against wall time before it "

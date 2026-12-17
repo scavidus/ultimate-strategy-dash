@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lmufuel import ui                                            # noqa: E402
 from tools.testscreen import corner, open_there                  # noqa: E402
-from lmufuel.app import Readout                                   # noqa: E402
+from lmufuel.app import Engine, Readout                              # noqa: E402
 from lmufuel.config import Config                                 # noqa: E402
 from lmufuel.model import Snapshot                                 # noqa: E402
 from lmufuel.estimator import Estimate                            # noqa: E402
@@ -173,6 +173,22 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
                        "all" if repair else "clean")), **kw)
 
 
+def grid_readout() -> Readout:
+    """Spa before the green, by the engine itself: nothing driven yet."""
+    eng = Engine(Config(source="rest", log_races=False))
+    est = Estimate(ok=True, clock_ok=True, time_remaining=3900.0,
+                   clock_from="formation", energy=100.0, fuel=83.0,
+                   fuel_ratio=0.83, my_pace=142.2, my_pace_estimated=True,
+                   my_sigma=1.5, leader_sigma=1.5, my_class="GT3",
+                   leader_class="Hyper")
+    eng.estimator.estimate = lambda leader_stops_override=None: est
+    eng._last_snapshot = Snapshot(
+        track_name="Circuit de Spa-Francorchamps", session_type="RACE1",
+        session_end_time=3900.0, track_length=7004.0, pit_menu_tyres=0,
+        repair_seconds=0.0, repair_choice="clean")
+    return eng._readout()
+
+
 def shoot(name: str, r: Readout) -> str:
     # As it is seen: fullscreen on the 1024x600 dash screen, type grown.
     cfg = Config(source="rest", log_races=False)
@@ -238,6 +254,7 @@ def main() -> int:
                                               box_state="left", box_seconds=9.0))
     # The README's picture: the last stop, both loads offered.
     shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.57, 50, 3.04))
+    shoot("manual-grid.png", grid_readout())
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",

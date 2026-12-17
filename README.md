@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.0.2.** What changed in each version:
+**Version 6.1.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -161,6 +161,8 @@ The window is laid out for a glance on a straight, top to bottom:
    OR LESS`) and what comes next (`THEN 1 MORE STOP`, `WINDOW OPENS LAP 18`).
    On the lap itself it reads `PIT THIS LAP`; in the pits it counts the stop
    down; with no stop left it is the distance to the flag.
+   **Before the start** it is planned on your burn from earlier races there, or
+   the built-in one, and says `FROM EARLIER RACES` until a lap is measured.
 3. **The fill** (beside it) — the %VE to fill *to* **at that stop**, exactly
    as the pit menu asks for it: the level you leave the stall with, not the
    amount added. Litres beneath it are what will be in the tank.
@@ -171,7 +173,10 @@ The window is laid out for a glance on a straight, top to bottom:
    in the car (green with a lap to spare at the flag, yellow with less, red
    up to a lap short); the tyres at the stop (**`+13s` `4 TYRES`** or **`NO`
    `TYRE CHANGE`**); and the damage repair (**`+113s` `REPAIR ALL`** or **`NO`
-   `DAMAGE`**). The last two are read from the game's pit menu.
+   `DAMAGE`**). The last two are read from the game's pit menu. With no stop
+   left the first is what is **in the tank** and the third what will be left
+   **at the flag** (green; yellow if an extra lap would not be reached; red if
+   the flag is not).
 6. **The bar** — where your finish sits between one lap more and one lap
    fewer, with the lap count either way and the seconds the leader's flag
    would have to move.
@@ -372,11 +377,12 @@ The shade says where you sit; the **marker's colour says how likely the extra
 lap is**, the same colour as the pill in the title bar and LAPS TO FLAG:
 green when the lap count is sure, yellow when an extra lap is possible. Until
 the lap count can be called the bar is grey and reads `TOO EARLY TO TELL`,
-and the pill says `LAP COUNT ESTIMATED`.
+and the pill says `LAP COUNT ESTIMATED`. When two laps are about as likely
+the pill and the timeline name both: `LAP 27 OR 28`.
 
 ## The manual
 
-**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 17 pages: installing
+**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 18 pages: installing
 it, reading the display, and a section each on the choices behind the numbers
 and the assumptions they rest on, with what each one costs when it is wrong.
 Rebuild it with `build-manual.bat`.

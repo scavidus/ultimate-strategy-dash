@@ -196,7 +196,9 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     most = f"burn {target} or less" if target else ""
     if g.stops_left == 0:
         at = dict(number=laps_likely_text(plan), unit="laps",
-                  lap=f"lap {lap_number(est, plan.laps_to_flag)}")
+                  # No room for "lap" beside two of them.
+                  lap=(flag_laps_text(plan, est) if plan.or_laps else
+                       f"lap {lap_number(est, plan.laps_to_flag)}"))
         if (plan.extra_lap_probability > 0.05 and plan.laps_to_flag > 1
                 and plan.laps_of_fuel < plan.laps_to_flag + 1 - est.my_fraction):
             # No stop for a lap that may never come, but where it would be.
@@ -218,6 +220,9 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     if crossing <= 1:
         return Goal("", text="pit this lap", tone="bad")
     notes = []
+    if getattr(est, "burn_from_earlier", False):
+        # Nothing to drive to yet: the target would be last time's burn.
+        notes, most = ["from earlier races"], ""
     if g.stops_left > 1:
         more = g.stops_left - 1
         notes.append(f"then {more} more stop{'' if more == 1 else 's'}")
@@ -321,6 +326,15 @@ def ratio_view(est) -> Optional[tuple[str, str]]:
 def lap_number(est, crossing: int) -> int:
     """The lap you finish on at the k-th crossing from now."""
     return int(getattr(est, "my_laps_completed", 0) or 0) + max(int(crossing), 1)
+
+
+def flag_laps_text(plan, est) -> str:
+    """The lap the flag falls on: "28", or "27 OR 28" when it is a coin flip
+    (the owner, 17 Dec 2026). One number in white over a 45% chance of the other
+    was taken for certain."""
+    other = getattr(plan, "or_laps", 0)
+    laps = sorted({lap_number(est, k) for k in (plan.laps_to_flag, other) if k})
+    return " OR ".join(map(str, laps))
 
 
 def ratio_advice(plan, est) -> Optional[float]:

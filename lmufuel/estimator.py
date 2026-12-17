@@ -582,6 +582,10 @@ class Estimate:
     energy_per_lap: Optional[float] = None
     energy_samples: int = 0
     energy_provisional: bool = False   # a part-lap estimate, not a full lap
+    # The burn is from earlier races here, until a lap has been measured.
+    burn_from_earlier: bool = False
+    # The lap count rests on lap times nobody has driven yet.
+    laps_are_a_guess: bool = False
     # What actually limits this car's stint, and in what unit everything is
     # therefore planned. Hypercar and LMGT3 run to virtual energy; LMP2 and
     # LMP3 have none, and the fuel tank is the limit - so for those the whole

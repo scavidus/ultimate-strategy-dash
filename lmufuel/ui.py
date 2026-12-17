@@ -20,13 +20,13 @@ from tkinter import font as tkfont
 from typing import Optional
 
 from . import __version__
-from .app import Engine, Readout
+from .app import FINISHED, Engine, Readout
 from .config import Config
 from .energy import stint_limit
 from .render import (Goal, advice, burn_to_spare, burn_too_high, fill_percent,
                      fill_unit, fill_view, fuel_laps_text, goal_view,
                      lap_number, laps_likely_text, laps_text, limit_name,
-                     margin_position, one_less_likely, ratio_advice,
+                     margin_position, flag_laps_text, one_less_likely, ratio_advice,
                      repair_tile, risk_label, to_run_text, wrap_width)
 
 # The size the layout was drawn at. Every font, gap and fixed dimension in
@@ -680,6 +680,9 @@ class Overlay(tk.Tk):
         """WAITING, and for what: each thing still missing as a pill."""
         text = (status or "").strip()
         missing = ()
+        self.lbl_wait.config(text="FINISHED" if text == FINISHED else "WAITING")
+        if text == FINISHED:
+            text = "chequered flag"
         if text.lower().startswith("waiting for "):
             missing = tuple(m.strip() for m in text[12:].split(",") if m.strip())
             text = "for the game to report"
@@ -1122,7 +1125,8 @@ class Overlay(tk.Tk):
         if not r.ok or r.plan is None:
             self._blank(r.status)
             # While waiting, the source is worth knowing; once live it is not.
-            self._set_status(r.alert or r.source)
+            self._set_status(r.alert or (
+                "" if r.status == FINISHED else r.source))
             return
 
         p, e = r.plan, r.estimate
@@ -1135,6 +1139,8 @@ class Overlay(tk.Tk):
         # is, so both take its colour - never the advice level's.
         count_colour = pill_colour(p)
 
+        if p.or_laps:
+            word = f"LAP {flag_laps_text(p, e)}"
         self._pill(self.lbl_risk, word, count_colour)
         unit = fill_unit(e)
         level = f"{r.pit_level:.0f} {unit}" if r.pit_stop else ""
@@ -1152,12 +1158,32 @@ class Overlay(tk.Tk):
             # being done, which brings you back out a lap sooner.
             why = "EXTRA LAP" if p.extra_lap_probability > 0 else "SHORT STOP"
             caption = f"LAPS TO RUN\n{to_run_text(p)} IF {why}"
+        if p.or_laps:
+            caption = f"LAPS TO RUN\nOR {laps_text(p, p.or_laps)}"
         self._set_tile(self.tile_laps, laps_likely_text(p), caption, count_colour)
         self._set_stop_now(r, p, e)
+        g = getattr(p, "strategy", None)
+        if (g is not None and g.stops_left == 0 and not g.only_if_saving
+                and not r.pit_stop):
+            self._set_last_stint(p, e)
 
         self._draw_bar(p, e)
         # Warnings only: a clean run shows no strip at all.
         self._set_status(r.alert)
+
+    def _set_last_stint(self, p, e) -> None:
+        """No stop left: what is aboard, and what is left of it at the flag,
+        for the laps (the goal has them) and the tyres (nobody fits any)."""
+        unit = fill_unit(e)
+        show = "{:.1f}".format
+        self._set_tile(self.tile_laps, show(p.fuel_now), f"{unit}\nIN THE TANK", FG)
+        extra = p.recommended_laps > p.laps_to_flag and p.extra_lap_probability > 0
+        under = f"{show(p.left_if_extra)} IF EXTRA LAP" if extra else "AT THE FLAG"
+        self._set_tile(
+            self.tile_tyres, show(p.left_at_flag),
+            f"{unit} LEFT" + (" AT FLAG" if extra else "") + f"\n{under}",
+            BAD if p.left_at_flag < 0 else
+            RISKY if extra and p.left_if_extra < 0 else SAFE)
 
     def _set_stop_now(self, r: Readout, p, e) -> None:
         """What a stop made right now would take, for when something happens.
@@ -1205,6 +1231,9 @@ class Overlay(tk.Tk):
         if burn_too_high(self._strategy_args[0], e):
             # Red: at this burn the tank does not reach the flag.
             self._pill(self.lbl_burn_mode, "BURN TOO HIGH", BAD)
+        elif mode == "hold" and g.stops_left == 0 and g.flag_laps <= 1:
+            # The last lap, and it reaches: nothing left to hold it for.
+            self._pill(self.lbl_burn_mode, "", DIM)
         elif mode == "hold":
             self._pill(self.lbl_burn_mode, "HOLD THE BURN", RISKY)
         elif mode in ("plan", "save"):
@@ -1254,7 +1283,8 @@ class Overlay(tk.Tk):
         # Room on the right for the chequer and the flag's lap number.
         # Measured, not guessed: a fixed 46 px let a three-digit lap, in the
         # dash screen's bigger type, run off the edge.
-        flag_text = str(lap_number(e, g.flag_laps))
+        flag_text = (flag_laps_text(p, e) if getattr(p, "or_laps", 0)
+                     else str(lap_number(e, g.flag_laps)))
         sq = max(4, int(7 * s))             # a 4 x 4 chequer, seen at a glance
         # The number sits centred UNDER the chequer (the owner, 14 Dec 2026), as
         # NOW does under the start, so the room is for whichever is wider.
@@ -1621,6 +1651,8 @@ def pill_colour(plan) -> str:
     if not plan.distribution_available:
         return DIM                                   # LAP COUNT ESTIMATED
     if plan.extra_lap_probability <= 0.0:
+        if getattr(plan, "or_laps", 0):
+            return RISKY                             # LAP 27 OR 28
         # MAYBE ONE LAP LESS is no risk, but not sure either.
         return DIM if one_less_likely(plan) else SAFE
     # An extra lap is on the cards: red only if the tank cannot carry it.

@@ -10,6 +10,27 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.1.0 — 2026-12-17
+
+- **There is a plan before the start.** At a track you have raced before, or
+  that is built in, the dash shows the stop, the fill and the flag's lap on the
+  grid: the normal burn there, your lap time as the game estimates it. It is
+  marked FROM EARLIER RACES, and the fill ESTIMATE. At Spa the first plan came
+  almost five minutes after the car rolled off. At a track it has no burn for
+  it still says what it is waiting for.
+- **The first laps are calmer.** That plan stands until a whole lap has been
+  measured. The burn worked out from part of a lap swung too much to plan on.
+- **27 OR 28.** When the flag is about as likely to fall on either of two laps,
+  the dash names both: in the pill, on the timeline and, with no stop left, in
+  the goal. The fill covers the longer one.
+- **A more useful bottom row after the last stop.** What is in the tank, how
+  many laps that is, and what will be left AT THE FLAG, with the figure for an
+  extra lap when one is possible. The laps to run were already in the goal,
+  and the tyres no longer mattered.
+- No more HOLD THE BURN on the last lap when the tank reaches the flag.
+- After the flag the dash says FINISHED. It said WAITING, with a web address
+  in warning yellow under it.
+
 ## 6.0.2 — 2026-12-16
 
 From the live watch-along at Spa.

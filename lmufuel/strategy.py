@@ -342,6 +342,14 @@ class StopPlan:
     # Crossings the tank aboard has to reach for no stop to be needed: the
     # expected count while an extra lap is unlikely, else the covered one.
     laps_to_reach: int = 0
+    # What is aboard now, and what is left of it at the flag if no stop is
+    # made: on the expected lap, and on one more.
+    fuel_now: float = 0.0
+    left_at_flag: float = 0.0
+    left_if_extra: float = 0.0
+    # The other lap the flag may well fall on, as a count like `laps_to_flag`;
+    # 0 when one of them is clearly the likelier. Set by the engine.
+    or_laps: int = 0
     # No stop, but not enough for the extra lap if it comes after all.
     short_if_extra_lap: bool = False
     # How much longer the tank allows you to stay out, in laps of driving
@@ -1293,6 +1301,9 @@ def plan_stop(
         energy_to_finish_likely=to_line(laps_to_flag),
         finishes_on_this_tank=finishes_on_this_tank,
         laps_to_reach=laps_to_reach,
+        fuel_now=fuel_now,
+        left_at_flag=fuel_now - to_line(laps_to_flag) + settings.finish_reserve,
+        left_if_extra=fuel_now - to_line(laps_to_flag + 1) + settings.finish_reserve,
         short_if_extra_lap=short_if_extra,
         laps_can_stay_out=laps_can_stay_out,
         laps_of_fuel=max(0.0, (fuel_now - settings.pit_lane_fuel)

@@ -146,6 +146,8 @@ class RaceLog:
                 "rivals": [[c.name, c.laps, round(c.fraction, 3), _r(c.pace),
                             _r(c.energy, 1), _r(c.per_lap, 2), c.stops,
                             _r(c.margin, 1), _r(c.spent, 1)] for c in est.rivals],
+                "burn_earlier": est.burn_from_earlier,
+                "laps_guess": est.laps_are_a_guess,
                 "pace_est": bool(est.my_pace_estimated or est.leader_pace_estimated),
                 "energy": round(est.energy, 2),
                 "energy_per_lap": _r(est.energy_per_lap, 3),
