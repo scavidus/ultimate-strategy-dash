@@ -148,6 +148,7 @@ class RaceLog:
                             _r(c.margin, 1), _r(c.spent, 1)] for c in est.rivals],
                 "burn_measured": _r(est.burn_measured, 3),
                 "burn_earlier": est.burn_from_earlier,
+                "burn_game": est.burn_from_game,
                 "laps_guess": est.laps_are_a_guess,
                 "pace_est": bool(est.my_pace_estimated or est.leader_pace_estimated),
                 "energy": round(est.energy, 2),
@@ -176,6 +177,8 @@ class RaceLog:
             # Damage: what the game says it takes, and what the menu is set to.
             out["repair_s"] = snap.repair_seconds
             out["repair_set"] = snap.repair_choice
+            # What the game expects a lap to use: how good is that, per track?
+            out["expected"] = [_r(snap.expected_energy, 3), _r(snap.expected_fuel, 3)]
         p = r.plan
         if p is not None:
             from .render import flag_by

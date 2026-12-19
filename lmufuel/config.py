@@ -131,8 +131,11 @@ class Config:
     pit_lane_energy: float = 0.3      # %VE used crawling through the lane
     # Seconds in the lane, service excluded. Only the FALLBACK: the app knows
     # the lane time of the tracks in lmufuel/tracks.py and uses that when it
-    # recognises the track name. This figure is for tracks it does not know.
-    pit_lane_loss: float = 45.0
+    # recognises the track name. This figure is for tracks it does not know:
+    # what the tracks it does know come to (28 to 32, Le Mans 41). It was 45,
+    # more than any of them, and a lane planned too long hides a lap: at
+    # Watkins Glen (19 Dec 2026) the stop cost 17 s less than planned.
+    pit_lane_loss: float = 30.0
     # Lane lengths in metres for tracks the table lacks, or to correct one:
     # {"Circuit of the Americas": 500}. Keyed by any fragment of the name the
     # game reports; the time is worked out the same way as the table's.
@@ -173,6 +176,8 @@ class Config:
     # stop ten seconds quicker than planned moves your crossing ten seconds -
     # more than lap-time scatter does. 0 trusts the figure exactly.
     pit_loss_uncertainty: float = 5.0
+    # The same at a track with no lane figure at all, until your first stop.
+    pit_loss_uncertainty_unknown: float = 8.0
 
     # Leader assumptions. null = estimate from their observed stint length -
     # and until two of their stops have been seen there is nothing to

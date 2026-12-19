@@ -78,7 +78,7 @@ lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   855 tests. UI tests need a display and skip without one.
+tests/                   873 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -176,7 +176,13 @@ These were each arrived at the hard way. Do not relax them without asking.
 5. **Any chance of an extra lap above 0% -> the recommended load covers it.**
    Decided in `strategy.plan_stop`, not in the display. `confidence` can only
    push the count higher. Up to `split_threshold` (5%; was 10% until the owner lowered it, 15 Dec 2026) both SAFE and RISKY
-   levels are shown; above it, SAFE only. **That is for a FILL. No stop is
+   levels are shown; above it, SAFE only. **The last
+   fill also takes an extra lap `FILL_CUSHION` (10 s) short of possible**
+   (`slack` from the odds; 19 Dec 2026): the odds said 0, the stop was made
+   and 0.1% turned up with the tank a lap short. Only the fill LEVELS move,
+   never the count, the stops or a warning. With no stop left and the lap
+   aboard the pill is EXTRA LAP COVERED, green (`render.extra_lap_aboard`).
+   **That is for a FILL. No stop is
    planned only for an extra lap at or under `split_threshold`**
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
@@ -545,6 +551,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     The store is persistent only after `connect()` with `log_races` on and
     a non-sim source; a bare `Engine` keeps it in memory, so tests never
     touch `%APPDATA%`. Never let the simulator write to it.
+    A track with no figure at all gets `pit_lane_loss`: 30 s since 6.2.1, like
+    the lanes known (28-32, Le Mans 41), with `pit_loss_uncertainty_unknown`
+    (8 s) in the odds. It was 45: the 19 Dec 2026 team race at Watkins Glen
+    came out of its last stop 17 s early and a lap of energy short of SAFE.
     The lane is timed line to line, EXCEPT when the in-lap reached the pit
     entry more than `SLOW_INLAP_SECONDS` (10) late against your pace - then
     from the pit entry (`_finish`, timed="entry"), losing only the braking
@@ -728,8 +738,20 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 - **Past your own flag nothing is planned** (`Estimate.finished`,
   `app.FINISHED`), and the pit hold is dropped.
 - `RepairAndRefuel` has `fuelInfo.maxFuel` (120 for the owner's GT3 at Watkins
-  Glen) and `pitStopTimes`, neither used yet. No endpoint has the game's own
-  Save Target or normal burn.
+  Glen) and `pitStopTimes`, neither used yet.
+- **The game's own normal burn IS served** (17 Dec 2026; this said it was not):
+  `/rest/garage/UIScreen/TireManagement`, `expectedUsage`: litres and VE
+  fraction a lap, before a metre is driven (`rest.parse_expected_usage` ->
+  `Snapshot.expected_energy/_fuel`). Used where the owner never raced
+  (`Estimate.burn_from_game`) and to pick the fuel rate of their own laps.
+  It becomes the average of the laps driven in the session (Silverstone: 3.706
+  before, 3.750 after lap 2, 3.784 after lap 3, against 3.751 and 3.815 by the
+  levels), so the dash keeps the one from before (`Engine._game_burn`). Not
+  known: whether the first figure is the car's or from earlier laps there, and
+  whether it counts the fuel multiplier.
+- **The Save Target is NOT served anywhere.** the owner stepped it 0/+1/+2/+3/0
+  while 22 REST pages, `LMU_Data` and every rF2 map were sampled 293 times:
+  nothing followed it. Do not look again without a new game version.
 
 ## Open items
 

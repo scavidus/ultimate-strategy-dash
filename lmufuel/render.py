@@ -223,6 +223,8 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     if getattr(est, "burn_from_earlier", False):
         # Nothing to drive to yet: the target would be last time's burn.
         notes, most = ["from earlier races"], ""
+    elif getattr(est, "burn_from_game", False):
+        notes, most = ["game's estimate"], ""
     if g.stops_left > 1:
         more = g.stops_left - 1
         notes.append(f"then {more} more stop{'' if more == 1 else 's'}")
@@ -766,6 +768,18 @@ def one_less_likely(plan) -> bool:
     return sum(p for laps, p in dist.items() if laps < plan.laps_to_flag) >= 0.05
 
 
+def extra_lap_aboard(plan) -> bool:
+    """No stop left, and the tank does the extra lap too if it comes.
+
+    A yellow EXTRA LAP UNLIKELY right after the last stop reads as "you took
+    too little", when nothing is short (the owner, 19 Dec 2026)."""
+    g = getattr(plan, "strategy", None)
+    return bool(g is not None and g.stops_left == 0 and not g.only_if_saving
+                and 0.0 < plan.extra_lap_probability < 0.35
+                and plan.finishes_on_this_tank and not plan.short_if_extra_lap
+                and plan.recommended_laps == plan.laps_to_flag + 1)
+
+
 def risk_label(plan) -> tuple[str, str]:
     """How exposed the lap count is, as (word, why)."""
     # Keyed to the chance of an EXTRA lap - the only outcome that strands you.
@@ -783,6 +797,8 @@ def risk_label(plan) -> tuple[str, str]:
         if one_less_likely(plan):
             return "MAYBE ONE LAP LESS", "no extra lap possible, one less is"
         return "LAP COUNT SURE", "no extra lap possible"
+    if extra_lap_aboard(plan):
+        return "EXTRA LAP COVERED", "the tank holds one more lap, should it come"
     if p_extra < 0.05:
         return "EXTRA LAP UNLIKELY", "an extra lap is possible but unlikely"
     if p_extra < 0.35:

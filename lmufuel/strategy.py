@@ -786,6 +786,7 @@ def lap_count_distribution(
     rivals: tuple[CarTiming, ...] = (),
     contest: bool = False,
     i_am_leader: bool = False,
+    slack: Optional[dict[int, float]] = None,
 ) -> dict[int, float]:
     """P(you have to complete N more laps), over everything that is uncertain.
 
@@ -809,6 +810,10 @@ def lap_count_distribution(
     the front - traffic and yellows hold them all up, and the first home of
     several scattered separately would be early every time, which is the
     direction that runs you dry. Their stops are drawn one by one.
+
+    `slack`, when given, is filled in: per lap count, the fewest seconds by
+    which your last crossing came after the flag in any run. That much sooner
+    and it would have been a lap more.
     """
     leader.validate()
     me.validate()
@@ -880,12 +885,16 @@ def lap_count_distribution(
         t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
         lap = 1
         t += stop(my_stop_delays, lap, jitter_me)
+        flag = leader_finish
         while t < leader_finish and lap < _MAX_LAPS:
             if contest and t >= zero_hour and _ahead((me.laps_done + lap, t), best):
-                break                       # the flag is yours
+                flag = zero_hour            # the flag is yours
+                break
             lap += 1
             t += _sample_lap(rng, me.lap_time, sigma_me) + stop(my_stop_delays, lap, jitter_me)
         counts[lap] = counts.get(lap, 0) + 1
+        if slack is not None:
+            slack[lap] = min(slack.get(lap, math.inf), t - flag)
 
     return {laps: n / runs for laps, n in sorted(counts.items())}
 
@@ -912,6 +921,13 @@ def _shifted(end: RaceEnd, laps: int, lap_time: float) -> RaceEnd:
                    my_finish_time=end.my_finish_time + laps * lap_time,
                    buffer=over, extra_lap_threshold=over,
                    save_lap_threshold=lap_time - over)
+
+
+# The last fill also covers an extra lap this many seconds short of possible.
+# The odds are 1500 draws: a lap they never saw turned up at 0.1% once the stop
+# was made, with the hose out and nothing to be done about it (Watkins Glen,
+# 19 Dec 2026). A lap of energy is a second or two at the pump.
+FILL_CUSHION = 10.0
 
 
 def plan_stop(
@@ -1095,6 +1111,7 @@ def plan_stop(
     # only your own pace against the clock, so there is nothing to wait for
     # (the owner, 15 Dec 2026: "too early to tell" for a whole practice session).
     final_stint = not tank_limited
+    slack: dict[int, float] = {}
     #
     # Leading is no certainty either: the flag is your own first crossing
     # after zero, and one just before it is a whole lap more. It was taken as
@@ -1116,6 +1133,7 @@ def plan_stop(
             sigma_pit_loss=settings.pit_loss_sigma,
             on_the_clock=on_the_clock or (i_am_leader and not contest),
             rivals=rivals, contest=contest, i_am_leader=i_am_leader,
+            slack=slack,
         )
     else:
         dist = {}
@@ -1269,6 +1287,27 @@ def plan_stop(
         # Enough, but only just: the burn is one to hold, never "to spare".
         strategy.hold_per_lap = strategy.limit_per_lap
 
+    # Only the level to fill to, never the count, the stops or a warning: the
+    # extra lap is not expected, there is just no reason to leave it out.
+    fill_safe = fill_level(rec_add)
+    fill_laps = laps_to_flag + 1
+    if (stopping and rec_laps < fill_laps
+            and slack.get(laps_to_flag, math.inf) < FILL_CUSHION):
+        def covering(crossing: int, level: float) -> float:
+            need = (_laps_of_fuel_needed(fill_laps, crossing, settings)
+                    * settings.fuel_per_lap + settings.reserve)
+            if settings.tank_capacity > 0:
+                need = min(need, settings.tank_capacity)
+            return max(level, need)
+
+        fill_safe = covering(laps_before_stop, fill_safe)
+        rec_add = max(rec_add, fill_safe - max(fuel_at_stop, 0.0))
+        for name in ("last_stop", "if_now"):
+            it = getattr(strategy, name)
+            if it is not None:
+                setattr(strategy, name, replace(
+                    it, fill_to=covering(it.crossing, it.fill_to)))
+
     return StopPlan(
         strategy=strategy,
         race_end=race_end,
@@ -1278,7 +1317,7 @@ def plan_stop(
         fuel_at_stop=fuel_at_stop,
         fuel_needed=needed,
         add=add,
-        fill_to=fill_level(rec_add),
+        fill_to=fill_safe,
         fill_to_exact=fill_level(add),
         fill_to_one_more=fill_level(add_more),
         add_one_more_lap=add_more,

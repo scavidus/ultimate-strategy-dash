@@ -131,8 +131,9 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    At a track it knows the burn for, yours from an earlier race or a built-in
    one, the plan is there at once, marked FROM EARLIER RACES. Your own laps
-   take over from the first full one to the sixth. At any other track it first has to see
-   about a lap and a half, and says what it is waiting for.
+   take over from the first full one to the sixth. At any other track it takes
+   the burn the game expects, marked GAME'S ESTIMATE. Without that either it
+   has to see about a lap and a half, and says what it is waiting for.
 
    Keys:
      +  /  -     plan for a stop one lap later / earlier

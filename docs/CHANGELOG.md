@@ -10,6 +10,30 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.2.1 — 2026-12-19
+
+- **The last fill now takes an extra lap that is only seconds away.** At Watkins
+  Glen the dash said 86%, and once you were back on track an extra lap was
+  possible after all that the tank did not hold. An extra lap the odds put at
+  zero, but within 10 seconds of possible, is now in the fill. It costs a second
+  or two at the pump.
+- **A pit lane it does not know is planned at 30 s, not 45.** None of the tracks
+  it knows takes that long, and at Watkins Glen your stop cost 28. Coming out 17
+  seconds sooner than planned is what brought the extra lap into play. Until
+  your first stop there the odds also allow for more doubt about the lane.
+- **EXTRA LAP COVERED**, in green, when no stop is left and the tank does the
+  extra lap too. It said EXTRA LAP UNLIKELY in yellow, with nothing short.
+
+## 6.2.0 — 2026-12-17
+
+- **A plan on the grid at tracks you never raced, too.** The game knows what
+  your car should use a lap before you have driven one, and the dash now reads
+  it. The plan says GAME'S ESTIMATE until a lap has been measured. Your own burn
+  from earlier races still goes first.
+- **Races at double fuel use** are planned as such from the grid, if the game
+  counts it in that figure. Until now it took part of a lap to notice.
+- The race log keeps the game's figure, to see how good it is per track.
+
 ## 6.1.1 — 2026-12-17
 
 - **The first measured laps no longer throw the plan about.** After one lap the

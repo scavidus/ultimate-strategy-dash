@@ -23,7 +23,8 @@ from . import __version__
 from .app import FINISHED, Engine, Readout
 from .config import Config
 from .energy import stint_limit
-from .render import (Goal, advice, burn_to_spare, burn_too_high, fill_percent,
+from .render import (Goal, advice, burn_to_spare, burn_too_high,
+                     extra_lap_aboard, fill_percent,
                      fill_unit, fill_view, fuel_laps_text, goal_view,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      margin_position, flag_laps_text, one_less_likely, ratio_advice,
@@ -1655,6 +1656,8 @@ def pill_colour(plan) -> str:
             return RISKY                             # LAP 27 OR 28
         # MAYBE ONE LAP LESS is no risk, but not sure either.
         return DIM if one_less_likely(plan) else SAFE
+    if extra_lap_aboard(plan) and not getattr(plan, "or_laps", 0):
+        return SAFE                                  # EXTRA LAP COVERED
     # An extra lap is on the cards: red only if the tank cannot carry it.
     # at the planned stop either - not just if you came in right now.
     return BAD if (plan.recommended_limited

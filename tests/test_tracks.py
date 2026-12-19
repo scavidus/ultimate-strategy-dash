@@ -164,7 +164,7 @@ class TestInTheEngine(unittest.TestCase):
         r = eng.readout()
         self.assertTrue(any("pit lane time for 'Circuit of the Americas'" in w
                             for w in r.warnings), r.warnings)
-        self.assertEqual(r.pit_lane_text, "45s config")
+        self.assertEqual(r.pit_lane_text, "30s config")
 
     def test_no_warning_while_the_track_is_not_yet_known(self):
         # Before the first snapshot there is no name to complain about.

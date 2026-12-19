@@ -70,6 +70,36 @@ class TestAPlanOnTheGrid(unittest.TestCase):
         self.assertEqual(est.energy_per_lap, 4.9)
         self.assertIn("earlier races", goal_view(r.plan, est).note)
 
+    def test_a_new_track_goes_by_the_games_figure(self):
+        eng, est = on_the_grid(track="Nowhere Ring")
+        eng._last_snapshot.expected_energy = 4.7
+        eng._last_snapshot.expected_fuel = 3.9
+        r = eng._readout()
+        self.assertTrue(r.ok, r.status)
+        self.assertEqual(est.energy_per_lap, 4.7)
+        self.assertIn("game's estimate", goal_view(r.plan, est).note)
+        self.assertNotIn("earlier", goal_view(r.plan, est).note)
+        # An LMP2 has no virtual energy: the litres.
+        eng, est = on_the_grid(track="Nowhere Ring", my_class="LMP2",
+                               limit_unit="L", limit_capacity=75.0, fuel=75.0,
+                               fuel_reported=True)
+        eng._last_snapshot.expected_fuel = 3.9
+        self.assertTrue(eng._readout().ok)
+        self.assertEqual(est.fuel_per_lap, 3.9)
+
+    def test_the_games_figure_is_kept_from_before_your_own_laps(self):
+        eng, est = on_the_grid(track="Nowhere Ring")
+        eng._last_snapshot.expected_energy = 4.7
+        eng._readout()
+        # One lap measured: the game now gives that lap back.
+        est.energy_per_lap, est.energy_samples = 4.8, 1
+        est.energy_provisional = est.burn_from_game = False
+        est.my_laps_completed, est.leader_pace = 2, 128.0
+        est.clock_from, est.time_remaining = "lap start", 3600.0
+        eng._last_snapshot.expected_energy = 4.8
+        eng._readout()
+        self.assertAlmostEqual(est.energy_per_lap, (4.8 + 3 * 4.7) / 4)
+
     def test_not_in_practice(self):
         eng, _ = on_the_grid(session="PRACTICE1")
         self.assertFalse(eng._readout().ok)
@@ -128,13 +158,31 @@ class TestAPlanOnTheGrid(unittest.TestCase):
 
 class TestTheBurnExpected(unittest.TestCase):
     def test_built_in_then_your_own(self):
-        self.assertEqual(expected_burn([], SPA, "GT3", "%VE"), 4.78)
-        self.assertEqual(expected_burn([4.6, 4.7, 4.65], SPA, "GT3", "%VE"), 4.7)
-        self.assertEqual(expected_burn([4.876], SPA, "GT3", "%VE"), 4.876)
+        for own, want in (([], 4.78), ([4.6, 4.7, 4.65], 4.7), ([4.876], 4.876)):
+            self.assertEqual(expected_burn(own, SPA, "GT3", "%VE"), (want, "earlier"))
 
     def test_a_race_at_double_fuel_use_shows_on_the_first_lap(self):
-        self.assertAlmostEqual(expected_burn([4.8], SPA, "GT3", "%VE", 9.3), 9.56)
-        self.assertEqual(expected_burn([9.5], SPA, "GT3", "%VE"), 4.78)
+        self.assertAlmostEqual(expected_burn([4.8], SPA, "GT3", "%VE", 9.3)[0], 9.56)
+        self.assertEqual(expected_burn([9.5], SPA, "GT3", "%VE")[0], 4.78)
+
+    def test_the_games_figure_is_for_where_you_never_raced(self):
+        new = ([], "Nowhere", "GT3", "%VE")
+        self.assertEqual(expected_burn(*new, game=3.71), (3.71, "game"))
+        self.assertEqual(expected_burn([], SPA, "GT3", "%VE", game=4.6),
+                         (4.78, "earlier"))
+        # A part lap that does not look like it at all is believed instead.
+        self.assertEqual(expected_burn(*new, live=3.9, game=3.71), (3.71, "game"))
+        self.assertEqual(expected_burn(*new, live=7.5, game=3.71), (0.0, ""))
+
+    def test_the_games_figure_gives_the_fuel_rate_away(self):
+        # Built in at the normal rate only: twice that. Your own likewise.
+        self.assertAlmostEqual(
+            expected_burn([4.8], SPA, "GT3", "%VE", game=9.4)[0], 9.56)
+        self.assertEqual(expected_burn([4.8], "Nowhere", "GT3", "%VE", game=9.4),
+                         (9.4, "game"))
+        # Off, but no other rate: your own laps know better.
+        self.assertEqual(expected_burn([4.8], "Nowhere", "GT3", "%VE", game=6.5),
+                         (4.8, "earlier"))
 
     def test_mixed_fades_by_lap_and_by_distance(self):
         self.assertEqual(mixed_burn(4.7, 2, 0.0), 4.7)
@@ -147,9 +195,9 @@ class TestTheBurnExpected(unittest.TestCase):
             self.assertLess(abs(a - b), 0.01)
 
     def test_unknown_is_none(self):
-        self.assertEqual(expected_burn([], "Nowhere", "GT3", "%VE"), 0.0)
-        self.assertEqual(expected_burn([3.0], "Nowhere", "GT3", "%VE", 6.0), 0.0)
-        self.assertEqual(expected_burn([3.0], "Nowhere", "GT3", "% tank"), 0.0)
+        self.assertEqual(expected_burn([], "Nowhere", "GT3", "%VE"), (0.0, ""))
+        self.assertEqual(expected_burn([3.0], "Nowhere", "GT3", "%VE", 6.0), (0.0, ""))
+        self.assertEqual(expected_burn([3.0], "Nowhere", "GT3", "% tank"), (0.0, ""))
 
 
 class TestEitherLap(unittest.TestCase):

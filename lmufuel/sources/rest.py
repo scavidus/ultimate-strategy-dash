@@ -62,6 +62,11 @@ PIT_MENU_PATH = "/rest/garage/PitMenu/receivePitMenu"
 # figure reads 0, because that stop is only the penalty.
 PIT_ESTIMATE_PATH = "/rest/strategy/pitstop-estimate"
 MAX_REPAIR_SECONDS = 3600.0
+# What the game expects your car to use here, known before a metre is driven:
+# {"expectedUsage": {"fuelConsumption": 3.4515, "virtualEnergyFractionPerLap":
+# 0.03706, ...}, ...}. Found 17 Dec 2026 in the pits at Silverstone, beside
+# 3.46 L and 3.68 %VE by the owner's own laps. Read-only.
+USAGE_PATH = "/rest/garage/UIScreen/TireManagement"
 # How long the last reading stands when the game stops answering.
 KEEP_SECONDS = 15.0
 TYRE_CORNERS = ("FL", "FR", "RL", "RR")
@@ -154,6 +159,22 @@ def parse_pit_estimate(data: Any) -> Optional[tuple[float, float]]:
             return None
         out.append(float(v))
     return out[0], out[1]
+
+
+def parse_expected_usage(data: Any) -> tuple[float, float]:
+    """(%VE, litres) a lap as the game expects it; 0.0 for what it does not say."""
+    usage = data.get("expectedUsage") if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return 0.0, 0.0
+
+    def read(key: str, scale: float) -> float:
+        v = usage.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return 0.0
+        v = float(v) * scale
+        return v if 0.3 <= v <= 60.0 else 0.0
+
+    return read("virtualEnergyFractionPerLap", 100.0), read("fuelConsumption", 1.0)
 
 
 # Key names the ratio has appeared under.
@@ -468,6 +489,8 @@ class LmuRestSource(TelemetrySource):
         self._repair_at = -1e9          # last asked
         self._repair_ok_at = -1e9       # last answered
         self._repair_backoff = 2.0
+        self.expected_usage = (0.0, 0.0)
+        self._usage_at = -1e9
         self._had_clock = False
         self._side: Optional[threading.Thread] = None
         # Which page answered slowest since the race log last asked, and how
@@ -650,10 +673,25 @@ class LmuRestSource(TelemetrySource):
             self.refresh_fuel_ratio(time.monotonic(), in_pits=in_pits)
             self.refresh_pit_menu(time.monotonic(), in_pits=in_pits)
             self.refresh_repair(time.monotonic(), in_pits=in_pits)
+            self.refresh_usage(time.monotonic())
 
         self._side = threading.Thread(target=look, daemon=True)
         self._side.start()
         self._side.join(self.SIDE_WAIT)
+
+    def refresh_usage(self, now: float) -> tuple[float, float]:
+        """What the game expects a lap to use, asked every 10 s. A page that
+        does not answer leaves the last figure; one without it clears it."""
+        if now - self._usage_at < 10.0:
+            return self.expected_usage
+        self._usage_at = now
+        try:
+            self.expected_usage = parse_expected_usage(self.get(USAGE_PATH))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+        except Exception:
+            pass
+        return self.expected_usage
 
     def refresh_pit_menu(self, now: float, in_pits: bool = False) -> Optional[int]:
         """The tyres the pit menu will change, re-read every few seconds.
@@ -882,6 +920,8 @@ class LmuRestSource(TelemetrySource):
             pit_menu_tyres=menu_tyres,
             repair_seconds=repair,
             repair_choice=self.repair_choice,
+            expected_energy=self.expected_usage[0],
+            expected_fuel=self.expected_usage[1],
             cars=cars,
             source="rest",
         )

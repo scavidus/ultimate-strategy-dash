@@ -131,6 +131,10 @@ class Snapshot:
     # What the pit menu's DAMAGE row is set to: "clean" (nothing to repair),
     # "none" (damaged, Do Not Repair), "body", "all"; None when unreadable.
     repair_choice: Optional[str] = None
+    # What the game expects a lap to use, in %VE and in litres, before you
+    # have driven one; 0.0 when it does not say.
+    expected_energy: float = 0.0
+    expected_fuel: float = 0.0
     scheduled_stops: int = 0
 
     cars: list[CarSnapshot] = field(default_factory=list)

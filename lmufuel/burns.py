@@ -106,9 +106,13 @@ def normal_burn(own: Iterable[float], base: Optional[float],
 
 
 def expected_burn(own: Iterable[float], track: str, car_class: str, unit: str,
-                  live: float = 0.0) -> float:
-    """What a lap here is likely to cost, before one has been measured; 0.0
-    when you were never here.
+                  live: float = 0.0, game: float = 0.0) -> tuple[float, str]:
+    """(what a lap here is likely to cost, "earlier" or "game"), before one
+    has been measured; (0.0, "") when nobody knows.
+
+    What you burnt yourself first, then the game's own expectation (`game`):
+    that is for a normal driver, and you are known to be one. Except when it
+    says the race is at another fuel rate than those laps were.
 
     `live` is the figure off part of a lap, if there is one: too rough to plan
     on (4.5 to 4.9 within a lap at Spa), good enough to tell a race at double
@@ -116,24 +120,38 @@ def expected_burn(own: Iterable[float], track: str, car_class: str, unit: str,
     """
     column = {"L": 1, "%VE": 2}.get(unit)
     if column is None:
-        return 0.0
+        return 0.0, ""
 
     def near(value: float, other: float) -> bool:
         return 0.8 * other <= value <= 1.3 * other
 
     rows = BURNS.get((track, car_class), ())
-    base = None
-    for rate in RATES if live else RATES[:1]:
-        found = highest_usual(
-            [r[column] for r in rows if r[0] == rate and r[column]]
-            or [r[column] * rate for r in rows if r[0] == 1 and r[column]])
-        if found and (not live or near(found, live)):
-            base = found
-            break
-    against = live or base
-    mine = [v for v in own if not against or near(v, against)]
-    values = mine + ([base] if base and len(mine) < OWN_SESSIONS else [])
-    return highest_usual(values) or 0.0
+
+    def yours(like: float) -> float:
+        base = None
+        for rate in RATES if like else RATES[:1]:
+            found = highest_usual(
+                [r[column] for r in rows if r[0] == rate and r[column]]
+                or [r[column] * rate for r in rows if r[0] == 1 and r[column]])
+            if found and (not like or near(found, like)):
+                base = found
+                break
+        against = like or base
+        mine = [v for v in own if not against or near(v, against)]
+        values = mine + ([base] if base and len(mine) < OWN_SESSIONS else [])
+        return highest_usual(values) or 0.0
+
+    if live:
+        found = yours(live)
+        if found:
+            return found, "earlier"
+        return (game, "game") if game and near(game, live) else (0.0, "")
+    # The game's figure picks out the laps at today's fuel rate. With none of
+    # those, it stands itself - if it is another rate, not just a bit off.
+    found = yours(game) or yours(0.0)
+    if found and not 1.6 * found <= game:
+        return found, "earlier"
+    return (game, "game") if game else (found, "earlier" if found else "")
 
 
 # What the earlier burn counts for beside the laps measured so far, in laps:

@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.1.1.** What changed in each version:
+**Version 6.2.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -162,7 +162,9 @@ The window is laid out for a glance on a straight, top to bottom:
    On the lap itself it reads `PIT THIS LAP`; in the pits it counts the stop
    down; with no stop left it is the distance to the flag.
    **Before the start** it is planned on your burn from earlier races there, or
-   the built-in one, and says `FROM EARLIER RACES` until a lap is measured.
+   the built-in one, and says `FROM EARLIER RACES` until a lap is measured. At
+   a track you never raced it takes the burn the game itself expects, and says
+   `GAME'S ESTIMATE`.
    Over the next five laps that burn fades out, at once if you are saving.
 3. **The fill** (beside it) — the %VE to fill *to* **at that stop**, exactly
    as the pit menu asks for it: the level you leave the stall with, not the
@@ -286,7 +288,8 @@ Every colour means one thing, wherever it appears:
 The pill top left says how sure the lap count is: `LAP COUNT SURE`, `EXTRA LAP
 UNLIKELY` (under 5%), `EXTRA LAP POSSIBLE`, `EXTRA LAP 50/50`, `MAYBE ONE LAP
 LESS` (5% or more that the race ends a lap sooner), or `LAP COUNT ESTIMATED`
-while the flag is too far off to say.
+while the flag is too far off to say. With no stop left and a tank that does the
+extra lap too it is `EXTRA LAP COVERED`, in green.
 
 **The rule is simple: any chance of an extra lap above zero, and the number
 on screen includes it.** A 1% chance is still a chance of running dry on the
@@ -299,6 +302,10 @@ the extra lap) and `RISKY` 72 (exact - runs dry if it happens).
 The safe one is the recommendation; the risky one is there so you can take it
 with your eyes open. Above 5% only the safe level is shown. `split_threshold`
 in the config moves the cut-off.
+
+**The last fill also takes an extra lap that is only seconds away.** When the
+odds have it at zero but within 10 seconds of possible, it is in the fill
+anyway: after the stop nothing can be done about it any more.
 
 **A stop is never planned only for an unlikely extra lap.** When the tank
 already reaches the likely flag and the chance is 5% or less (the same
@@ -610,8 +617,9 @@ into the lane, a second or two, is left out.
 
 **The figure in force is always on screen**, top right of the title bar:
 `PITLANE 36s`. A track it does not recognise falls back to `pit_lane_loss` and
-says so there in yellow — `PITLANE 45s - UNKNOWN TRACK` — until your first stop there
-measures it. Adding the lane length under `pit_lane_lengths`, keyed by any
+says so there in yellow — `PITLANE 30s - UNKNOWN TRACK` — until your first stop there
+measures it. The odds then allow for more doubt about the lane
+(`pit_loss_uncertainty_unknown`). Adding the lane length under `pit_lane_lengths`, keyed by any
 fragment of the reported name, fixes it from the start.
 
 The table holds the time *spent* in the lane; what goes into the plan is the

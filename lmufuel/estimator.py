@@ -584,6 +584,8 @@ class Estimate:
     energy_provisional: bool = False   # a part-lap estimate, not a full lap
     # The burn is from earlier races here, until a lap has been measured.
     burn_from_earlier: bool = False
+    # ...or what the game expects it to be, at a track you never raced.
+    burn_from_game: bool = False
     # The burn as measured, when `*_per_lap` has an earlier one mixed in.
     burn_measured: Optional[float] = None
     # The lap count rests on lap times nobody has driven yet.

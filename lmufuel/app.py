@@ -273,6 +273,7 @@ class Engine:
         # A save is measured from your normal burn, and called once steady.
         self._burn_session: tuple = ()
         self._burn_known: list = []
+        self._game_burn = 0.0          # what the game expected at the start
         self.normal_from = ""          # "own", "built in" or not known
         self._burn_top = self._burn_at = 0.0
         self._save_since: Optional[float] = None
@@ -605,6 +606,7 @@ class Engine:
         if (session != self._burn_session
                 or est.session_elapsed < self._burn_at - 30.0):
             self._burn_session, self._burn_top = session, 0.0
+            self._game_burn = 0.0
             self._burn_known = self.learned.normal_burn(key)
         self._burn_at = est.session_elapsed
         return key
@@ -637,15 +639,22 @@ class Engine:
         At Spa (16 Dec 2026) the first plan came 4:45 into the race, and its
         burn swung from 4.5 to 4.9 for another lap. The race length, the tank
         and your burn there were known all along. Only for a race, and only
-        with a burn from an earlier one: never a made-up figure.
+        with a burn from an earlier one, or the game's own expectation of it:
+        never a made-up figure.
         """
         if (snap is None or est.finished or est.flag_fallen
                 or ends_on_the_clock(snap.session_type) or not est.my_class):
             return
         self._burns_before(est, snap)
         measured = est.limit_per_lap
-        burn = expected_burn(self._burn_known, snap.track_name, est.my_class,
-                             est.limit_unit, measured or 0.0)
+        # From the first measured lap on the game's figure is the average of
+        # your own laps: the one from before that is the one to keep.
+        if not measured or est.energy_provisional:
+            self._game_burn = (snap.expected_fuel if est.limit_unit == "L"
+                               else snap.expected_energy)
+        burn, source = expected_burn(
+            self._burn_known, snap.track_name, est.my_class, est.limit_unit,
+            measured or 0.0, self._game_burn)
         if measured and not est.energy_provisional:
             est.burn_measured = measured
             by = mixed_burn(measured, est.limit_samples, burn) / measured
@@ -660,7 +669,9 @@ class Engine:
                     est.fuel_per_lap = burn
                 else:
                     est.energy_per_lap = burn
-                est.energy_provisional = est.burn_from_earlier = True
+                est.energy_provisional = True
+                est.burn_from_earlier = source == "earlier"
+                est.burn_from_game = source == "game"
         if not est.limit_per_lap or not est.my_pace:
             return
         if not est.leader_pace:
@@ -937,7 +948,10 @@ class Engine:
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),
-            pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty),
+            pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty if lane.known
+                               or cfg.pit_loss_uncertainty <= 0 else
+                               max(cfg.pit_loss_uncertainty,
+                                   cfg.pit_loss_uncertainty_unknown)),
             normal_per_lap=self._normal_burn(est, self._last_snapshot),
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace,
@@ -1028,15 +1042,17 @@ class Engine:
                                            ("the leader's", est.leader_pace_estimated
                                             and not timed))
                      if flag]
-        if est.laps_are_a_guess or est.burn_from_earlier:
-            background.append("planned on your burn and lap times from earlier "
-                              "races until a lap has been driven")
+        if est.laps_are_a_guess or est.burn_from_earlier or est.burn_from_game:
+            background.append(
+                "planned on the burn and lap times "
+                + ("the game expects" if est.burn_from_game else
+                   "from earlier races") + " until a lap has been driven")
         elif estimated:
             warnings.append(
                 f"{' and '.join(estimated)} lap time is the game's own estimate, "
                 f"not a lap anyone has turned - it firms up on the first clean one")
         what = "energy" if est.uses_energy else "fuel"
-        if est.burn_from_earlier:
+        if est.burn_from_earlier or est.burn_from_game:
             pass                            # said already
         elif est.energy_provisional:
             warnings.append(f"{what} use is a part-lap estimate - it firms up "

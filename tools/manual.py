@@ -180,8 +180,10 @@ def installing(pdf: Pdf) -> None:
     shot(pdf, "manual-grid.png",
          "On the grid at Spa, 65 minutes to go, nothing driven yet.")
     pdf.para(
-        "At any other track it first has to see about a lap and a half. "
-        "Until then it says what it is waiting for:")
+        "At any other track it takes the burn the game itself expects of your "
+        "car, and says GAME'S ESTIMATE. If the game does not give one either, "
+        "the dash has to see about a lap and a half, and says what it is "
+        "waiting for:")
     shot(pdf, "manual-waiting.png",
          "Before it has learnt enough. It names what is missing rather than "
          "inventing a number.")
@@ -383,7 +385,8 @@ def reading_it(pdf: Pdf) -> None:
         "UNLIKELY (under 5%), EXTRA LAP POSSIBLE (under 35%) or EXTRA LAP "
         "50/50 - MAYBE ONE LAP LESS when there is 5% or more that the race "
         "ends a lap sooner, and LAP COUNT ESTIMATED while the flag is still "
-        "far off.")
+        "far off. EXTRA LAP COVERED, in green: no stop left, and the tank "
+        "does the extra lap too.")
 
     pdf.subheading("When there is no stop left")
     pdf.para(
@@ -392,6 +395,10 @@ def reading_it(pdf: Pdf) -> None:
         "The headline changes with it, to the %VE the rest of the race costs, "
         "for the likely lap count. While an extra lap is possible, IF EXTRA "
         "LAP beside it says what that one would need.")
+    pdf.para(
+        "The last fill also takes an extra lap that the odds put at zero but "
+        "within 10 seconds of possible: once the stop is made, nothing can "
+        "be done about it any more.")
     pdf.para(
         "No stop is planned only for an extra lap with a chance of 5% or "
         "less: a stop costs half a minute. If that lap comes after all you "
@@ -714,7 +721,7 @@ def limits(pdf: Pdf) -> None:
     pdf.subheading("It says \"waiting for ...\"")
     pdf.para("It genuinely has not got that data yet - it is not stuck. Give "
              "it a lap and a half from a standing start. It happens only at a "
-             "track it has no burn for.")
+             "track neither you nor the game has a burn for.")
     pdf.subheading("It says \"not trusting the race clock\"")
     pdf.para(
         "The app checks the game's time remaining against wall time before it "

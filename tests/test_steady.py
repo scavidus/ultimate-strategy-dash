@@ -11,6 +11,7 @@ from lmufuel.energy import ServiceLearner
 from lmufuel.estimator import Estimate, LaneLossLearner
 from lmufuel.learned import LearnedStore
 from lmufuel.render import advice, fill_view, lap_number
+from lmufuel.sources.rest import USAGE_PATH, parse_expected_usage
 from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
 from lmufuel.ui import BAD, pill_colour
 from tests.test_sources import SESSION, FakeRest
@@ -91,6 +92,44 @@ class TestASlowPageHoldsNothingUp(unittest.TestCase):
         self.assertIsNotNone(src.read())
         self.assertLess(time.monotonic() - at, 0.5)
         src._side.join()
+
+
+class TestWhatTheGameExpects(unittest.TestCase):
+    """As it read in the pits at Silverstone, 17 Dec 2026."""
+
+    PAGE = {"expectedUsage": {
+        "fuelConsumption": 3.451531171798706, "fuelFractionPerLap": 0.0287,
+        "virtualEnergyConsumption": 26869704.0,
+        "virtualEnergyFractionPerLap": 0.0370616614818573}}
+
+    def test_it_is_read(self):
+        ve, litres = parse_expected_usage(self.PAGE)
+        self.assertAlmostEqual(ve, 3.706, places=3)
+        self.assertAlmostEqual(litres, 3.452, places=3)
+
+    def test_nothing_is_made_of_nonsense(self):
+        for bad in (None, "<HTTP 500>", [], {}, {"expectedUsage": None},
+                    {"expectedUsage": {"fuelConsumption": 0.0,
+                                       "virtualEnergyFractionPerLap": "x"}}):
+            self.assertEqual(parse_expected_usage(bad), (0.0, 0.0))
+
+    def test_it_reaches_the_snapshot_and_outlives_a_missed_answer(self):
+        src = FakeRest()
+        src.open()
+        get, page = src.get, [self.PAGE]
+
+        def answer(path):
+            if path == USAGE_PATH:
+                if isinstance(page[0], Exception):
+                    raise page[0]
+                return page[0]
+            return get(path)
+        src.get = answer
+        self.assertAlmostEqual(src.read().expected_energy, 3.706, places=3)
+        page[0], src._usage_at = TimeoutError(), -1e9
+        self.assertAlmostEqual(src.read().expected_energy, 3.706, places=3)
+        page[0], src._usage_at = {}, -1e9
+        self.assertEqual(src.read().expected_energy, 0.0)
 
 
 class TestTheFillBeforeTheWindow(unittest.TestCase):
