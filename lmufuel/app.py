@@ -187,6 +187,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
 # LMU's own REST API first: it is on by default, needs no plugin installed,
 # and can report virtual energy directly. Shared memory backs it up.
 AUTO_ORDER = ("rest", "sharedmem")
+# Other games, tried after LMU's sources when the source is "auto".
+OTHER_GAMES = ("r3e",)
 
 
 def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
@@ -205,6 +207,10 @@ def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
         return LmuRestSource(cfg.rest_base, tank_capacity=cfg.tank_capacity,
                              tank_capacities=cfg.tank_capacities,
                              field_overrides=cfg.rest_field_overrides)
+    if which == "r3e":
+        from .sources.r3e import R3eSource
+        return R3eSource(tank_capacity=cfg.tank_capacity,
+                         tank_capacities=cfg.tank_capacities)
     if which == "sharedmem":
         from .sources.sharedmem import LmuSharedMemorySource
         return LmuSharedMemorySource(tank_capacity=cfg.tank_capacity,
@@ -215,7 +221,8 @@ def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
 def connect(cfg: Config) -> tuple[TelemetrySource, list[str]]:
     """Open the configured source, or try each in turn when set to auto."""
     notes: list[str] = []
-    order = [cfg.source] if cfg.source != "auto" else list(AUTO_ORDER)
+    order = ([cfg.source] if cfg.source != "auto"
+             else list(AUTO_ORDER + OTHER_GAMES))
     for which in order:
         try:
             src = build_source(cfg, which)
@@ -234,6 +241,10 @@ def connect(cfg: Config) -> tuple[TelemetrySource, list[str]]:
                 notes.append(f"{which}: failed validation: {'; '.join(problems)}")
                 src.close()
                 continue
+        if which in OTHER_GAMES:
+            # LMU not running is no news when another game is.
+            notes = [n for n in notes
+                     if not n.startswith(tuple(f"{w}:" for w in AUTO_ORDER))]
         notes.extend(getattr(src, "notes", []))
         return src, notes
     raise SourceError(
@@ -684,7 +695,10 @@ class Engine:
             est.laps_are_a_guess |= est.my_pace_estimated
             # Up to the line for the first time the lap has not begun: 0.95
             # round on the way to the green is not 0.05 from finishing one.
-            gone = snap.session_end_time - est.time_remaining
+            # Stretched for "time + 1 lap": the clock itself says how long.
+            gone = snap.session_end_time - (snap.session_time_remaining
+                                            if snap.laps_after_clock
+                                            else est.time_remaining)
             for who in ("my", "leader"):
                 at = getattr(est, f"{who}_fraction")
                 if est.clock_from == "formation" or (
@@ -889,6 +903,16 @@ class Engine:
                 ok=False, status=FINISHED,
                 source=self.source.describe() if self.source else "",
                 estimate=est, snapshot=self._last_snapshot,
+                background=background,
+                pit_lane_text=lane.text, pit_lane_known=lane.known,
+            )
+
+        if snap is not None and snap.max_laps > 0:
+            return Readout(
+                ok=False, status=("a race over a number of laps - only races "
+                                  "against the clock are planned"),
+                source=self.source.describe() if self.source else "",
+                estimate=est, snapshot=snap, warnings=base_warnings,
                 background=background,
                 pit_lane_text=lane.text, pit_lane_known=lane.known,
             )

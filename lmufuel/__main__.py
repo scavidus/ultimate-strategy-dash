@@ -176,7 +176,7 @@ def main(argv=None) -> int:
     ap.add_argument("--console", action="store_true",
                     help="print to the terminal instead of opening a window")
     ap.add_argument("--source", default=None,
-                    choices=["auto", "sharedmem", "rest", "sim"],
+                    choices=["auto", "sharedmem", "rest", "r3e", "sim"],
                     help="override the telemetry source")
     ap.add_argument("--stop-in", type=int, default=1, metavar="N",
                     help="pit on your Nth crossing of the line (default 1)")

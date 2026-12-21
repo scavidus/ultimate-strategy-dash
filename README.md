@@ -8,7 +8,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.2.1.** What changed in each version:
+**Version 6.3.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -463,6 +463,26 @@ choose explicitly is never swapped out from under you.
 Note that LMU serves nothing at `/` and answers 404 there. That is a live
 server, not a missing one, so the reachability check treats any HTTP response
 as proof of life and only a refused connection as absence.
+
+### RaceRoom
+
+RaceRoom Racing Experience works too, with nothing to install: the game
+publishes its own shared memory. When LMU is not running the app tries
+RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
+
+- RaceRoom has no virtual energy for most cars, so the plan is in **litres**,
+  as for an LMP2. The tank size comes from the car. A car with virtual energy
+  is planned in it.
+- Class names come from the game's `r3e-data.json` (in the Steam folder);
+  without it a class shows as a number.
+- **Races against the clock only.** A race of "time + 1 lap" is planned with
+  the lap after the leader's first crossing past zero. A race over a number of
+  laps is not planned: the dash says so.
+- **Not checked yet in a race with a stop:** whether RaceRoom's pit menu asks
+  for the fuel to put in or the level to fill to (the dash gives a level), and
+  how fast it refuels. The refuel rate is learned from your first stop.
+- Your burn, the lane times and the tyre time are learned per track and
+  class, kept apart from LMU's.
 
 ### Check your setup before you need it
 

@@ -100,6 +100,9 @@ class Snapshot:
     # The game's clock fields as they came, for the race log.
     clock_raw: dict = field(default_factory=dict)
     max_laps: int = 0                 # >0 only for lap-limited races
+    # Laps the leader runs after the first crossing past zero before the
+    # flag: 0 in LMU, 1 in a RaceRoom race "time + 1 lap".
+    laps_after_clock: int = 0
     track_name: str = ""
     track_length: float = 0.0         # metres
     session_type: str = ""
@@ -121,6 +124,9 @@ class Snapshot:
     # from VE and the ratio. Derived litres must never be fed back in as
     # evidence about the ratio: that would confirm whatever we already assumed.
     fuel_is_reported: bool = False
+    # Does this car have virtual energy at all? None: the class decides
+    # (`estimator.limited_by_fuel`). RaceRoom says so per car.
+    has_energy: Optional[bool] = None
     fuel_ratio: Optional[float] = None   # litres per 1% VE, when the source knows
     # Tyres the pit menu is set to change at the next stop, 0-4. None when the
     # menu could not be read; no tyres are planned then.

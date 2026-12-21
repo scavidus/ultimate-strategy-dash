@@ -1004,8 +1004,9 @@ class Estimator:
         # frame that can answer and then left alone: one dropped reading must
         # not flip a whole race from percent into litres half way through.
         if self._litres_only is None:
-            self._litres_only = limited_by_fuel(
-                me.car_class, snap.virtual_energy, me.energy_pct or 0.0)
+            self._litres_only = (not snap.has_energy if snap.has_energy is not None
+                                 else limited_by_fuel(me.car_class, snap.virtual_energy,
+                                                      me.energy_pct or 0.0))
             if self._litres_only:
                 # Litres a second only if the plan will be in litres. With no
                 # tank size it runs in percent of the tank instead, where the
@@ -1081,7 +1082,7 @@ class Estimator:
         if snap.session_elapsed - self._zero_at < FLAG_MARGIN:
             self._laps_at_zero = {c.slot_id: c.laps_completed for c in snap.cars}
         elif first is not None and first.laps_completed > self._laps_at_zero.get(
-                first.slot_id, first.laps_completed):
+                first.slot_id, first.laps_completed) + snap.laps_after_clock:
             self.flag_fallen = True
 
     def _watch_my_finish(self, snap: Snapshot, me: CarSnapshot) -> None:
@@ -1372,4 +1373,29 @@ class Estimator:
         if missing:
             est.ok = False
             est.reason = "learning: " + ", ".join(missing)
+        self._laps_after_clock(snap, est, leader)
         return est
+
+    def _laps_after_clock(self, snap: Snapshot, est: Estimate, leader) -> None:
+        """A race of "time + 1 lap" (RaceRoom): the clock the maths gets is
+        stretched to just short of the leader's crossing that ends it.
+
+        The maths ends the race on the leader's first crossing at or after
+        zero. Before zero that crossing is one lap of theirs further on; after
+        it, the crossings still owed are counted from the laps at zero."""
+        extra = snap.laps_after_clock
+        pace = est.leader_pace
+        if extra <= 0 or not pace or self.flag_fallen:
+            return
+        if snap.session_time_remaining > 0:
+            est.time_remaining = snap.session_time_remaining + extra * pace
+            return
+        if leader is None:
+            return
+        done = leader.laps_completed - self._laps_at_zero.get(
+            leader.slot_id, leader.laps_completed)
+        owed = extra + 1 - done             # crossings, this lap's included
+        if owed >= 1:
+            # Just before the owed-th crossing from here: that one is first.
+            est.time_remaining = max(
+                0.0, (owed - est.leader_fraction) * pace - 1.0)

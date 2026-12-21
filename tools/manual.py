@@ -123,6 +123,13 @@ def installing(pdf: Pdf) -> None:
              "lap of yours. See \"Whether the leader has to stop again\".",
              "F1", 10, QUIET)
 
+    pdf.para("RaceRoom: nothing to install. With LMU not running the app "
+             "finds RaceRoom by itself. It plans in litres, as for an LMP2, "
+             "for races against the clock, \"time + 1 lap\" included. Not "
+             "checked yet in a race with a stop: whether RaceRoom's pit menu "
+             "wants the fuel to add or the level to fill to; the dash gives "
+             "the level.")
+
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(
         "The fuel ratio is not something you set. It is the result of how "

@@ -30,6 +30,11 @@ REST API is on localhost, so it cannot watch the game from another machine.
    read and step 4 will just say so.
 
 
+   RACEROOM: nothing to install. With LMU not running the app finds
+   RaceRoom by itself. It plans in litres, for races against the clock
+   (also "time + 1 lap"); a race over a number of laps it does not plan.
+
+
 3. FUEL RATIO  (nothing to do - and nothing at all in an LMP2)
 --------------------------------------------------------------
    LMP2 and LMP3 have no virtual energy: the tank is the limit and the pit

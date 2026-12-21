@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Optional
 
 
 # Sources the app can be pointed at.
-VALID_SOURCES = {"auto", "rest", "sharedmem", "sim"}
+VALID_SOURCES = {"auto", "rest", "sharedmem", "r3e", "sim"}
 
 # ...and those that may only come from the command line. Practice mode must
 # never be reachable from a file: a config that silently replays a simulation

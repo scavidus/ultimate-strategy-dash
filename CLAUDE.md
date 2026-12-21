@@ -76,9 +76,10 @@ tools/burns.py             made lmufuel/burns.py from TinyPedal's files; the app
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
-lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py
+lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
+                         r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   873 tests. UI tests need a display and skip without one.
+tests/                   886 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -752,6 +753,27 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 - **The Save Target is NOT served anywhere.** the owner stepped it 0/+1/+2/+3/0
   while 22 REST pages, `LMU_Data` and every rF2 map were sampled 293 times:
   nothing followed it. Do not look again without a new game version.
+
+## RaceRoom (6.3.0, 21 Dec 2026)
+
+- `sources/r3elayout.py` is `r3e.h` 3.6 (github.com/kwstudios-sweden/r3e-api,
+  sample-c/src), packed 1. Checked on the live game: version 3.6, a car is
+  328 bytes, `all_drivers_offset` 2008 (= `num_cars`, as its comment says).
+  `layout_problems` refuses any other. Tried after LMU's sources on `auto`
+  (`app.OTHER_GAMES`); LMU's failures are then not shown as warnings.
+- No VE on most cars: `Snapshot.has_energy` False decides litres, not the
+  class (`DTM 2026` would not). Class names from the game's `r3e-data.json`.
+- Clock: elapsed = `game_simulation_time`, end = `session_time_duration`.
+  After CHECKERED (phase 6) `session_time_remaining` counts the session's
+  close (59.6 s at Spa), so it is read as 0.
+- `session_length_format` 2, "time + 1 lap": `Snapshot.laps_after_clock`;
+  the flag waits that many leader crossings (`_watch_the_flag`) and
+  `Estimator._laps_after_clock` stretches the clock the maths gets to just
+  short of the crossing that ends it. Lap-based races (format 1, `max_laps`)
+  are refused in `_readout`. Sector times are cumulative: `[2]` is the lap.
+- Tyres: `pit_menu_state` [4] front, [5] rear (1 = marked). No repair time.
+- NOT seen in a race with a stop: whether its menu wants fuel to ADD or the
+  level, the refuel rate, what `in_pitlane`/`pit_state` do through a stop.
 
 ## Open items
 

@@ -10,6 +10,16 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 6.3.0 — 2026-12-21
+
+- **RaceRoom works too.** When LMU is not running the dash reads RaceRoom by
+  itself: nothing to install. Its cars mostly have no virtual energy, so the
+  plan is in litres, as for an LMP2.
+- Races of "time + 1 lap" are planned with the lap after the clock.
+- Races over a number of laps are not planned yet: the dash says so.
+- Not checked yet in a race with a stop: whether RaceRoom's pit menu wants the
+  fuel to add or the level to fill to. The dash gives the level.
+
 ## 6.2.1 — 2026-12-19
 
 - **The last fill now takes an extra lap that is only seconds away.** At Watkins
