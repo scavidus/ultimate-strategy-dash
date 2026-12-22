@@ -1,7 +1,7 @@
-# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate
+# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate & Raceroom
 
 Tells you, live, **how much virtual energy to put in at your next stop**, for
-a timed Le Mans Ultimate race where the flag is thrown by a car in a faster
+a timed Le Mans Ultimate or Raceroom race where the flag is thrown by a car in a faster
 class. Litres are shown alongside. Beside it, the race strategy: **how many
 stops are left, whether saving fuel takes one away, and what to fill to at
 the last one.**
