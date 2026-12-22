@@ -1,8 +1,9 @@
-# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate & Raceroom
+# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate & RaceRoom
 
 Tells you, live, **how much virtual energy to put in at your next stop**, for
-a timed Le Mans Ultimate or Raceroom race where the flag is thrown by a car in a faster
-class. Litres are shown alongside. Beside it, the race strategy: **how many
+a timed Le Mans Ultimate or RaceRoom race where the flag is thrown by a car
+in a faster class. Litres are shown alongside, and a car without virtual
+energy - an LMP2, most RaceRoom cars - is planned in litres altogether. Beside it, the race strategy: **how many
 stops are left, whether saving fuel takes one away, and what to fill to at
 the last one.**
 
@@ -16,6 +17,17 @@ says which one you are running.
 Until version 3.2.0 this was called **LMU Fuel**. The command
 (`python -m lmufuel`) and the settings folder (`%APPDATA%\lmufuel`) keep
 that name, so your settings, learned pit times and race logs carry over.
+
+| | Le Mans Ultimate | RaceRoom |
+|---|---|---|
+| to install | nothing (REST API) | nothing (shared memory) |
+| planned in | %VE; litres for LMP2 and LMP3 | litres; %VE for a car that has it |
+| races against the clock | yes | yes, "time + 1 lap" too |
+| races over a number of laps | no | no: the dash says so |
+| tried in a race with a stop | yes | **not yet** |
+
+It finds whichever game is running by itself. The details for RaceRoom are
+under [RaceRoom](#raceroom).
 
 ## The problem it solves
 
@@ -48,6 +60,9 @@ and no fuel ratio appears anywhere because there is nothing to convert.
 
 Everything else is identical — the lap count, the odds, the leader's stops,
 the margins. The maths never knew which unit it was in.
+
+Most RaceRoom cars are planned the same way, whatever their class. There the
+game reports the car's own tank, so the table below is not needed.
 
 **There is usually nothing to configure.** The app knows these tanks from the
 class name:
@@ -409,7 +424,8 @@ PyInstaller, so Python is not needed to run it afterwards.
 
 ### Telemetry
 
-The app tries the REST API first and falls back to shared memory.
+For Le Mans Ultimate the app tries the REST API first and falls back to
+shared memory. If neither answers it looks for [RaceRoom](#raceroom).
 
 **1. LMU's own REST API** on `http://127.0.0.1:6397` — on by default, needs no
 plugin installed, and can report virtual energy directly. This is the default
@@ -490,6 +506,8 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 discover.bat
 ```
 
+This checks Le Mans Ultimate only; RaceRoom needs no setup.
+
 Run that with the game in a race session. It writes `discover.txt` describing
 exactly what your install exposes — which buffers exist, whether the layout
 validates, what the REST API serves. **If anything is wrong, that file says
@@ -544,7 +562,7 @@ run.bat --write-config
 
 | Setting | Meaning |
 | --- | --- |
-| `source` | `auto`, `sharedmem`, `rest` or `sim` |
+| `source` | `auto`, `rest` or `sharedmem` (LMU), `r3e` (RaceRoom) or `sim` |
 | `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count once the tank aboard reaches the flag: using it up is no alarm |
 | `reserve_litres` | The same, in litres, for LMP2/LMP3. Default 1.0 |
 | `pit_lane_litres` | Litres burned crawling the lane, for LMP2/LMP3. Default 0.3 |
@@ -932,6 +950,9 @@ leader's next crossing` in the strip while it does.
 
 ## Limits worth knowing
 
+- RaceRoom has not been through a race with a stop yet: what its pit menu
+  asks for, its refuel rate and its tyre selection are unchecked. The lane
+  and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
 - The lane loss is still worked out from the lane's length, not measured.
   On the one stop there is data for, the model charged ~47s where the in-lap
   and out-lap together actually cost ~27s. Measuring it from your own stops
