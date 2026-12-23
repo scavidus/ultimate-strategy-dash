@@ -19,10 +19,18 @@ def car(slot=0, laps=0, dist=0.0, last=-1.0, pits=False, player=False, place=1, 
 class TestPaceTracker(unittest.TestCase):
     def test_median_of_recent_laps(self):
         t = PaceTracker()
-        t.update(car(laps=0))
-        for i, lap in enumerate([90.0, 91.0, 92.0], start=1):
+        t.update(car(laps=1))
+        for i, lap in enumerate([90.0, 91.0, 92.0], start=2):
             t.update(car(laps=i, last=lap))
         self.assertAlmostEqual(t.pace, 91.0)
+
+    def test_the_opening_lap_only_stands_in(self):
+        t = PaceTracker()
+        t.update(car(laps=0))
+        t.update(car(laps=1, last=99.0))
+        self.assertAlmostEqual(t.pace, 99.0)
+        t.update(car(laps=2, last=90.0))
+        self.assertAlmostEqual(t.pace, 90.0)
 
     def test_pit_lap_is_excluded(self):
         t = PaceTracker()

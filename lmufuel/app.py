@@ -143,6 +143,14 @@ def class_pace(car_class: str) -> Optional[float]:
 FINISHED = "chequered flag - you have finished"
 
 
+# Laps your pace and the leader's have to rest on before a count is SURE.
+PROVEN_LAPS = 3
+# How often a leader whose tank reaches the flag stops all the same. Judgement,
+# not measured: small enough that a clear margin reads as sure, large enough
+# that one which such a stop would turn into an extra lap does not.
+NEEDLESS_STOP = 0.05
+
+
 def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     fraction: float, pace: float, laps: int, stops: int,
                     uncertain: bool, margin: Optional[float],
@@ -989,6 +997,8 @@ class Engine:
             uncertain=est.leader_stops_uncertain,
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
             spent=est.leader_stop_spent)
+        if est.leader_stops_basis == "tank" and leader is not me:
+            leader = replace(leader, needless_stop=NEEDLESS_STOP)
         # Who leads at the end is only worth asking of cars whose stops are
         # known: one with no reading looks like a car that never stops.
         contest = not timed and (est.i_am_leader
@@ -1028,6 +1038,8 @@ class Engine:
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )
+            if est.pace_laps < PROVEN_LAPS < plan.laps_to_flag:
+                plan = replace(plan, pace_proven=False)
             if est.laps_are_a_guess:
                 # Odds off lap times nobody has driven are no odds.
                 plan = replace(plan, distribution_available=False, or_laps=0)
@@ -1065,7 +1077,10 @@ class Engine:
                                            ("the leader's", est.leader_pace_estimated
                                             and not timed))
                      if flag]
-        if est.laps_are_a_guess or est.burn_from_earlier or est.burn_from_game:
+        if est.opening_lap_only and not (est.burn_from_earlier or est.burn_from_game):
+            background.append("the lap count rests on the opening lap alone - "
+                              "it firms up on the next one")
+        elif est.laps_are_a_guess or est.burn_from_earlier or est.burn_from_game:
             background.append(
                 "planned on the burn and lap times "
                 + ("the game expects" if est.burn_from_game else

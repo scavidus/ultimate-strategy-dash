@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from .app import Readout
@@ -301,6 +301,33 @@ def stop_now_is_safe(plan, est) -> bool:
     return plan.is_last_stop and not plan.recommended_limited
 
 
+def to_add(plan, est, level: Optional[float], crossing: int) -> Optional[float]:
+    """A level to fill to as the pit menu takes it: RaceRoom asks for the
+    litres to ADD, every other for the level. `crossing` is the stop's."""
+    if level is None or not getattr(est, "menu_adds", False):
+        return level
+    burn = getattr(est, "limit_per_lap", None) or 0.0
+    aboard = plan.fuel_at_stop - max(0, crossing - plan.laps_before_stop) * burn
+    return max(0.0, level - max(0.0, aboard))
+
+
+def game_setting(plan, est, in_pits: bool = False) -> str:
+    """Which of RaceRoom's own fuel settings goes with the SAFE fill.
+
+    SAFE, NORMAL and RISKY there are "enough to finish" with a big, a small
+    and no margin; the game does not say how many litres. NORMAL put in 2.4
+    laps more than the race took (Imola, 23 Dec 2026), where SAFE here is one lap:
+    NORMAL covers it. While the lap count is an estimate, the big margin.
+    Nothing before a stop that is not the last: they count to the flag.
+    """
+    g = getattr(plan, "strategy", None)
+    if (in_pits or not getattr(est, "menu_adds", False) or g is None
+            or g.stops_left != 1 or g.only_if_saving):
+        return ""
+    return ("NORMAL" if plan.distribution_available and plan.pace_proven
+            else "SAFE")
+
+
 def _fill_note(level: Optional[float], est) -> str:
     """What a car on fuel has to say about its fill. On VE the litres stand
     beside the number and there is nothing left to say."""
@@ -312,17 +339,32 @@ def _fill_note(level: Optional[float], est) -> str:
 
 def fill_view(plan, est, tip, in_pits: bool = False,
               split_threshold: float = 0.05) -> Fill:
+    """The fill card. Where the pit menu wants the litres to add, those, but
+    not in the pits: there the tank is what fills up."""
+    fill, crossing = _fill_to_view(plan, est, tip, in_pits, split_threshold)
+    if crossing is None or in_pits or not getattr(est, "menu_adds", False):
+        return fill
+    return replace(
+        fill, title=fill.title.replace("fill to", "add"),
+        # How full it leaves the tank is no check on litres to add.
+        note="" if fill.note.endswith("of tank") else fill.note,
+        value=to_add(plan, est, fill.value, crossing),
+        risky=to_add(plan, est, fill.risky, crossing))
+
+
+def _fill_to_view(plan, est, tip, in_pits, split_threshold):
+    """(the card, the crossing its stop is made on or None), as levels."""
     g = plan.strategy
     if tip.to_finish and not in_pits:
         if g is not None and g.only_if_saving and g.flat_fill:
             return Fill("if you stop anyway", "safe", g.flat_fill[0],
                         note=_fill_note(g.flat_fill[0], est),
                         laps=_fill_laps(plan, plan.laps_before_stop,
-                                        sum(g.flat_fill[2:])))
+                                        sum(g.flat_fill[2:]))), plan.laps_before_stop
         return Fill("need to finish", "likely" if tip.split else "",
                     tip.take, "safe", "if extra lap" if tip.split else "",
                     tip.risky if tip.split else None,
-                    _fill_note(tip.take, est))
+                    _fill_note(tip.take, est)), None
     last = g.last_stop if g is not None else None
     if in_pits or last is None or last.is_next:
         value = tip.take if tip.take is not None else plan.fill_to
@@ -338,27 +380,32 @@ def fill_view(plan, est, tip, in_pits: bool = False,
                     _fill_note(value, est),
                     _fill_laps(plan, plan.laps_before_stop, plan.fill_laps),
                     _fill_laps(plan, plan.laps_before_stop,
-                               plan.fill_laps_exact) if split else "")
+                               plan.fill_laps_exact) if split else ""
+                    ), plan.laps_before_stop
     if g.stops_left > 1:
         # The next stop is a full tank; the one that decides is the last.
+        # What to add there depends on what is left by then: no figure.
         return Fill("then fill to", "", plan.fill_to, "safe",
-                    note=f"last stop: {fill_percent(last.fill_to)} "
-                         f"on lap {lap_number(est, last.crossing)}")
+                    note="last stop: " + (
+                        "" if getattr(est, "menu_adds", False) else
+                        f"{fill_percent(last.fill_to)} on ")
+                    + f"lap {lap_number(est, last.crossing)}"
+                    ), (g.stop_laps or (plan.laps_before_stop,))[0]
     note = _fill_note(last.fill_to, est)
     laps = _fill_laps(plan, last.crossing, last.laps)
     if not plan.distribution_available:
         return Fill("then fill to", "estimate", last.fill_to, "plain", note=note,
-                    laps=laps)
+                    laps=laps), last.crossing
     if plan.recommended_limited and not plan.waiting_covers:
         return Fill("then fill to", "max", last.fill_to, "bad", note=note,
-                    laps=laps)
+                    laps=laps), last.crossing
     split = (0.0 < plan.extra_lap_probability <= split_threshold + 1e-9
              and fill_percent(last.fill_to) != fill_percent(last.fill_to_exact))
     return Fill("then fill to", "safe", last.fill_to, "safe",
                 "risky" if split else "",
                 last.fill_to_exact if split else None, note, laps,
                 _fill_laps(plan, last.crossing, last.laps_exact)
-                if split else "")
+                if split else ""), last.crossing
 
 
 def save_title(g) -> str:
@@ -389,6 +436,37 @@ def ratio_view(est) -> Optional[tuple[str, str]]:
     if ratio is None or basis is None:
         return None
     return f"{ratio:.2f}", basis
+
+
+@dataclass(frozen=True)
+class Finish:
+    """The finish screen: your place, what it is a place in, and a trophy
+    (1, 2 or 3; 0 is none)."""
+
+    place: str = ""
+    line: str = ""
+    trophy: int = 0
+
+
+def finish_view(est, race: bool = True) -> Finish:
+    """Where you came home. In your class when there are more than one: that
+    is the race you were in, and its podium has the trophies. Practice and
+    qualifying have a place too, but nobody gets a cup for it."""
+    overall = getattr(est, "my_place", 0) or 0
+    mine = getattr(est, "my_class_place", 0) or 0
+    if getattr(est, "classes", 1) > 1 and mine > 0:
+        place = mine
+        words = [f"in {est.my_class}" if est.my_class else "in class"]
+        if overall > 0:
+            words.append(f"P{overall} overall")
+        line = "  -  ".join(words)
+    elif overall > 0:
+        place, field = overall, getattr(est, "field_size", 0)
+        # Cars leave when they are done: never "P5 of 3".
+        line = f"of {field}" if field >= max(place, 2) else ""
+    else:
+        return Finish()
+    return Finish(f"P{place}", line, place if race and place <= 3 else 0)
 
 
 def lap_number(est, crossing: int) -> int:
@@ -873,6 +951,8 @@ def risk_label(plan) -> tuple[str, str]:
     if p_extra <= 0.0:
         if one_less_likely(plan):
             return "MAYBE ONE LAP LESS", "no extra lap possible, one less is"
+        if not getattr(plan, "pace_proven", True):
+            return "LAP COUNT ESTIMATED", "too few laps driven to be sure of the pace"
         return "LAP COUNT SURE", "no extra lap possible"
     if extra_lap_aboard(plan):
         return "EXTRA LAP COVERED", "the tank holds one more lap, should it come"

@@ -81,7 +81,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   918 tests. UI tests need a display and skip without one.
+tests/                   941 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -781,7 +781,8 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 - **Back to REST from the backup** (`Engine._return_to_the_main_source`), on
   a thread every 5 s, unless REST was given up on for reporting no energy.
 - **Past your own flag nothing is planned** (`Estimate.finished`,
-  `app.FINISHED`), and the pit hold is dropped.
+  `app.FINISHED`), and the pit hold is dropped. The finish screen
+  (`render.finish_view`, `Overlay._draw_finish`) is drawn once per change.
 - `RepairAndRefuel` has `fuelInfo.maxFuel` (120 for the owner's GT3 at Watkins
   Glen) and `pitStopTimes`, neither used yet.
 - **The game's own normal burn IS served** (17 Dec 2026; this said it was not):
@@ -816,8 +817,20 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   short of the crossing that ends it. Lap-based races (format 1, `max_laps`)
   are refused in `_readout`. Sector times are cumulative: `[2]` is the lap.
 - Tyres: `pit_menu_state` [4] front, [5] rear (1 = marked). No repair time.
-- NOT seen in a race with a stop: whether its menu wants fuel to ADD or the
-  level, the refuel rate, what `in_pitlane`/`pit_state` do through a stop.
+- **First race with a stop** (Imola, 23 Dec 2026, log 202857; 18 laps, 105 L tank):
+  - Nobody else's fuel is served, so the leader's stops were a coin flip all
+    race and SURE came on lap 17. `Estimator._one_tank_does` -> basis "tank":
+    0 stops, `CarTiming.needless_stop` 5% (`NEEDLESS_STOP`, judgement). Up to 3
+    runs in 1500 of an extra lap are then no chance; LMU's odds are untouched.
+  - `PaceTracker.opening_only`: the first lap (117 s against 103) said lap 16
+    of 18 and gave 7 s of scatter. It stands in, uncalled, until there is
+    another. `PROVEN_LAPS` 3 before SURE (`StopPlan.pace_proven`). Both games.
+  - Its menu takes litres to ADD (`menu_adds`, `render.to_add`), or Safe,
+    Normal, Risky. Those are not in the shared memory, nor is what they come to:
+    the wiki has "big", "small" and "no" margin. Normal added 23.2 L to 1.1,
+    2.4 laps over what the race took. One stop: do not make a figure of it.
+  - Fuelling ~4.4 L/s. `clock_raw["window"]` logs the pit window: `must_stop`
+    has not been seen in a race that has one.
 
 ## Open items
 

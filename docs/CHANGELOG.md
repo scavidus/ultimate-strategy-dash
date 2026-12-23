@@ -10,6 +10,26 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.5.0 — 2026-12-23
+
+After the first RaceRoom race with a stop:
+
+- **LAP COUNT SURE comes much sooner in RaceRoom.** The game does not show the
+  other cars' fuel, so the odds gave the leader a 50% chance of an extra stop
+  all race long. When a tank clearly does the whole race for a car like yours
+  that is now 5%. Replayed on that race of 18 laps: from lap 4, where it was
+  lap 17.
+- **The opening lap no longer counts as pace**, in either game: from the grid
+  and in the pack it is seconds slower. Until there is another lap the count
+  is an estimate, and it takes three laps before it is called sure.
+- **RaceRoom: litres to ADD**, as its pit menu asks for: THEN ADD 21 L, and +21 L
+  IF YOU STOP NOW. It was the level to fill to.
+- **RaceRoom: SET NORMAL** beside the fill, the game's own setting that goes with
+  SAFE. SET SAFE while the lap count is an estimate. RISKY is RISKY in both.
+- **A finish screen**: your place in big figures under a gold, silver or
+  bronze cup for the podium. With more than one class it is the place in
+  yours, with the overall one under it.
+
 ## 8.4.0 — 2026-12-23
 
 - **SAFE and RISKY say how many laps they get you**: SAFE 27.4 LAPS, RISKY 26.4

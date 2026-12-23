@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lmufuel import ui                                            # noqa: E402
 from tools.testscreen import corner, open_there                  # noqa: E402
-from lmufuel.app import Engine, Readout                              # noqa: E402
+from lmufuel.app import FINISHED, Engine, Readout                            # noqa: E402
 from lmufuel.config import Config                                 # noqa: E402
 from lmufuel.model import Snapshot                                 # noqa: E402
 from lmufuel.estimator import Estimate                            # noqa: E402
@@ -240,6 +240,11 @@ def main() -> int:
     shoot("manual-safe.png", readout(0.75, 25.0))
     # Enough in the tank to reach the line: no stop left to plan.
     shoot("manual-finish.png", readout(0.35, 60.0, remaining=500.0))
+    # The flag taken, on the podium of the class.
+    shoot("manual-flag.png", Readout(
+        ok=False, status=FINISHED, estimate=Estimate(
+            my_place=14, my_class_place=2, classes=3, my_class="LMGT3"),
+        snapshot=Snapshot(session_type="RACE1")))
     # A class with no virtual energy: the whole plan is in litres.
     shoot("manual-litres.png", litres_readout())
     # The strategy panel's three states, in a two-hour GT3 race.

@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.4.0.** What changed in each version:
+**Version 8.5.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -205,6 +205,10 @@ Labels are kept short so the type can be big. Everything else — pace, fuel
 ratio, refuel rate, where the lane and tyre times came from, which crossing
 you are stopping on — is in the console (`run.bat --console`). The details
 view (`d`) was removed when the overlay moved to the dash screen.
+
+**After the flag** the dash shows where you finished, with a gold, silver or
+bronze cup for the podium. With more than one class it is your place in
+your class, the overall one under it. No cup for practice or qualifying.
 
 ## The goal, and saving fuel to reach it
 
@@ -501,9 +505,19 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 - **Races against the clock only.** A race of "time + 1 lap" is planned with
   the lap after the leader's first crossing past zero. A race over a number of
   laps is not planned: the dash says so.
-- **Not checked yet in a race with a stop:** whether RaceRoom's pit menu asks
-  for the fuel to put in or the level to fill to (the dash gives a level), and
-  how fast it refuels. The refuel rate is learned from your first stop.
+- **The fill is in litres to ADD**, as RaceRoom's pit menu asks: `THEN ADD 21 L`.
+  In the pits it is the level, as that is what you see rising.
+- **`SET NORMAL`** beside it is the game's own fuel setting that goes with `SAFE`.
+  RaceRoom calls them Safe, Normal and Risky: enough to finish with a big, a small
+  and no margin, by [its wiki](https://raceroom.miraheze.org/wiki/Pitstop);
+  it does not say how many litres. In the one stop measured, Normal put in
+  2.4 laps more than the race took, and `SAFE` here is one lap more. While the
+  lap count is an estimate it says `SET SAFE`. The game's Risky goes with
+  `RISKY`, but has not been measured.
+- **The leader's stops:** other cars' fuel is not served. When a tank does
+  the whole race for a car like yours (same class, 85% of a tank at most),
+  the leader is taken not to stop, with a 5% chance that they do. Otherwise, and
+  before an obligatory stop, the odds count one more stop as a coin flip.
 - Your burn, the lane times and the tyre time are learned per track and
   class, kept apart from LMU's.
 
@@ -962,9 +976,9 @@ leader's next crossing` on the top line while it does.
 
 ## Limits worth knowing
 
-- RaceRoom has not been through a race with a stop yet: what its pit menu
-  asks for, its refuel rate and its tyre selection are unchecked. The lane
-  and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
+- RaceRoom has been through one race with a stop. A tyre change, an obligatory
+  stop and what its Safe and Risky fuel settings put in are unchecked. The
+  lane and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
 - The lane loss is still worked out from the lane's length, not measured.
   On the one stop there is data for, the model charged ~47s where the in-lap
   and out-lap together actually cost ~27s. Measuring it from your own stops

@@ -260,6 +260,7 @@ class PaceTracker:
     # were watching - which is the whole reason it is worth having.
     stops_reported: int = -1
     _stops_seen: Optional[int] = None
+    opening_only: bool = False      # `laps` holds the race's first lap alone
 
     def __post_init__(self) -> None:
         self.laps = deque(maxlen=self.window)
@@ -291,7 +292,15 @@ class PaceTracker:
         clean = not self._lap_was_dirty and crossed == 1
         self._lap_was_dirty = car.in_pits
         if clean and car.last_lap_time and car.last_lap_time > 0:
-            self.laps.append(car.last_lap_time)
+            # The opening lap, from the grid and in the pack, is seconds off
+            # the pace: it stands in only until there is another. Kept, it
+            # put 7 s of scatter on a car that lapped within one (Imola, 23 Dec
+            # 2026).
+            if self.opening_only:
+                self.laps.clear()
+            self.opening_only = car.laps_completed == 1 and not self.laps
+            if self.opening_only or car.laps_completed != 1:
+                self.laps.append(car.last_lap_time)
         if session_elapsed is not None and session_elapsed > 0:
             if clean and self._crossing_at is not None:
                 gap = session_elapsed - self._crossing_at
@@ -548,6 +557,11 @@ def estimate_remaining_stops(laps_remaining: int, laps_since_last_stop: int,
     return 1 + max(0, (laps_remaining - laps_to_next - 1) // stint_laps)
 
 
+# The share of a tank the leader's whole run may take and still be called a
+# run without a stop: their burn is not yours to the drop.
+ONE_TANK = 0.85
+
+
 @dataclass(frozen=True)
 class Rival:
     """A car behind the leader that may have the lead when the flag falls."""
@@ -590,6 +604,16 @@ class Estimate:
     burn_measured: Optional[float] = None
     # The lap count rests on lap times nobody has driven yet.
     laps_are_a_guess: bool = False
+    opening_lap_only: bool = False
+    # Laps both your pace and the leader's rest on, the fewer of the two.
+    pace_laps: int = 0
+    # Your place in your class, how many cars that has, and the field.
+    my_class_place: int = 0
+    class_size: int = 0
+    field_size: int = 0
+    classes: int = 1
+    # The pit menu wants the litres to ADD (RaceRoom), not the level.
+    menu_adds: bool = False
     # What actually limits this car's stint, and in what unit everything is
     # therefore planned. Hypercar and LMGT3 run to virtual energy; LMP2 and
     # LMP3 have none, and the fuel tank is the limit - so for those the whole
@@ -1102,6 +1126,35 @@ class Estimator:
         self.finished = (me.finished
                          or me.laps_completed > self._my_laps_at_flag)
 
+    @staticmethod
+    def _place_in_class(est: Estimate, snap: Snapshot, me: CarSnapshot) -> None:
+        """Not every source gives it, so it is counted off the field."""
+        mine = [c for c in snap.cars if c.car_class == me.car_class]
+        est.field_size, est.class_size = len(snap.cars), len(mine)
+        est.classes = len({c.car_class for c in snap.cars})
+        est.my_class_place = me.place_in_class or (
+            1 + sum(0 < c.place_overall < me.place_overall for c in mine)
+            if me.place_overall > 0 else 0)
+
+    def _one_tank_does(self, snap: Snapshot, me: CarSnapshot,
+                       leader: CarSnapshot, since: int, laps_left: int) -> bool:
+        """Does a tank take the leader from their last stop to the flag?
+
+        Only where their fuel cannot be read, and only when your own car
+        answers it: the same class, a tank the game gave and a burn you have
+        driven. A stop was a coin flip there the whole race, and LAP COUNT
+        SURE came on the last lap of a race run on under half a tank (the
+        owner, 23 Dec 2026).
+        """
+        burn = self.fuel.per_lap
+        if (not snap.others_fuel_unseen or not burn
+                or snap.fuel_capacity_from != "car"
+                or not me.car_class or leader.car_class != me.car_class):
+            return False
+        if snap.must_stop and leader.stops_completed <= 0:
+            return False
+        return (since + laps_left + 1) * burn <= ONE_TANK * snap.fuel_capacity
+
     def _fraction(self, car: CarSnapshot, pace: Optional[float]) -> float:
         return lap_fraction_of(car, self.last.track_length, pace,
                                stopped=self._tracker(car.slot_id).stopped_this_lap)
@@ -1249,7 +1302,14 @@ class Estimator:
             in_pits=me.in_pits,
             my_place=me.place_overall,
             my_class=me.car_class,
+            pace_laps=min(len(t.clean_laps) for t in (my_tr, ld_tr)),
+            menu_adds=snap.menu_adds and self._litres_only,
         )
+        # Off the opening lap alone the count is a guess: at Imola it said
+        # lap 16 of a race that went 18 (23 Dec 2026).
+        est.opening_lap_only = my_tr.opening_only or ld_tr.opening_only
+        est.laps_are_a_guess = est.opening_lap_only
+        self._place_in_class(est, snap, me)
 
         est.tank_pct = me.energy_pct or 0.0
         est.tank_pct_per_lap = self.tank.per_lap
@@ -1348,6 +1408,11 @@ class Estimator:
             est.leader_stops_basis = "set"
         elif measured is not None:
             pass
+        elif ld_pace and self._one_tank_does(
+                snap, me, leader, since,
+                math.ceil(snap.session_time_remaining / ld_pace)):
+            est.leader_stops_estimated = 0
+            est.leader_stops_basis = "tank"
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
             est.leader_stops_estimated = estimate_remaining_stops(

@@ -125,10 +125,11 @@ def installing(pdf: Pdf) -> None:
 
     pdf.para("RaceRoom: nothing to install. With LMU not running the app "
              "finds RaceRoom by itself. It plans in litres, as for an LMP2, "
-             "for races against the clock, \"time + 1 lap\" included. Not "
-             "checked yet in a race with a stop: whether RaceRoom's pit menu "
-             "wants the fuel to add or the level to fill to; the dash gives "
-             "the level.")
+             "for races against the clock, \"time + 1 lap\" included. The "
+             "fill is then in litres to ADD, as RaceRoom's pit menu asks, and "
+             "SET NORMAL beside it is the game's own fuel setting that goes "
+             "with SAFE (SET SAFE while the lap count is an estimate). "
+             "RISKY goes with the game's Risky.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(
@@ -426,6 +427,11 @@ def reading_it(pdf: Pdf) -> None:
         "The last lap or two are run on a clock reading zero, which is normal "
         "- the race ends on the leader's next crossing AFTER the clock "
         "expires. The app keeps planning right through it.")
+
+    pdf.subheading("After the flag")
+    shot(pdf, "manual-flag.png",
+         "Your place, with a gold, silver or bronze cup for the podium. With "
+         "more than one class it is the place in yours.")
 
     pdf.subheading("Cars with no virtual energy")
     pdf.para(

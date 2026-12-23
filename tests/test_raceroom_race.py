@@ -1,0 +1,233 @@
+"""What the first RaceRoom race showed (Imola, 23 Dec 2026): the leader's stop,
+the opening lap, litres to add, and the finish screen."""
+import tkinter as tk
+import unittest
+from types import SimpleNamespace
+
+from lmufuel.app import FINISHED, Engine, Readout
+from lmufuel.config import Config
+from lmufuel.estimator import Estimate, Estimator
+from lmufuel.model import CarSnapshot, Snapshot
+from lmufuel.render import (Finish, advice, fill_view,
+                            finish_view, game_setting, risk_label, to_add)
+from lmufuel.strategy import CarTiming, lap_count_distribution
+
+LAP = 103.0
+
+
+def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
+          unseen=True, must_stop=False, tank=105.0, leader_stops=0,
+          opening=117.0, length=1765.0):
+    """The field `laps_driven` laps in, the leader a tenth of a lap ahead."""
+    cars = []
+    for slot, place, ahead, cls in ((3, 1, 0.1, leader_class),
+                                    (7, 2, 0.0, "DTM 2026")):
+        at = laps_driven + ahead
+        laps = int(at)
+        cars.append(CarSnapshot(
+            slot_id=slot, driver=str(slot), car_class=cls, place_overall=place,
+            is_player=slot == 7, laps_completed=laps, lap_distance=(at - laps) * 4909,
+            lap_fraction_direct=at - laps, stops_completed=leader_stops
+            if slot == 3 else 0,
+            last_lap_time=-1.0 if not laps else opening if laps == 1 else LAP))
+    t = laps_driven * LAP
+    return Snapshot(
+        session_elapsed=t, session_end_time=length,
+        session_time_remaining=max(0.0, length - t), track_length=4909,
+        session_type="RACE1", green_flag=True, fuel=fuel - 2.6 * laps_driven,
+        fuel_is_reported=True, fuel_capacity=tank, fuel_capacity_from="car",
+        has_energy=False, cars=cars, source="r3e", others_fuel_unseen=unseen,
+        must_stop=must_stop, menu_adds=True)
+
+
+def drive(until: float, **kw) -> Engine:
+    eng = Engine(Config(source="r3e", log_races=False))
+    clock = SimpleNamespace(now=0.0)
+    eng.estimator.clock._clock = lambda: clock.now
+    for n in range(int(until * 10) + 1):
+        snap = frame(n / 10, **kw)
+        clock.now = snap.session_elapsed
+        eng.estimator.update(snap)
+        eng._last_snapshot = snap
+    return eng
+
+
+class TestTheLeadersStop(unittest.TestCase):
+    def basis(self, **kw):
+        return drive(5.3, **kw).estimator.estimate().leader_stops_basis
+
+    def test_a_race_on_half_a_tank_needs_none(self):
+        self.assertEqual(self.basis(), "tank")
+
+    def test_it_stays_a_guess_when_it_cannot_be_known(self):
+        self.assertEqual(self.basis(tank=40.0), "guess")       # too small
+        self.assertEqual(self.basis(leader_class="GTR 1"), "guess")
+        self.assertEqual(self.basis(unseen=False), "guess")    # LMU
+        self.assertEqual(self.basis(must_stop=True), "guess")
+
+    def test_an_obligatory_stop_that_is_made_is_behind_them(self):
+        self.assertEqual(self.basis(must_stop=True, leader_stops=1), "tank")
+
+    def test_the_count_is_sure_early(self):
+        r = drive(5.3, fuel=30.0).readout()
+        self.assertTrue(r.ok, r.status)
+        self.assertEqual(risk_label(r.plan)[0], "LAP COUNT SURE")
+
+    def test_a_needless_stop_still_counts_for_something(self):
+        me = CarTiming(lap_fraction=0.8, lap_time=100.0)
+        # The leader crosses 5 s after zero; a stop of theirs is 40 s more.
+        args = dict(now=0.0, time_remaining=995.0, me=me, sigma_leader=0.1,
+                    sigma_me=0.1, seed=1)
+        leader = dict(lap_fraction=0.0, lap_time=100.0, pit_loss=40.0)
+        sure = lap_count_distribution(leader=CarTiming(**leader), **args)
+        some = lap_count_distribution(
+            leader=CarTiming(needless_stop=0.05, **leader), **args)
+        guess = lap_count_distribution(
+            leader=CarTiming(pit_stops_uncertain=True, **leader), **args)
+        self.assertNotEqual(sure, some)
+        self.assertLess(max(sure.values()) - max(some.values()), 0.1)
+        self.assertGreater(max(some.values()), max(guess.values()))
+
+
+class TestTheOpeningLap(unittest.TestCase):
+    def test_alone_it_calls_nothing(self):
+        r = drive(1.6, fuel=30.0).readout()
+        self.assertTrue(r.ok, r.status)
+        self.assertEqual(risk_label(r.plan)[0], "LAP COUNT ESTIMATED")
+
+    def test_two_laps_are_not_enough_to_be_sure(self):
+        self.assertNotEqual(risk_label(drive(2.5, fuel=30.0).readout().plan)[0],
+                            "LAP COUNT SURE")
+
+    def test_it_is_dropped_once_there_is_another(self):
+        est = drive(4.3).estimator.estimate()
+        self.assertAlmostEqual(est.my_pace, LAP)
+        self.assertLess(est.my_sigma, 1.0)
+        self.assertEqual(est.pace_laps, 3)
+
+
+class TestLitresToAdd(unittest.TestCase):
+    def setUp(self):
+        self.r = drive(5.3, fuel=30.0).readout()
+        self.p, self.e = self.r.plan, self.r.estimate
+
+    def card(self, in_pits=False):
+        return fill_view(self.p, self.e, advice(self.p, None, 0.05, "L"), in_pits)
+
+    def test_the_card_says_add(self):
+        last = self.p.strategy.last_stop
+        card = self.card()
+        self.assertIn("add", card.title)
+        aboard = self.e.fuel - (last.crossing - self.e.my_fraction) * 2.6
+        self.assertAlmostEqual(card.value, last.fill_to - aboard, delta=0.6)
+        self.assertLess(card.value, last.fill_to)
+        self.assertEqual(card.note, "")         # "18% of tank" is a level's
+
+    def test_in_the_pits_it_is_the_level(self):
+        self.assertIn("fill to", self.card(in_pits=True).title)
+
+    def test_lmu_keeps_the_level(self):
+        self.e.menu_adds = False
+        self.assertIn("fill to", self.card().title)
+        self.assertEqual(to_add(self.p, self.e, 50.0, 1), 50.0)
+        self.assertEqual(game_setting(self.p, self.e), "")
+
+    def test_the_games_setting(self):
+        self.assertEqual(game_setting(self.p, self.e), "NORMAL")
+        self.assertEqual(game_setting(self.p, self.e, in_pits=True), "")
+        self.p.pace_proven = False
+        self.assertEqual(game_setting(self.p, self.e), "SAFE")
+
+    def test_none_without_a_stop(self):
+        r = drive(5.3, fuel=60.0).readout()
+        self.assertEqual(r.plan.strategy.stops_left, 0)
+        self.assertEqual(game_setting(r.plan, r.estimate), "")
+
+
+class TestFinishView(unittest.TestCase):
+    def test_one_class(self):
+        self.assertEqual(finish_view(Estimate(my_place=3, field_size=24)),
+                         Finish("P3", "of 24", 3))
+        self.assertEqual(finish_view(Estimate(my_place=4, field_size=24)).trophy, 0)
+        # They left: never "P5 of 3".
+        self.assertEqual(finish_view(Estimate(my_place=5, field_size=3)).line, "")
+
+    def test_your_class_is_the_race_you_were_in(self):
+        self.assertEqual(
+            finish_view(Estimate(my_place=14, my_class_place=2, classes=3,
+                                 my_class="LMGT3")),
+            Finish("P2", "in LMGT3  -  P14 overall", 2))
+
+    def test_no_cup_for_qualifying(self):
+        self.assertEqual(finish_view(Estimate(my_place=1, field_size=9), False),
+                         Finish("P1", "of 9", 0))
+
+    def test_no_place_no_claim(self):
+        self.assertEqual(finish_view(Estimate()), Finish())
+
+    def test_the_place_in_class_is_counted_when_not_given(self):
+        est = Estimate(my_class="B")
+        cars = [CarSnapshot(slot_id=i, driver="", car_class=c, place_overall=i)
+                for i, c in enumerate("ABAB", 1)]
+        Estimator._place_in_class(est, Snapshot(cars=cars), cars[3])
+        self.assertEqual((est.my_class_place, est.class_size, est.field_size,
+                          est.classes), (2, 2, 4, 2))
+
+
+class TestFinishScreen(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from lmufuel import ui
+        try:
+            cfg = Config(source="rest", log_races=False)
+            cfg.window_w, cfg.window_h = 1024, 600
+            cls.app = ui.Overlay(cfg, stop_in=1, autostart=False, fullscreen=True)
+        except tk.TclError as exc:
+            raise unittest.SkipTest(f"no display: {exc}")
+        cls.app.geometry("1024x600")
+        cls.app.update()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app.engine.close()
+        cls.app.destroy()
+
+    def show(self, **kw):
+        self.app._render(Readout(ok=False, status=FINISHED, estimate=Estimate(**kw),
+                                 snapshot=Snapshot(session_type="RACE1")))
+        self.app.update()
+        return self.app.finish
+
+    def test_a_cup_for_the_podium_only(self):
+        self.assertEqual(len(self.show(my_place=2, field_size=9).find_withtag("cup")), 1)
+        c = self.show(my_place=4, field_size=9)
+        self.assertEqual(len(c.find_withtag("cup")), 0)
+        self.assertEqual(c.itemcget("place", "text"), "P4")
+
+    def test_it_is_symmetrical_and_fits(self):
+        for kw in (dict(my_place=1, field_size=24), dict(my_place=12, field_size=24),
+                   dict(my_place=31, my_class_place=3, classes=3, my_class="LMGT3")):
+            c = self.show(**kw)
+            w, h = c.winfo_width(), c.winfo_height()
+            x0, y0, x1, y1 = c.bbox("chequer")
+            self.assertLessEqual(abs(x0 - (w - x1)), 2)
+            self.assertLessEqual(abs(y0 - (h - y1)), 2)
+            for tag in ("cup", "place", "line"):
+                box = c.bbox(tag)
+                if box:
+                    self.assertLessEqual(abs(box[0] + box[2] - w), 3, tag)
+                    self.assertGreater(box[0], 0)
+
+    def test_the_cup_is_a_whole_picture(self):
+        from lmufuel.ui import CUP
+        self.assertEqual({len(row) for row in CUP}, {13})
+
+    def test_it_goes_when_the_next_race_comes(self):
+        self.show(my_place=1)
+        self.app._render(Readout(ok=False, status="waiting for fuel per lap"))
+        self.app.update()
+        self.assertFalse(self.app.finish.winfo_ismapped())
+
+
+if __name__ == "__main__":
+    unittest.main()

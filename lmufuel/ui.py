@@ -24,9 +24,11 @@ from . import __version__
 from .app import FINISHED, Engine, Readout
 from .config import Config
 from .energy import stint_limit
+from .model import ends_on_the_clock
 from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, fill_percent,
                      fill_beside, fill_unit, fill_view, fuel_laps_text,
+                     finish_view, game_setting, to_add,
                      goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
@@ -369,6 +371,42 @@ CAR = (
     "         GGGGGGG                              GGGGGGG          ",
     "          GGGGG                                GGGGG           ",
 )
+
+
+# The cup on the finish screen, its left half: the right one is its mirror
+# image. L the light on it, M the metal, D its dark side.
+CUP = (
+    "   DDDDDDDDDD",
+    "   LLLLLLLLLL",
+    "MMMMMMMMMMMMM",
+    "MMMMMLLMMMMMM",
+    "MM  MLLMMMMMM",
+    "MM  MLLMMMMMM",
+    "MM  MLLMMMMMM",
+    "MM  MLLMMMMMM",
+    " MM MMLLMMMMM",
+    " MMMMMLLMMMMM",
+    "  MMMMMLMMMMM",
+    "     MMLLMMMM",
+    "      MMLMMMM",
+    "       MMMMMM",
+    "        MMMMM",
+    "         MMMM",
+    "          DDD",
+    "          MMM",
+    "          MMM",
+    "          MMM",
+    "         MMMM",
+    "        MMMMM",
+    "      LLLLLLL",
+    "      MMMMMMM",
+    "     DDDDDDDD",
+    "     DDDDDDDD",
+)
+# Gold, silver, bronze: the light, the metal, the dark side.
+METALS = {1: ("#fff0b0", "#f4c430", "#b98a12"),
+          2: ("#ffffff", "#c3ccd6", "#8792a0"),
+          3: ("#f6c59b", "#cd8245", "#8f5423")}
 
 
 # Drawn by tools/icon.py.
@@ -848,11 +886,84 @@ class Overlay(tk.Tk):
         self.wait_pills = tk.Frame(box, bg=PANEL)
         self.wait_pills.pack(pady=self._pad(10, 0))
         self._wait_missing = None
+        # The finish screen, over all of it, once the flag has been taken.
+        self.finish = tk.Canvas(card, bg=PANEL, highlightthickness=0, bd=0)
+        self._finish_view = None
+        self.finish.bind("<Configure>", lambda e: self._draw_finish())
 
-    def _set_waiting(self, status: str) -> None:
+    def _set_finish(self, view) -> None:
+        """Show the finish screen for `view`, or take it away (None)."""
+        if view == self._finish_view:
+            return
+        self._finish_view = view
+        if view is None:
+            self.finish.place_forget()
+            return
+        self.finish.place(x=0, y=0, relwidth=1, relheight=1)
+        self._draw_finish()
+
+    def _cup(self, metal: int, unit: int) -> tk.PhotoImage:
+        """The cup, `unit` pixels a square."""
+        colour = dict(zip("LMD", METALS[metal]), **{" ": PANEL})
+        cup = tk.PhotoImage(master=self, width=2 * len(CUP[0]) * unit,
+                            height=len(CUP) * unit)
+        cup.put(" ".join("{" + " ".join(
+            colour[ch] for ch in row + row[::-1] for _ in range(unit)) + "}"
+            for row in CUP for _ in range(unit)))
+        return cup
+
+    def _draw_finish(self) -> None:
+        """A chequered band above and below; between them the cup for a place
+        on the podium, your place, and what it is a place in. Drawn once, and
+        again only when the place or the window changes."""
+        view, c = self._finish_view, self.finish
+        w, h = c.winfo_width(), c.winfo_height()
+        if view is None or w <= 1 or h <= 1:
+            return
+        c.delete("all")
+        # Whole squares, an odd number of them, so both ends look the same.
+        sq = max(4, round(24 * self.ui_scale))
+        n = w // sq
+        n -= 1 - n % 2
+        x0 = (w - n * sq) // 2
+        for top in (x0, h - x0 - 2 * sq):
+            for i in range(n):
+                for j in range(2):
+                    # The lower band is the upper one's mirror image.
+                    if (i + (j if top == x0 else 1 - j)) % 2 == 0:
+                        c.create_rectangle(
+                            x0 + i * sq, top + j * sq, x0 + (i + 1) * sq,
+                            top + (j + 1) * sq, fill=FG, outline="",
+                            tags="chequer")
+        big, small = self.f_goal, self.f_title
+        room = h - 2 * (x0 + 2 * sq)
+        parts = []                      # (height, draw at this y)
+        if view.trophy:
+            unit = max(1, int(0.44 * room / len(CUP)))
+            self._cup_image = self._cup(view.trophy, unit)
+            parts.append((self._cup_image.height(), lambda y: c.create_image(
+                w // 2, y, image=self._cup_image, anchor="n", tags="cup")))
+
+        def words(text, f, colour, tag):
+            cap = self._cap_height(f)
+            parts.append((cap, lambda y: c.create_text(
+                w // 2, caps_top(f, y + cap / 2), text=caps(text), font=f,
+                fill=colour, anchor="n", tags=tag)))
+
+        colour = METALS[view.trophy][1] if view.trophy else FG
+        words(view.place or "finished", big, colour, "place")
+        words(view.line or "chequered flag", small, DIM, "line")
+        gap = round(0.055 * room)
+        y = (h - sum(p[0] for p in parts) - gap * (len(parts) - 1)) // 2
+        for height, draw in parts:
+            draw(y)
+            y += height + gap
+
+    def _set_waiting(self, status: str, finish=None) -> None:
         """WAITING, and for what: each thing still missing as a pill."""
         text = (status or "").strip()
         missing = ()
+        self._set_finish(finish)
         self.lbl_wait.config(text="FINISHED" if text == FINISHED else "WAITING")
         if text == FINISHED:
             text = "chequered flag"
@@ -1284,17 +1395,22 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=ON_COLOUR if text else colour,
                      bg=colour if text else PANEL)
 
-    def _set_ratio(self, e, plan=None) -> None:
+    def _set_ratio(self, e, plan=None, in_pits: bool = False) -> None:
         """Only when there is something to do about it: the ratio to set at
         the next stop when the menu's is too low for fuel to outlast energy.
         The measured one is in the console."""
         raise_to = ratio_advice(plan, e) if e is not None and plan is not None else None
-        self._pill(self.lbl_ratio, "" if raise_to is None else
-                   f"SET RATIO {raise_to:.2f}", WARN)
+        # A car without a ratio has the place for the game's own setting.
+        setting = (game_setting(plan, e, in_pits)
+                   if e is not None and plan is not None else "")
+        self._pill(self.lbl_ratio, f"SET RATIO {raise_to:.2f}"
+                   if raise_to is not None else
+                   f"SET {setting}" if setting else "",
+                   WARN if raise_to is not None else SAFE)
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
-        self._set_ratio(r.estimate, r.plan if r.ok else None)
+        self._set_ratio(r.estimate, r.plan if r.ok else None, r.pit_stop)
         self._set_tyres(r)
         value, caption, damaged = repair_tile(r.snapshot)
         self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)
@@ -1323,7 +1439,7 @@ class Overlay(tk.Tk):
             return f"{value} L", ""
         return f"{value}%", "OF TANK " if "TANK" in unit else "VE "
 
-    def _blank(self, status: str) -> None:
+    def _blank(self, status: str, finish=None) -> None:
         """Nothing worth showing yet: dashes everywhere, and why."""
         self._show_split(False)
         self.lbl_context.config(text="")
@@ -1333,7 +1449,7 @@ class Overlay(tk.Tk):
         self.lbl_fill_laps.say("")
         self.lbl_litres.config(text="")
         self._pill(self.lbl_risk, "", DIM)
-        self._set_waiting(status)
+        self._set_waiting(status, finish)
         self._show_live(False)
         self._set_tile(self.tile_laps, "--", FLAG_CAPTION, DIM)
         self._set_tile(self.tile_stay, "--", STOP_NOW, DIM)
@@ -1344,7 +1460,10 @@ class Overlay(tk.Tk):
     def _render(self, r: Readout) -> None:
         self._set_lane(r)
         if not r.ok or r.plan is None:
-            self._blank(r.status)
+            self._blank(r.status, finish_view(
+                r.estimate, r.snapshot is None
+                or not ends_on_the_clock(r.snapshot.session_type))
+                if r.status == FINISHED else None)
             # While waiting, the source is worth knowing; once live it is not.
             self._set_status(r.alert or (
                 "" if r.status == FINISHED else r.source))
@@ -1430,7 +1549,10 @@ class Overlay(tk.Tk):
         value = g.flat_fill[0] if g is not None and g.flat_fill else p.fill_to
         when = ("if you stop now" if p.laps_before_stop <= 1 else
                 f"if you stop lap {lap_number(e, p.laps_before_stop)}")
-        level, of = self._with_unit(fill_percent(value), e)
+        level, of = self._with_unit(fill_percent(
+            to_add(p, e, value, p.laps_before_stop)), e)
+        if getattr(e, "menu_adds", False):
+            level = f"+{level}"                 # to add, not to fill to
         if stop_now_is_safe(p, e) and "TANK" not in of:     # that has no room
             when += " (safe)"
         self._set_tile(self.tile_stay, level, of + when, FG)
@@ -1868,7 +1990,8 @@ def pill_colour(plan) -> str:
         if getattr(plan, "or_laps", 0):
             return RISKY                             # LAP 27 OR 28
         # MAYBE ONE LAP LESS is no risk, but not sure either.
-        return DIM if one_less_likely(plan) else SAFE
+        return SAFE if (getattr(plan, "pace_proven", True)
+                        and not one_less_likely(plan)) else DIM
     if extra_lap_aboard(plan) and not getattr(plan, "or_laps", 0):
         return SAFE                                  # EXTRA LAP COVERED
     # An extra lap is on the cards: red only if the tank cannot carry it.

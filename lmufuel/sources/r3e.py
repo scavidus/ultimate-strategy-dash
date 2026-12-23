@@ -32,6 +32,7 @@ GREEN, CHECKERED = 5, 6       # session_phase
 TIME_BASED, LAP_BASED, TIME_AND_LAP = 0, 1, 2
 FRONT_TYRES, REAR_TYRES = 4, 5    # pit_menu_state indices
 FINISHED = 1                  # finish_status
+WINDOW_CLOSED, WINDOW_COMPLETED = 1, 4    # pit_window_status: 0 is no window
 
 STEAM_DATA = os.path.join(
     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
@@ -123,7 +124,10 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         clock_raw={"phase": int(s.session_phase), "format": fmt,
                    "remaining": round(remaining, 2), "duration": duration,
                    "laps": int(s.number_of_laps),
-                   "fuel_use": int(s.fuel_use_active)},
+                   "fuel_use": int(s.fuel_use_active),
+                   # To check `must_stop` against a race that has one.
+                   "window": [int(s.pit_window_status), int(s.pit_window_start),
+                              int(s.pit_window_end)]},
         max_laps=(int(s.number_of_laps) if fmt == LAP_BASED
                   and s.number_of_laps > 0 else 0),
         laps_after_clock=1 if fmt == TIME_AND_LAP else 0,
@@ -139,6 +143,10 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         virtual_energy=energy,
         has_energy=energy is not None,
         pit_menu_tyres=tyres_marked(s.pit_menu_state),
+        must_stop=(WINDOW_CLOSED <= int(s.pit_window_status) <= WINDOW_COMPLETED
+                   and int(s.pit_window_end) > 0),
+        others_fuel_unseen=True,
+        menu_adds=True,
         cars=cars,
         source="r3e",
     )

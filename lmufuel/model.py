@@ -131,6 +131,12 @@ class Snapshot:
     # Tyres the pit menu is set to change at the next stop, 0-4. None when the
     # menu could not be read; no tyres are planned then.
     pit_menu_tyres: Optional[int] = None
+    # The race obliges everybody to stop once (RaceRoom's pit window).
+    must_stop: bool = False
+    # Nobody else's fuel is served, though every car's stops are (RaceRoom).
+    others_fuel_unseen: bool = False
+    # The pit menu asks for the litres to ADD, not the level to fill to.
+    menu_adds: bool = False
     # Seconds the game says repairing the car's damage takes, 0 when there is
     # none, None when it does not say. Fixed time, random crew delay excluded.
     repair_seconds: Optional[float] = None

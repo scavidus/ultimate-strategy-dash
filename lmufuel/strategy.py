@@ -44,6 +44,9 @@ class CarTiming:
     # and one measured just past it only a splash.
     other_stops: Optional[int] = None
     other_pit_loss: Optional[float] = None
+    # The chance of one stop more than they need, when their tank is known to
+    # reach the flag. Not zero: a car can always start short or be hit.
+    needless_stop: float = 0.0
     # What cannot be seen of another car's stop. `pit_loss` holds half of
     # `tyre_time`; the odds give it all or none of it. `pit_loss_sigma` is
     # for a fill nobody could work out.
@@ -369,6 +372,9 @@ class StopPlan:
     # False when the flag is still too far off for lap-time scatter to say
     # anything useful - and simulating it would cost more than it is worth.
     lap_probabilities: dict[int, float] = field(default_factory=dict)
+    # False while the pace rests on too few laps to call any count sure,
+    # whatever the odds make of them. Set by the engine.
+    pace_proven: bool = True
     recommended_laps: int = 0      # laps covered at the configured confidence
     recommended_add: float = 0.0
     confidence: float = 0.0
@@ -773,12 +779,17 @@ def _laps_for(car: CarTiming, time_remaining: float) -> int:
 
 def _other_delays(car: CarTiming, laps: int) -> Optional[dict[int, float]]:
     """The stops of the coin flip's other side; None when there is none."""
-    if not car.pit_stops_uncertain:
+    if not car.pit_stops_uncertain and car.needless_stop <= 0:
         return None
     stops = (car.pit_stops_remaining + 1 if car.other_stops is None
              else car.other_stops)
     loss = car.pit_loss if car.other_pit_loss is None else car.other_pit_loss
     return spread_stop_delays(stops, loss, laps)
+
+
+def _other_chance(car: CarTiming) -> float:
+    """How often the odds take that other side."""
+    return 0.5 if car.pit_stops_uncertain else car.needless_stop
 
 
 def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
@@ -863,7 +874,7 @@ def lap_count_distribution(
 
     counts: dict[int, int] = {}
     for _ in range(runs):
-        delays = one_more if one_more is not None and rng.random() < 0.5 \
+        delays = one_more if one_more is not None and rng.random() < _other_chance(leader) \
             else leader_delays
         # One draw per car per run: the same lane is the same lane at every
         # stop, and it is the figure that is uncertain, not each visit.
@@ -888,7 +899,7 @@ def lap_count_distribution(
         leader_finish = zero_hour if on_the_clock else t
         best = None if i_am_leader else (leader.laps_done + lap, t)
         for car, planned, other in field:
-            flip = other is not None and rng.random() < 0.5
+            flip = other is not None and rng.random() < _other_chance(car)
             jitter = unseen(car, flip) + (
                 rng.gauss(0.0, sigma_pit_loss) if sigma_pit_loss > 0 else 0.0)
             theirs = _first_after(now, car, zero_hour,
@@ -1155,7 +1166,14 @@ def plan_stop(
     else:
         dist = {}
 
-    p_extra = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
+    def extra_chance() -> float:
+        p = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
+        # A stop the leader has no need for is put in at a guessed chance: a
+        # run or three in 1500 of it is no finding, and the pill flipped
+        # between SURE and UNLIKELY on them. Every other chance counts.
+        return 0.0 if leader.needless_stop > 0 and p <= 0.002 else p
+
+    p_extra = extra_chance()
     # The rule: ANY chance of an extra lap, and the recommended load covers
     # it. Running dry on the last lap is the one outcome this app exists to
     # prevent, and it is never worth the few seconds of pit time the extra
@@ -1191,7 +1209,7 @@ def plan_stop(
                                       fuel_at_stop, settings)
             add_less, _, _ = _add_for(max(laps_to_flag - 1, laps_before_stop),
                                       laps_before_stop, fuel_at_stop, settings)
-            p_extra = sum(prob for laps, prob in dist.items() if laps > laps_to_flag)
+            p_extra = extra_chance()
             rec_laps = max(laps_to_flag + (1 if p_extra > 0.0 else 0),
                            laps_at_confidence(dist, confidence) if dist else 0,
                            cover_laps)
