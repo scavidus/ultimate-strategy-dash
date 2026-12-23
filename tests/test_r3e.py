@@ -95,6 +95,12 @@ class TestThePitWindow(unittest.TestCase):
         self.assertEqual(self.snap(served=1).stop_tyres, 4)
         self.assertIsNone(self.snap(served=-1).stop_tyres)
 
+    def test_the_games_count_in_the_box(self):
+        self.assertAlmostEqual(self.snap(
+            pit_state=3, pit_total_duration=22.8, pit_elapsed_time=4.0).box_left, 18.8, 4)
+        self.assertIsNone(self.snap(
+            pit_state=2, pit_total_duration=-1.0, pit_elapsed_time=-1.0).box_left)
+
     def test_the_tyres_being_changed(self):
         for action, axles in ((-1, ()), (0, ()), (8, ()), (16, ("front",)),
                               (8 + 16 + 32, ("front", "rear"))):

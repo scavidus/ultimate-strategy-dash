@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.6.0.** What changed in each version:
+**Version 8.6.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -175,7 +175,7 @@ The window is laid out for a glance on a straight, top to bottom:
    On the lap itself it reads `PIT THIS LAP`; in the pits it counts the stop
    down; with no stop left it is the distance to the flag.
    **Before the start** it is planned on your burn from earlier races there, or
-   the built-in one, and says `FROM EARLIER RACES` until a lap is measured. At
+   the built-in one, and says `BURN FROM EARLIER RACES` until a lap is measured. At
    a track you never raced it takes the burn the game itself expects, and says
    `GAME'S ESTIMATE`.
    Over the next five laps that burn fades out, at once if you are saving.
@@ -983,9 +983,8 @@ leader's next crossing` on the top line while it does.
 
 ## Limits worth knowing
 
-- RaceRoom has been through two races with a stop. A tyre change is unchecked,
-  and with it how the dash sees that an obligatory stop counted. The
-  lane and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
+- RaceRoom has been through three races with a stop, one of them with tyres.
+  Two tyres are timed, four are not: that time and the lane it starts from are LMU's. See [RaceRoom](#raceroom).
 - The lane loss is still worked out from the lane's length, not measured.
   On the one stop there is data for, the model charged ~47s where the in-lap
   and out-lap together actually cost ~27s. Measuring it from your own stops

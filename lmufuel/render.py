@@ -238,7 +238,7 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     notes = []
     if getattr(est, "burn_from_earlier", False):
         # Nothing to drive to yet: the target would be last time's burn.
-        notes, most = ["from earlier races"], ""
+        notes, most = ["burn from earlier races"], ""
     elif getattr(est, "burn_from_game", False):
         notes, most = ["game's estimate"], ""
     if g.stops_left > 1:

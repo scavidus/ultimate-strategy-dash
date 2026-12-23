@@ -250,6 +250,27 @@ class TestThePitWindow(unittest.TestCase):
         r = self.plan(6.3, fuel=60.0, window=None)
         self.assertEqual((r.tyre_count, r.tyres_from), (0, "unread"))
 
+    def test_two_tyres_take_what_raceroom_takes(self):
+        eng = drive(6.3, fuel=60.0, window=self.WINDOW, length=1800.0)
+        self.assertEqual(eng.tyre_time_for(2)[0], 15.0)
+        eng._last_snapshot.source = "rest"
+        self.assertEqual(eng.tyre_time_for(2)[0], eng.cfg.tyre_change_time_two)
+
+    def test_the_box_time_is_the_games(self):
+        eng = drive(6.3, fuel=60.0, window=self.WINDOW, length=1800.0)
+        eng.readout()
+        snap = frame(6.35, fuel=60.0, window=self.WINDOW, length=1800.0, in_pits=True)
+        snap.box_left = 11.5
+        eng.estimator.update(snap)
+        eng._last_snapshot = snap
+        r = eng.readout()
+        self.assertEqual((r.box_state, r.box_seconds), ("left", 11.5))
+
+    def test_the_words_say_it_is_the_burn(self):
+        r = self.plan(fuel=60.0)
+        r.estimate.burn_from_earlier = True
+        self.assertIn("burn from earlier races", goal_view(r.plan, r.estimate).note)
+
     def test_dry_before_it_opens_is_said(self):
         p = self.plan(fuel=11.0).plan
         self.assertTrue(any("before the pit window opens" in a for a in p.alerts))

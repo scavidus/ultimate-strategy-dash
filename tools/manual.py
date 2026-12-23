@@ -188,7 +188,7 @@ def installing(pdf: Pdf) -> None:
     pdf.para(
         "Start it any time; on the grid is fine. At a track it knows the burn "
         "for, yours from an earlier race or a built-in one, the plan is there "
-        "at once. It says FROM EARLIER RACES until your own first full lap "
+        "at once. It says BURN FROM EARLIER RACES until your own first full lap "
         "has been measured. Your own laps then take over step by step, "
         "completely by the sixth, or at once when you are saving:")
     shot(pdf, "manual-grid.png",

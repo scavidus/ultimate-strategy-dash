@@ -36,6 +36,7 @@ WINDOW_CLOSED, WINDOW_COMPLETED = 1, 4    # pit_window_status: 0 is no window
 # pitstop_status: two or four tyres still to be changed, served; -1 no such stop
 TYRES_OWED, STOP_SERVED = {0: 2, 1: 4}, 2
 FRONTS_ON, REARS_ON = 16, 32  # pit_action bits
+IN_THE_BOX = 3                # pit_state
 
 STEAM_DATA = os.path.join(
     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
@@ -162,6 +163,9 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         stop_served=(True if served == STOP_SERVED or status == WINDOW_COMPLETED
                      else False if served >= 0 else None),
         stop_tyres=TYRES_OWED.get(served) if must_stop else None,
+        box_left=(max(0.0, float(s.pit_total_duration - s.pit_elapsed_time))
+                  if s.pit_state == IN_THE_BOX and s.pit_total_duration > 0
+                  and s.pit_elapsed_time >= 0 else None),
         axles_in_hand=tuple(name for name, bit in (("front", FRONTS_ON),
                                                    ("rear", REARS_ON))
                             if s.pit_action > 0 and s.pit_action & bit),

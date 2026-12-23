@@ -81,7 +81,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   961 tests. UI tests need a display and skip without one.
+tests/                   965 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -841,8 +841,10 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   (`Estimator._note_obligatory_stop`): the game's word (`pitstop_status` 2 or window
   4), or enough axles in `pit_action` inside the window. Window 3 is only
   "stopped": that stop was fuel alone, and P23 became P26 after the flag, as a 90 s
-  penalty would do. `clock_raw["served"]` and `["action"]` log both: neither
-  has been seen with tyres yet. No source says whether the lane or the box
+  penalty would do. Seen
+  working in the next race (log 221332): `pitstop_status` 0 on the grid, 2 with
+  window 4 as the car was let go after 13.0 L and the fronts. Fuel first, 2 s, then
+  13 s of tyres. `pit_total_duration` is the whole stop, known in the box only. No source says whether the lane or the box
   has to be inside the window, so both are.
   - SET NORMAL (8.5.0) went after that race: Normal added 21.2 L, 3.5 laps too
     many. Do not bring a game setting back; the menu takes litres.

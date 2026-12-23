@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.6.1 — 2026-12-23
+
+After the first RaceRoom race with a stop that counted:
+
+- **Two tyres take 15 seconds in RaceRoom**, not LMU's 5. Measured there.
+- **The time left in the box is the game's own count** in RaceRoom.
+- **BURN FROM EARLIER RACES** says what is from earlier races. It stood next to
+  the window's opening lap and read as if that was.
+
 ## 8.6.0 — 2026-12-23
 
 RaceRoom's obligatory pit window is in the plan:

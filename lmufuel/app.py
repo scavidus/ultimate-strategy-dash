@@ -151,6 +151,10 @@ PROVEN_LAPS = 3
 # not measured: small enough that a clear margin reads as sure, large enough
 # that one which such a stop would turn into an extra lap does not.
 NEEDLESS_STOP = 0.05
+# What two tyres add to a RaceRoom stop, seconds. By the game's own totals at
+# Zandvoort (23 Dec 2026): 22.8 s with 13.0 L and the fronts, 9.8 s with 21.2 L
+# alone. The change itself is 13 s, and 2 s go by between the hose and the gun.
+R3E_TWO_TYRES = 15.0
 
 
 def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
@@ -516,6 +520,9 @@ class Engine:
         if count <= 0:
             return 0.0, ""
         if count <= 2:
+            snap = self._last_snapshot
+            if snap is not None and snap.source == "r3e":
+                return R3E_TWO_TYRES, f"{R3E_TWO_TYRES:.0f}s measured"
             t = self.cfg.tyre_change_time_two
             return t, f"{t:.0f}s config"
         return self.tyre_time()
@@ -566,6 +573,8 @@ class Engine:
         if not r.pit_stop or r.plan is None or me is None:
             self._stop_clock.reset()
             return "", 0.0
+        if snap.box_left is not None:           # the game's own count
+            return "left", snap.box_left
         repair = snap.repair_booked
         work = max(self.cfg.other_service_time, self.tyre_time_for(tyres)[0])
         return self._stop_clock.update(
