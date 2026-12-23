@@ -31,6 +31,7 @@ class StartFuel:
     aboard: Optional[float] = None  # in the tank now
     full: bool = False              # the race takes more than a tank
     window: Optional[tuple[int, int]] = None    # of an obligatory stop, minutes
+    min_stop: float = 0.0           # of that stop, seconds in the pit lane
     burn: float = 0.0
     burn_from: str = ""             # "earlier" or "game"
     from_practice: bool = False     # the lap times: no race there yet
@@ -54,18 +55,19 @@ def start_fuel(*, duration: float, burn: float, pace: float, leader: CarTiming,
         now=0.0, time_remaining=duration, leader=leader,
         me=CarTiming(0.0, pace), fuel_now=capacity, settings=settings,
         pit_window=window, mc_runs=mc_runs, seed=1)
-    lane = settings.pit_lane_fuel if window else 0.0
+    # Nothing extra for the pit lane: the lap in and the lap out took what two
+    # others do, in both races at Zandvoort where it could be measured.
     likely = plan.laps_to_flag + laps_after_clock
     safe = max(likely, plan.recommended_laps + laps_after_clock)
     kw = dict(laps=likely, aboard=aboard, burn=burn, burn_from=burn_from,
-              minutes=round(duration / 60.0),
+              minutes=round(duration / 60.0), min_stop=settings.min_stop,
               window=window and (round(window[0] / 60), round(window[1] / 60)))
-    if likely * burn + lane + settings.finish_reserve > capacity:
+    if likely * burn + settings.finish_reserve > capacity:
         return StartFuel(math.floor(capacity), covered=int(capacity / burn),
                          enough=math.floor(capacity), full=True, **kw)
     # An extra lap the tank cannot hold is not covered: say what it does.
-    while safe > likely and safe * burn + lane + settings.finish_reserve > capacity:
+    while safe > likely and safe * burn + settings.finish_reserve > capacity:
         safe -= 1
     return StartFuel(
-        min(math.ceil(safe * burn + lane + settings.reserve), math.floor(capacity)),
-        covered=safe, enough=safe * burn + lane + settings.finish_reserve, **kw)
+        min(math.ceil(safe * burn + settings.reserve), math.floor(capacity)),
+        covered=safe, enough=safe * burn + settings.finish_reserve, **kw)

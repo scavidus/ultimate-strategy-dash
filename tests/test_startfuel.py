@@ -39,8 +39,8 @@ class TestTheFigure(unittest.TestCase):
     def test_the_race_it_was_built_after(self):
         f = engine().start_fuel()
         # 13 laps in both races there, and one more might have come.
-        self.assertEqual((f.litres, f.laps, f.covered), (34, 13, 14))
-        self.assertTrue(f.tank_is_enough)       # 33.3 L: less of the reserve
+        self.assertEqual((f.litres, f.laps, f.covered), (33, 13, 14))
+        self.assertTrue(f.tank_is_enough)       # 33.3 L
         self.assertFalse(engine(setup(fuel=20.0)).start_fuel().tank_is_enough)
 
     def test_never_a_made_up_figure(self):
@@ -62,6 +62,13 @@ class TestTheFigure(unittest.TestCase):
         self.assertGreaterEqual(f.litres, 13 * 2.27)
         self.assertFalse(any("tyres" in words for words, _ in start_lines(f)))
 
+    def test_a_minimum_stop_is_said(self):
+        f = engine(setup(min_stop=40.0)).start_fuel()
+        self.assertEqual(f.litres, 33)
+        self.assertIn(("then change tyres only - window 5 to 15 min, minimum 40 s",
+                       "dim"), start_lines(f))
+        self.assertIsNotNone(engine(setup(min_stop=40.0, pit_window=None)).start_fuel())
+
     def test_time_and_a_lap(self):
         self.assertEqual(engine(setup(laps_after_clock=1)).start_fuel().laps, 14)
 
@@ -71,6 +78,43 @@ class TestTheFigure(unittest.TestCase):
         eng.source.setup = None
         self.assertIsNone(eng.start_fuel())
         self.assertFalse(eng.setting_up)
+
+
+class TestOnTheGrid(unittest.TestCase):
+    """A plan before a lap is driven, by the lap times of earlier races."""
+
+    def grid(self, at=0.0, pace=True, unseen=True, **kw):
+        eng = Engine(Config(source="r3e", log_races=False))
+        eng.learned.note_normal_burn("X|DTM 2026|L", 2.6, new=True)
+        if pace:
+            eng.learned.note_race_pace("X|DTM 2026", 103.0, new=True)
+            eng.learned.note_race_pace("X|DTM 2026|leader", 102.0, new=True)
+        for n in range(int(at * 10) + 1):
+            snap = frame(n / 10, window=(300.0, 900.0), length=1200.0,
+                         fuel=60.0, unseen=unseen, **kw)
+            snap.track_name = "X"
+            eng.estimator.update(snap)
+            eng._last_snapshot = snap
+        return eng
+
+    def test_there_is_a_plan(self):
+        r = self.grid().readout()
+        self.assertTrue(r.ok, r.status)
+        self.assertEqual((r.estimate.my_pace, r.estimate.leader_pace), (103.0, 102.0))
+        self.assertEqual(r.estimate.leader_stops_basis, "obliged")
+        self.assertTrue(r.plan.tank_does)
+        self.assertEqual(r.plan.laps_to_flag, 12)
+
+    def test_the_opening_lap_does_not_replace_it(self):
+        est = self.grid(1.5).readout().estimate
+        self.assertEqual((est.my_pace, est.leader_pace), (103.0, 102.0))
+        est = self.grid(3.5).readout().estimate
+        self.assertFalse(est.pace_from_earlier)
+
+    def test_never_a_made_up_one(self):
+        self.assertIn("your lap time", self.grid(pace=False).readout().status)
+        self.assertFalse(self.grid(unseen=False).readout().ok)      # LMU
+        self.assertFalse(self.grid(leader_class="GTR 1").readout().ok)
 
 
 class TestFromPractice(unittest.TestCase):
@@ -140,6 +184,7 @@ class TestReadingTheScreen(unittest.TestCase):
                      session_length_format=0, session_time_duration=1200.0,
                      session_time_remaining=1200.0, pit_window_status=1,
                      pit_window_start=5, pit_window_end=15, num_cars=0,
+                     pit_min_duration_total=40.0, pit_min_duration_left=-1.0,
                      fuel_left=33.32, fuel_capacity=105.0, fuel_per_lap=2.166,
                      fuel_use_active=1, virtual_energy_capacity=-1.0)
         for k, v in {**given, **kw}.items():
@@ -154,6 +199,9 @@ class TestReadingTheScreen(unittest.TestCase):
         got = setup_from(self.memory(), {13571: CLASS})
         self.assertEqual((got.track_name, got.car_class, got.duration, got.pit_window),
                          (TRACK, CLASS, 1200.0, (300.0, 900.0)))
+        self.assertEqual(got.min_stop, 40.0)
+        self.assertEqual(setup_from(
+            self.memory(pit_min_duration_total=-1.0), {}).min_stop, 0.0)
         self.assertIsNone(setup_from(self.memory(pit_window_end=-1), {}).pit_window)
 
     def test_anything_else_is_not_it(self):
@@ -181,7 +229,7 @@ class TestTheScreen(unittest.TestCase):
 
     def test_in_the_middle_and_it_fits(self):
         for s in (setup(), setup(fuel=20.0), setup(duration=7200.0),
-                  setup(pit_window=None), None):
+                  setup(pit_window=None), setup(min_stop=120.0), None):
             eng = engine(s)
             if s is None:                       # the longest words there are
                 eng = TestFromPractice().practice(burn=False)
@@ -197,7 +245,7 @@ class TestTheScreen(unittest.TestCase):
 
     def test_the_words(self):
         c = self.show(engine())
-        self.assertEqual(c.itemcget("litres", "text"), "34")
+        self.assertEqual(c.itemcget("litres", "text"), "33")
         self.assertEqual(c.itemcget("line1", "text"), "33.3 L IN THE TANK - ENOUGH")
         self.assertEqual(c.itemcget("line1", "fill"), SAFE)
         self.assertEqual(c.itemcget("line2", "fill"), DIM)

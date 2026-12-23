@@ -1120,7 +1120,8 @@ class Overlay(tk.Tk):
                          - int(4 * self.ui_scale))      # on one baseline
 
     def _set_goal(self, goal) -> None:
-        colour = {"save": STRAT, "good": SAFE, "bad": BAD}.get(goal.tone, FG)
+        colour = {"save": STRAT, "good": SAFE, "bad": BAD,
+                  "wait": WARN}.get(goal.tone, FG)
         self.lbl_goal.config(text=goal.title, fg=colour)
         big = (self.f_goal_text if goal.text else self.f_goal_narrow
                if len(goal.number) > 4 else self.f_goal)

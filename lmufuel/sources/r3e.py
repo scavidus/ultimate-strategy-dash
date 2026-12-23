@@ -141,7 +141,9 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
                    "fuel_use": int(s.fuel_use_active),
                    # `served` has not been seen in a race yet: here to check.
                    "window": [status, int(s.pit_window_start), end],
-                   "served": served, "action": int(s.pit_action)},
+                   "served": served, "action": int(s.pit_action),
+                   "min_stop": [round(float(s.pit_min_duration_total), 1),
+                                round(float(s.pit_min_duration_left), 1)]},
         max_laps=(int(s.number_of_laps) if fmt == LAP_BASED
                   and s.number_of_laps > 0 else 0),
         laps_after_clock=1 if fmt == TIME_AND_LAP else 0,
@@ -165,6 +167,12 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         box_left=(max(0.0, float(s.pit_total_duration - s.pit_elapsed_time))
                   if s.pit_state == IN_THE_BOX and s.pit_total_duration > 0
                   and s.pit_elapsed_time >= 0 else None),
+        # Counts down from the pit lane entry, through the box, to 0.0 (seen at
+        # Zandvoort, 24 Dec 2026). The crew lets go before it is over.
+        min_stop=max(0.0, float(s.pit_min_duration_total)),
+        min_stop_left=(float(s.pit_min_duration_left)
+                       if s.pit_min_duration_total > 0 and s.in_pitlane == 1
+                       and s.pit_min_duration_left >= 0 else None),
         axles_in_hand=tuple(name for name, bit in (("front", FRONTS_ON),
                                                    ("rear", REARS_ON))
                             if s.pit_action > 0 and s.pit_action & bit),
@@ -196,6 +204,7 @@ def setup_from(s, class_names: dict[int, str]) -> Optional[RaceSetup]:
         duration=float(s.session_time_duration),
         capacity=float(s.fuel_capacity), fuel=max(0.0, float(s.fuel_left)),
         expected_fuel=max(0.0, float(s.fuel_per_lap)),
+        min_stop=max(0.0, float(s.pit_min_duration_total)),
         laps_after_clock=1 if int(s.session_length_format) == TIME_AND_LAP else 0,
         pit_window=((60.0 * max(0, int(s.pit_window_start)), 60.0 * end)
                     if WINDOW_CLOSED <= status <= WINDOW_COMPLETED and end > 0

@@ -1,5 +1,6 @@
 """What the first RaceRoom race showed (Imola, 23 Dec 2026): the leader's stop,
 the opening lap, litres to add, and the finish screen."""
+import math
 import tkinter as tk
 import unittest
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ LAP = 103.0
 def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
           unseen=True, must_stop=False, tank=105.0, leader_stops=0,
           opening=117.0, length=1765.0, window=None, served=None, stops=0,
-          in_pits=False, axles=(), tyres_rule=None, menu=None):
+          in_pits=False, axles=(), tyres_rule=None, menu=None, min_stop=0.0):
     """The field `laps_driven` laps in, the leader a tenth of a lap ahead."""
     cars = []
     for slot, place, ahead, cls in ((3, 1, 0.1, leader_class),
@@ -43,7 +44,7 @@ def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
         must_stop=must_stop or window is not None, menu_adds=True,
         pit_window=window and (window[0] - t, window[1] - t),
         stop_served=served, stop_tyres=tyres_rule, axles_in_hand=axles,
-        pit_menu_tyres=menu)
+        pit_menu_tyres=menu, min_stop=min_stop)
 
 
 def drive(until: float, **kw) -> Engine:
@@ -97,6 +98,121 @@ class TestTheLeadersStop(unittest.TestCase):
         self.assertNotEqual(sure, some)
         self.assertLess(max(sure.values()) - max(some.values()), 0.1)
         self.assertGreater(max(some.values()), max(guess.values()))
+
+
+class TestWhoLeadsAfterTheStops(unittest.TestCase):
+    """Zandvoort, 23 Dec 2026: a slow car that had not stopped yet led, and
+    the lap count went by its pace."""
+
+    def field(self, until, slow=106.0, pits=False, glitch=False):
+        """Car 3 leads, a stop to make; car 5 has made it, 20 s back."""
+        eng = Engine(Config(source="r3e", log_races=False))
+        clock = SimpleNamespace(now=0.0)
+        eng.estimator.clock._clock = lambda: clock.now
+        for n in range(int(until * 20) + 1):
+            snap = frame(n / 20, window=(300.0, 900.0), fuel=60.0)
+            at = n / 20 - 0.1
+            laps = max(0, int(at))
+            if glitch and n == int(until * 20):
+                laps += 1
+            snap.cars[0].last_lap_time = slow if n / 20 > 2 else -1.0
+            snap.cars.append(CarSnapshot(
+                slot_id=5, driver="5", car_class="DTM 2026", place_overall=3,
+                laps_completed=laps, lap_fraction_direct=max(0.0, at) % 1.0,
+                stops_completed=1, last_lap_time=LAP - 1 if laps > 1 else 117.0))
+            if pits and n / 20 > until - 0.2:
+                snap.cars[0].in_pits = True
+                snap.cars[0].laps_completed = int(until - 0.2 + 0.1)
+                snap.cars[0].lap_fraction_direct = (until - 0.2 + 0.1) % 1.0
+            clock.now = snap.session_elapsed
+            eng.estimator.update(snap)
+            eng.estimator.estimate()
+            eng._last_snapshot = snap
+        return eng
+
+    def test_the_one_that_made_it_is_asked(self):
+        est = self.field(6.5).estimator.estimate()
+        self.assertEqual(est.leader_stops_basis, "obliged")
+        self.assertEqual([(r.name, r.stops) for r in est.rivals], [("5", 0)])
+
+    def test_the_slow_leader_does_not_end_the_race(self):
+        a, b = (self.field(6.5, slow=s).readout().plan for s in (104.0, 108.0))
+        self.assertEqual(a.laps_to_flag, b.laps_to_flag)
+        self.assertAlmostEqual(a.race_end.leader_finish_time,
+                               b.race_end.leader_finish_time, delta=0.01)
+
+    def test_time_in_the_pits_is_not_counted_twice(self):
+        est = self.field(6.5, pits=True).estimator.estimate()
+        self.assertGreater(est.leader_stop_spent, 10.0)
+
+    def test_a_lap_counted_a_frame_early_is_no_leader(self):
+        self.assertEqual(self.field(6.5, glitch=True).estimator.estimate().rivals, [])
+
+
+class TestAMinimumStop(unittest.TestCase):
+    """Zandvoort, 24 Dec 2026: 40 s, counted from the pit lane entry. The crew
+    let go 27.8 s after it, and the way out was the driver's to wait."""
+
+    WINDOW = dict(window=(300.0, 900.0), length=1200.0, fuel=60.0)
+
+    def test_nobody_is_quicker_than_that(self):
+        free = drive(3.3, **self.WINDOW).readout().plan
+        held = drive(3.3, min_stop=60.0, **self.WINDOW).readout().plan
+        self.assertLess(free.pit_loss, 55.0)
+        self.assertAlmostEqual(held.pit_loss, 60.0)
+        # The leader has to wait as well.
+        self.assertGreater(held.race_end.leader_finish_time,
+                           free.race_end.leader_finish_time + 5.0)
+
+    def test_a_stop_that_takes_longer_anyway_is_no_different(self):
+        a, b = (drive(3.3, min_stop=m, **self.WINDOW).readout().plan
+                for m in (0.0, 20.0))
+        self.assertEqual(a.pit_loss, b.pit_loss)
+        self.assertEqual(a.race_end, b.race_end)
+
+    def test_litres_are_free_while_waiting(self):
+        kw = {**self.WINDOW, "fuel": 34.0}
+        self.assertTrue(drive(3.3, **kw).readout().plan.tank_does)
+        self.assertFalse(drive(3.3, min_stop=60.0, **kw).readout().plan.tank_does)
+        # No time for them in a stop that is hardly held.
+        self.assertTrue(drive(3.3, min_stop=20.0, **kw).readout().plan.tank_does)
+
+    def test_made_it_no_longer_counts(self):
+        kw = {**self.WINDOW, "fuel": 30.0}
+        a, b = (drive(5.3, min_stop=m, served=True, stops=1, **kw).readout().plan
+                for m in (0.0, 60.0))
+        self.assertEqual(a.pit_loss, b.pit_loss)
+
+    def in_the_lane(self, left, box=None):
+        eng = drive(4.9, menu=2, min_stop=40.0, **self.WINDOW)
+        eng.readout()
+        snap = frame(5.0, menu=2, min_stop=40.0, in_pits=True, **self.WINDOW)
+        snap.min_stop_left, snap.box_left = left, box
+        eng.estimator.update(snap)
+        eng._last_snapshot = snap
+        r = eng.readout()
+        return r, goal_view(r.plan, r.estimate, r.box_state, r.box_seconds)
+
+    def test_the_countdown_to_leaving(self):
+        # As recorded: on the way in, with the crew, let go, and over.
+        for left, box in ((39.97, None), (27.98, 27.98), (12.17, None), (0.07, None)):
+            r, goal = self.in_the_lane(left, box)
+            self.assertEqual((r.box_state, goal.tone), ("wait", "wait"))
+            self.assertEqual(goal.number, str(math.ceil(left)))
+        r, goal = self.in_the_lane(0.0)
+        self.assertEqual((r.box_state, goal.text, goal.tone), ("go", "leave now", "good"))
+
+    def test_never_go_with_the_crew_at_work(self):
+        self.assertEqual(self.in_the_lane(5.0, 20.0)[0].box_state, "left")
+        self.assertEqual(self.in_the_lane(0.0, 0.3)[1].text, "any moment")
+        self.assertEqual(self.in_the_lane(None, 9.0)[0].box_state, "left")
+
+    def test_waiting_is_not_learned_as_the_lane(self):
+        eng = drive(4.9, min_stop=40.0, **self.WINDOW)
+        snap = frame(5.0, min_stop=40.0, in_pits=True, **self.WINDOW)
+        snap.min_stop_left = 30.0
+        eng.estimator.update(snap)
+        self.assertTrue(eng.estimator.lane._visit["void"])
 
 
 class TestTheOpeningLap(unittest.TestCase):

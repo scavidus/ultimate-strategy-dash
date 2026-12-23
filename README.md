@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.8.0.** What changed in each version:
+**Version 8.9.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -510,13 +510,16 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 - **Enter those litres, not the game's Safe, Normal or Risky.** They are other
   things than `SAFE` and `RISKY` here, and the game does not say what they come
   to. Normal left 2.4 laps of fuel at the flag in one race and 3.5 in another.
-- **On the race's setup screen it says `START WITH 34 L`**: the whole race and
+- **On the race's setup screen it says `START WITH 33 L`**: the whole race and
   any likely extra lap, or a full tank when the race takes more. Starting heavier
   beats refuelling. It uses your burn, your lap time and the leader's from
   earlier races at that track in that class. Before your first race there, four
   laps of practice give it, against a leader from your pace to 10% faster. Only in
   races against the clock. Under it: whether what is in the tank
   now is enough.
+- **There is a plan on the grid** once you have raced there in that class: RaceRoom
+  gives no lap times before the first lap, so yours and the leader's from
+  earlier races stand in until the second lap is done.
 - **An obligatory stop** is planned inside the game's pit window, also when the
   tank would do the whole race: `OBLIGATORY STOP IN`. The pit lap is the last one
   that both the tank and the window allow, with 30 s to spare before it closes.
@@ -531,10 +534,18 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
   an unlikely extra lap included, the card says `CHANGE 2 TYRES`, `NO FUEL TO ADD`:
   fuel goes in first and the tyres after, so a litre of reserve costs time. The stop is done when the game says
   so, or when enough tyres were changed inside the window.
+- **A minimum stop time** (`Min. Pit Stop Duration`) is read from the game and in
+  the plan, for you and for the others. It counts from entering the pit lane to
+  leaving it, and the crew lets you go before it is over: waiting is up to you. In the
+  pits the dash counts down: `PIT EXIT OPENS IN 12 s`, then a green `LEAVE NOW`. Be at
+  the end of the pit lane when it gets there. Litres the crew has time for while you wait anyway
+  are free, so then an unlikely extra lap is fuelled for as well.
 - **The leader's stops:** other cars' fuel is not served. When a tank does
   the whole race for a car like yours (same class, 85% of a tank at most),
   the leader is taken not to stop, with a 5% chance that they do. An
-  obligatory stop they have yet to make is counted as certain. Otherwise the
+  obligatory stop they have yet to make is counted as certain, and the flag goes
+  to whoever leads once everyone has made theirs: the first three on the road
+  that have stopped and the first three that have not are compared. Otherwise the
   odds count one more stop as a coin flip.
 - Your burn, the lane times and the tyre time are learned per track and
   class, kept apart from LMU's.

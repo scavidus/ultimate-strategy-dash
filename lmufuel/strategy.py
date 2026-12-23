@@ -254,6 +254,10 @@ class FuelSettings:
     # Damage repair, at the NEXT stop only: the car is whole after it. On top
     # of the fuel and the tyres, as the game's own stop estimate adds it up.
     repair_time: float = 0.0
+    # The least the NEXT stop may take, lane and all, when the race sets one: 0
+    # is none. What the lane costs is a second or three less than the time
+    # spent in it, which is within what the odds allow for.
+    min_stop: float = 0.0
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
     pit_lane_fuel: float = 0.3        # litres burned crawling through the lane
     # What a lap costs you driving normally, 0 when not known yet. What a
@@ -598,6 +602,13 @@ def service_time(add: float, s: FuelSettings) -> tuple[float, float]:
     return fuelling, fuelling + s.other_service_time
 
 
+def stop_stationary(add: float, s: FuelSettings) -> tuple[float, float]:
+    """`service_time` for the next stop, held to the race's minimum: where the
+    crew is done sooner, the rest of it is waited out."""
+    fuelling, still = service_time(add, s)
+    return fuelling, max(still, s.min_stop - s.pit_lane_loss - s.repair_time)
+
+
 def _fuel_at_stop(fuel_now: float, lap_fraction: float, laps_before_stop: int,
                   s: FuelSettings) -> float:
     """Litres left when you arrive at the pumps."""
@@ -700,7 +711,7 @@ def stop_chain(laps_to_flag: int, first_at: int, fuel_at_first: float,
     the first forty laps, and lost a lap of that error at every stop made.
     """
     arrival = max(fuel_at_first, 0.0)
-    _, stationary = service_time(first_add, s)
+    _, stationary = stop_stationary(first_add, s)
     chain = [ChainStop(first_at, arrival, first_add,
                        s.pit_lane_loss + stationary + s.repair_time)]
     if s.tank_capacity <= 0:
@@ -1038,8 +1049,8 @@ def plan_stop(
 
     notes: list[str] = []
     alerts: list[str] = []
-    pit_loss = (settings.pit_lane_loss + settings.other_service_time
-                + settings.repair_time)
+    pit_loss = max(settings.min_stop, settings.pit_lane_loss
+                   + settings.other_service_time + settings.repair_time)
     race_end = None
     add = needed = 0.0
     tank_limited = False
@@ -1154,7 +1165,7 @@ def plan_stop(
         if not _add_for(laps, laps_before_stop, fuel_at_stop, settings)[2]:
             cover_laps = max(cover_laps, laps)
 
-    refuel_time, stop_time = service_time(add, settings)
+    refuel_time, stop_time = stop_stationary(add, settings)
 
     add_more, _, _ = _add_for(laps_to_flag + 1, laps_before_stop, fuel_at_stop, settings)
     add_less, _, _ = _add_for(max(laps_to_flag - 1, laps_before_stop),
@@ -1250,7 +1261,7 @@ def plan_stop(
                            cover_laps)
             rec_add, _, rec_limited = _add_for(
                 rec_laps, laps_before_stop, fuel_at_stop, settings)
-    refuel_time, stop_time = service_time(add, settings)
+    refuel_time, stop_time = stop_stationary(add, settings)
     stop_time += settings.repair_time
 
     # A FILL covers any chance of an extra lap, since the stop is made anyway.
@@ -1413,8 +1424,8 @@ def plan_stop(
         extra_lap_litres=add_more - add,
         # What one more lap of fuel adds to the time standing still: its flow
         # time, tyres or not, since they are changed after the fuelling.
-        extra_lap_seconds=max(0.0, service_time(add_more, settings)[1]
-                              - service_time(add, settings)[1]),
+        extra_lap_seconds=max(0.0, stop_stationary(add_more, settings)[1]
+                              - stop_stationary(add, settings)[1]),
         refuel_time=refuel_time,
         stop_time=stop_time,
         pit_loss=pit_loss,

@@ -560,6 +560,9 @@ def estimate_remaining_stops(laps_remaining: int, laps_since_last_stop: int,
 # The share of a tank the leader's whole run may take and still be called a
 # run without a stop: their burn is not yours to the drop.
 ONE_TANK = 0.85
+# With an obligatory stop: how many cars that made it, and how many that did not,
+# are asked who leads at the end.
+OBLIGED_POOL = 3
 
 
 @dataclass(frozen=True)
@@ -605,6 +608,11 @@ class Estimate:
     # The lap count rests on lap times nobody has driven yet.
     laps_are_a_guess: bool = False
     opening_lap_only: bool = False
+    # Which of the two paces has nothing but the opening lap behind it.
+    my_pace_opening: bool = False
+    leader_pace_opening: bool = False
+    # Lap times from earlier races here stand in for either.
+    pace_from_earlier: bool = False
     # Laps both your pace and the leader's rest on, the fewer of the two.
     pace_laps: int = 0
     # Your place in your class, how many cars that has, and the field.
@@ -815,6 +823,11 @@ class LaneLossLearner:
 
     def new_session(self) -> None:
         self._last_lap = self._cross = self._visit = None
+
+    def held(self) -> None:
+        """Waiting out a minimum stop on the way out says nothing of the lane."""
+        if self._visit is not None and not self._visit["void"]:
+            self._visit["void"] = "the race sets a minimum stop"
 
     def update(self, t: float, lap: int, fraction: float, metres: float,
                in_pits: bool, pace: Optional[float]) -> None:
@@ -1118,6 +1131,8 @@ class Estimator:
         self.lane.update(snap.session_elapsed, me.laps_completed,
                          me.lap_fraction(snap.track_length), me.lap_distance,
                          me.in_pits, self._tracker(me.slot_id).pace)
+        if snap.min_stop_left is not None:
+            self.lane.held()
 
     def _watch_the_flag(self, snap: Snapshot) -> None:
         """Has the leader taken the flag? Then your next crossing is your last.
@@ -1175,7 +1190,8 @@ class Estimator:
             if me.place_overall > 0 else 0)
 
     def _one_tank_does(self, snap: Snapshot, me: CarSnapshot,
-                       leader: CarSnapshot, since: int, laps_left: int) -> bool:
+                       leader: CarSnapshot, since: int, laps_left: int,
+                       burn: Optional[float] = None) -> bool:
         """Does a tank take the leader from their last stop to the flag?
 
         Only where their fuel cannot be read, and only when your own car
@@ -1184,7 +1200,7 @@ class Estimator:
         SURE came on the last lap of a race run on under half a tank (the
         owner, 23 Dec 2026).
         """
-        burn = self.fuel.per_lap
+        burn = burn or self.fuel.per_lap
         if (not snap.others_fuel_unseen or not burn
                 or snap.fuel_capacity_from != "car"
                 or not me.car_class or leader.car_class != me.car_class):
@@ -1242,6 +1258,66 @@ class Estimator:
             if before is not None and before[0] > 0 and pace:
                 return (*before, max(0.0, now - t0 - (round_ - round0) * pace))
         return None if owed is None else (*owed, 0.0)
+
+    def obliged_from_the_grid(self, est: "Estimate") -> None:
+        """The leader's obligatory stop, before you have driven a burn: by the
+        one `est` was given from an earlier race."""
+        snap = self.last
+        me, leader = snap.player, snap.leader
+        if (me is None or leader is None or not snap.must_stop
+                or leader.stops_completed > 0 or not est.leader_pace
+                or est.leader_stops_basis != "guess" or not est.fuel_per_lap):
+            return
+        laps = math.ceil(snap.session_time_remaining / est.leader_pace)
+        if self._one_tank_does(snap, me, leader, est.leader_laps_since_stop, laps,
+                               est.fuel_per_lap):
+            est.leader_stops_estimated, est.leader_stops_basis = 1, "obliged"
+
+    def _lost_in_pits(self, car: CarSnapshot, pace: Optional[float]) -> float:
+        """Seconds the stop being made has cost so far."""
+        if not car.in_pits or not pace or car.slot_id not in self._before_pits:
+            return 0.0
+        t0, round0, _ = self._before_pits[car.slot_id]
+        round_ = car.laps_completed + car.lap_fraction(self.last.track_length)
+        return max(0.0, self.last.session_elapsed - t0 - (round_ - round0) * pace)
+
+    def _obliged_rivals(self, snap: Snapshot, me: CarSnapshot,
+                        leader: CarSnapshot, pace_for) -> list[Rival]:
+        """The cars that may lead once everyone has made the obligatory stop.
+
+        Whoever has not stopped yet leads the ones who have by half a minute,
+        and is not who ends the race: at Zandvoort (23 Dec 2026) the margin
+        went from 17 s to nothing on the pace of such a car, a second a lap
+        off the front. The first few on the road of either kind, the furthest
+        round first: ranked on pace, one lucky lap would win the race.
+        """
+        def round_(car: CarSnapshot) -> float:
+            return car.laps_completed + car.lap_fraction(snap.track_length)
+
+        found: list[Rival] = []
+        # At the line a car's lap can count up a frame before its place on the
+        # lap goes back to nothing: a lap ahead of the leader is not a rival.
+        ahead = round_(leader) + 0.02
+        for made in (True, False):
+            cars = sorted(
+                (c for c in snap.cars
+                 if c.slot_id not in (leader.slot_id, me.slot_id)
+                 and not c.finished and c.car_class == me.car_class
+                 and (c.stops_completed > 0) == made
+                 and c.has_position(snap.track_length)
+                 and round_(c) <= ahead),
+                key=round_, reverse=True)
+            for car in cars[:OBLIGED_POOL]:
+                tracker = self._tracker(car.slot_id)
+                pace, guess = pace_for(car, tracker, False)
+                if not pace or guess or tracker.opening_only:
+                    continue
+                found.append(Rival(
+                    name=car.driver or car.vehicle, car_class=car.car_class,
+                    laps=car.laps_completed, fraction=self._fraction(car, pace),
+                    pace=pace, energy=0.0, per_lap=0.0, stops=0 if made else 1,
+                    margin=math.inf, spent=self._lost_in_pits(car, pace)))
+        return found
 
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
@@ -1344,6 +1420,8 @@ class Estimator:
         )
         # Off the opening lap alone the count is a guess: at Imola it said
         # lap 16 of a race that went 18 (23 Dec 2026).
+        est.my_pace_opening = my_tr.opening_only
+        est.leader_pace_opening = ld_tr.opening_only
         est.opening_lap_only = my_tr.opening_only or ld_tr.opening_only
         est.laps_are_a_guess = est.opening_lap_only
         self._place_in_class(est, snap, me)
@@ -1417,6 +1495,11 @@ class Estimator:
         est.leader_energy_per_lap = ld_burn.per_lap if ld_burn else None
         est.leader_energy_laps = ld_burn.samples if ld_burn else 0
 
+        if snap.must_stop:
+            # Every car's way in is noted, whoever turns out to matter.
+            for car in snap.cars:
+                if not car.in_pits:
+                    self._stop_under_way(car, None)
         measured = self._stop_under_way(leader, ld_pace)
         if measured is not None:
             # With the stops set by hand too: how much they still need is how
@@ -1456,6 +1539,8 @@ class Estimator:
                 # owner, 23 Dec 2026).
                 est.leader_stops_estimated = 1
                 est.leader_stops_basis = "obliged"
+                est.leader_stop_spent = self._lost_in_pits(leader, ld_pace)
+                est.rivals = self._obliged_rivals(snap, me, leader, pace_for)
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
             est.leader_stops_estimated = estimate_remaining_stops(

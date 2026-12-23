@@ -174,7 +174,7 @@ class Goal:
     lap: str = ""
     text: str = ""          # in place of those: PIT THIS LAP
     note: str = ""
-    tone: str = "plain"     # "plain", "save", "good" or "bad"
+    tone: str = "plain"     # "plain", "save", "good", "wait" or "bad"
 
 
 def burn_target(plan, est) -> Optional[str]:
@@ -200,6 +200,10 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
             return Goal("in the pits - stop takes", str(wait), "s", note=note)
         if box == "left" and wait > 0:
             return Goal("in the box - time left", str(wait), "s", note=note)
+        if box == "wait":
+            return Goal("pit exit opens in", str(wait), "s", note=note, tone="wait")
+        if box == "go":
+            return Goal("in the pits", note=note, text="leave now", tone="good")
         return Goal("in the pits", note=note, text={
             "left": "any moment", "done": "stop done"}.get(box, "fill up"))
     if g is None:
@@ -453,7 +457,9 @@ def start_lines(start) -> tuple:
     if start.window is not None:
         first, last = start.window
         rest = "obligatory stop" if start.full else "then change tyres only"
-        lines.append((f"{rest} - window {first} to {last} min", "dim"))
+        lines.append((f"{rest} - window {first} to {last} min"
+                      + (f", minimum {start.min_stop:.0f} s" if start.min_stop else ""),
+                      "dim"))
     source = ("the game's estimate" if start.burn_from != "earlier" else
               "from practice" if start.from_practice else "your earlier races")
     lines.append((f"{start.minutes} min race - burn {start.burn:.2f}, {source}"
@@ -711,6 +717,10 @@ def box_call(r) -> Optional[str]:
         return f"STOP TAKES {seconds}s"
     if state == "left":
         return f"{seconds}s LEFT IN THE BOX" if seconds > 0 else "ANY MOMENT NOW"
+    if state == "wait":
+        return f"PIT EXIT OPENS IN {seconds}s"
+    if state == "go":
+        return "LEAVE NOW"
     return "STOP DONE" if state == "done" else None
 
 

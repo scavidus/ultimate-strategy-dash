@@ -10,6 +10,25 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.9.0 — 2026-12-24
+
+RaceRoom's minimum pit stop time, and what a fourth race at Zandvoort showed:
+
+- **The minimum pit stop time is in the plan**, for you and for the other cars:
+  no obligatory stop counts as shorter. It is on the START WITH screen too.
+- **PIT EXIT OPENS IN 12 s** counts it down in the pit lane, then a green
+  **LEAVE NOW**. The game counts from entering the lane to leaving it, and the crew
+  lets you go sooner. It never says to leave with the crew still at work.
+- Litres the crew has time for while you wait anyway are free, so then an
+  unlikely extra lap is fuelled for too.
+- **The lap count holds still around the stops.** It goes by who leads once
+  everyone has stopped, not by who leads now, and the time a car has already
+  spent in the pits is not counted twice. The margin went from 17 seconds to
+  nothing on the pace of a slower car that had yet to stop.
+- **A plan on the grid** in RaceRoom at a track you have raced in that class,
+  from the lap times of those races, until the second lap is done.
+- START WITH asks for no extra litres for the pit lane: 33 L where it was 34.
+
 ## 8.8.0 — 2026-12-23
 
 The fuel to start a RaceRoom race with, on the screen where you set it:

@@ -179,7 +179,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     fraction: float, pace: float, laps: int, stops: int,
                     uncertain: bool, margin: Optional[float],
                     per_lap: Optional[float], spent: float = 0.0,
-                    service: Optional[tuple[float, float]] = None) -> CarTiming:
+                    service: Optional[tuple[float, float]] = None,
+                    at_least: float = 0.0) -> CarTiming:
     """Another car as the race-end maths wants it, its stops at full length.
 
     Their stop was the lane and five seconds. In the owner's race logs a leader
@@ -189,14 +190,15 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
     the flag, negative when short - and they take SPARE_LAPS more. Their tyres are not: half the time
     here, all or nothing in the odds. `spent`: seconds of it already gone,
     for a car in the pits now. `service`: what the race obliges them to do at
-    that stop, as (seconds, sigma), when that is known.
+    that stop, as (seconds, sigma), when that is known, and `at_least` the race's
+    minimum for it, lane and all.
     """
     base = dict(lap_fraction=fraction, lap_time=pace, laps_done=laps,
                 pit_stops_remaining=stops, pit_stops_uncertain=uncertain)
     if cfg.leader_pit_loss is not None:
         return CarTiming(pit_loss=lane.leader_seconds, **base)
     if service is not None:
-        loss = lane.seconds + cfg.refuel_overhead + service[0]
+        loss = max(at_least, lane.seconds + cfg.refuel_overhead + service[0])
         return CarTiming(pit_loss=loss - min(spent, loss) / max(stops, 1),
                          pit_loss_sigma=service[1], **base)
     measured = margin is not None and bool(per_lap)
@@ -656,7 +658,7 @@ class Engine:
             leader=opponent_timing(
                 cfg, lane, 1.0 / DEFAULT_REFUEL_RATE, fraction=0.0, pace=pace,
                 laps=0, stops=stops, uncertain=False, margin=None, per_lap=None,
-                service=service),
+                service=service, at_least=s.min_stop if stops else 0.0),
             capacity=s.capacity, window=s.pit_window, aboard=s.fuel,
             laps_after_clock=s.laps_after_clock,
             mc_runs=cfg.mc_runs,
@@ -665,6 +667,7 @@ class Engine:
                 reserve=cfg.reserve_litres, refuel_rate=cfg.refuel_litres_per_second,
                 refuel_overhead=cfg.refuel_overhead, pit_lane_loss=lane.seconds,
                 other_service_time=R3E_TWO_TYRES if stops else 0.0,
+                min_stop=s.min_stop if stops else 0.0,
                 pit_exit_fraction=cfg.pit_exit_fraction,
                 pit_lane_fuel=cfg.pit_lane_litres,
                 pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty)))
@@ -695,6 +698,14 @@ class Engine:
         aboard = (plan.fuel_at_stop
                   - max(0, last.crossing - plan.laps_before_stop) * burn)
         if last.fill_to_exact - settings.reserve + settings.finish_reserve > aboard:
+            return False
+        # Waiting out a minimum stop anyway, the crew has time to put in the
+        # litres for an unlikely extra lap: then they cost nothing.
+        spare = (settings.min_stop - settings.pit_lane_loss
+                 - settings.other_service_time - settings.refuel_overhead)
+        short = last.fill_to - settings.reserve + settings.finish_reserve - aboard
+        if short > 0 and settings.refuel_rate > 0 and short + settings.reserve \
+                <= spare * settings.refuel_rate:
             return False
         easy = TANK_DOES_HELD if self._tank_did else TANK_DOES_CALLED
         return (last.fill_to - settings.reserve - aboard
@@ -749,6 +760,14 @@ class Engine:
         if not r.pit_stop or r.plan is None or me is None:
             self._stop_clock.reset()
             return "", 0.0
+        held = snap.min_stop_left
+        if held is not None and not (snap.box_left is not None
+                                     and snap.box_left > held + 0.5):
+            # With a minimum the crew lets go before it is over, and it is the
+            # end of the pit lane that has to wait for it.
+            if held <= 0.0 and snap.box_left is None:
+                return "go", 0.0
+            return ("wait", held) if held > 0.0 else ("left", 0.0)
         if snap.box_left is not None:           # the game's own count
             return "left", snap.box_left
         repair = snap.repair_booked
@@ -847,6 +866,26 @@ class Engine:
         normal, self.normal_from = normal_burn(self._burn_known, base, burn)
         return normal
 
+    def _earlier_paces(self, est: Estimate, snap: Snapshot) -> None:
+        """RaceRoom gives no lap times on the grid: those of earlier races here
+        do, until a lap past the opening one is in. Both, or neither."""
+        mine = not est.my_pace or est.my_pace_opening
+        theirs = not est.leader_pace or est.leader_pace_opening
+        if (not (mine or theirs) or not snap.others_fuel_unseen
+                or est.leader_class != est.my_class):
+            return
+        key = f"{snap.track_name}|{est.my_class}"
+        me, them = (self.learned.race_pace(k) for k in (key, f"{key}|leader"))
+        if me is None or them is None:
+            return
+        if mine:
+            est.my_pace, est.my_pace_estimated = me[0], False
+        if theirs:
+            est.leader_pace, est.leader_pace_estimated = them[0], False
+        est.pace_from_earlier = True
+        self.estimator.obliged_from_the_grid(est)
+        est.opening_lap_only = est.laps_are_a_guess = False
+
     def _before_the_first_lap(self, est: Estimate, snap: Optional[Snapshot]) -> None:
         """Fill in what is not measured yet, so there is a plan on the grid.
 
@@ -886,6 +925,7 @@ class Engine:
                 est.energy_provisional = True
                 est.burn_from_earlier = source == "earlier"
                 est.burn_from_game = source == "game"
+        self._earlier_paces(est, snap)
         if not est.limit_per_lap or not est.my_pace:
             return
         if not est.leader_pace:
@@ -1172,6 +1212,8 @@ class Engine:
             pit_lane_loss=lane.seconds,
             other_service_time=max(cfg.other_service_time, tyre_seconds),
             repair_time=repair or 0.0,
+            min_stop=(snap.min_stop if snap is not None and est.pit_window is not None
+                      else 0.0),
             pit_exit_fraction=cfg.pit_exit_fraction,
             pit_lane_fuel=(cfg.pit_lane_energy if est.uses_energy
                            else cfg.pit_lane_litres),
@@ -1193,18 +1235,21 @@ class Engine:
             uncertain=est.leader_stops_uncertain,
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
             spent=est.leader_stop_spent,
-            service=self._obliged_service(est, snap))
+            service=self._obliged_service(est, snap),
+            at_least=snap.min_stop if snap is not None else 0.0)
         if (est.leader_stops_basis == "tank" and leader is not me
                 and est.leader_stops_done <= 0):    # one made is one behind them
             leader = replace(leader, needless_stop=NEEDLESS_STOP)
         # Who leads at the end is only worth asking of cars whose stops are
         # known: one with no reading looks like a car that never stops.
         contest = not timed and (est.i_am_leader
-                                 or est.leader_stops_basis in ("energy", "set"))
+                                 or est.leader_stops_basis in ("energy", "set", "obliged"))
         rivals = tuple(opponent_timing(
             cfg, lane, per_percent, fraction=c.fraction, pace=c.pace,
             laps=c.laps, stops=c.stops, uncertain=c.uncertain,
-            margin=c.margin, per_lap=c.per_lap, spent=c.spent)
+            margin=c.margin, per_lap=c.per_lap, spent=c.spent,
+            service=self._obliged_service(est, snap),
+            at_least=snap.min_stop if snap is not None else 0.0)
             for c in est.rivals) if contest else ()
 
         # A car with virtual energy stops when its energy OR its fuel is
@@ -1282,7 +1327,8 @@ class Engine:
         if est.opening_lap_only and not (est.burn_from_earlier or est.burn_from_game):
             background.append("the lap count rests on the opening lap alone - "
                               "it firms up on the next one")
-        elif est.laps_are_a_guess or est.burn_from_earlier or est.burn_from_game:
+        elif (est.laps_are_a_guess or est.pace_from_earlier
+              or est.burn_from_earlier or est.burn_from_game):
             background.append(
                 "planned on the burn and lap times "
                 + ("the game expects" if est.burn_from_game else

@@ -99,6 +99,8 @@ class RaceSetup:
     laps_after_clock: int = 0
     # Of an obligatory stop, seconds from the start; None without one.
     pit_window: Optional[tuple[float, float]] = None
+    # Seconds that stop has to last from pit lane entry to exit; 0.0 for none.
+    min_stop: float = 0.0
 
 
 @dataclass
@@ -159,6 +161,10 @@ class Snapshot:
     # Seconds the game says the stop under way still takes, None when it is
     # not in the box or does not say.
     box_left: Optional[float] = None
+    # Seconds the obligatory stop has to last, pit lane entry to exit (0.0: no
+    # such rule), and what is left of them while you are in the lane.
+    min_stop: float = 0.0
+    min_stop_left: Optional[float] = None
     # Nobody else's fuel is served, though every car's stops are (RaceRoom).
     others_fuel_unseen: bool = False
     # The pit menu asks for the litres to ADD, not the level to fill to.

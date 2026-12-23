@@ -134,7 +134,9 @@ def installing(pdf: Pdf) -> None:
              "stays on the fill card until they are marked in the pit menu: "
              "without them the stop does not count. On the race's setup "
              "screen it says START WITH and the litres, once you have raced "
-             "there or driven four laps of practice.")
+             "there or driven four laps of practice. When the race sets a "
+             "minimum pit stop time, PIT EXIT OPENS IN counts it down: be at "
+             "the end of the pit lane when it says LEAVE NOW.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(

@@ -82,7 +82,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   990 tests. UI tests need a display and skip without one.
+tests/                 1005 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -853,6 +853,21 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   fuel are all there. Always the whole race's fuel (the owner). Paces are kept
   in `learned.json` as `race_pace`. `_tank_does`: nothing to add. Another car's obligatory stop cost 34 to
   38.5 s in 74 of 75 cases, lane included; used only under 45 minutes (the owner).
+  Since the race of log 232955: `_obliged_rivals` puts the first three stopped and
+  first three unstopped cars in the contest, by place on the road and never by pace
+  (P1 before the stops was a second a lap slow, and the margin went from 17 s to 0).
+  Their time in the lane so far is `_lost_in_pits`. A car's lap can count up one
+  frame before its fraction resets: a car ahead of the leader is dropped.
+  **Minimum stop** (24 Dec 2026, one stop recorded at 10 Hz, 40 s set):
+  `pit_min_duration_total` is there from the setup screen on, -1 for none;
+  `_left` runs from lane entry (39.97) to 0.0 and is -1 on track.
+  `pit_total_duration` is then the minimum and `pit_elapsed_time` counts from the
+  lane entry. The crew let go at 27.8 s and `pitstop_status` was 2 there and then, with 12 s
+  to go; the car left the lane after 45.9 s, no penalty. Leaving EARLY has not been
+  seen, nor has a crew that needs longer than the minimum. `FuelSettings.min_stop` is a floor
+  under the next stop's whole loss, obligatory stops only.
+  `_earlier_paces`: `race_pace` on the grid and over the opening lap, RaceRoom only.
+  START WITH has no pit lane fuel: the in and out lap together burnt two normal laps.
   - SET NORMAL (8.5.0) went after that race: Normal added 21.2 L, 3.5 laps too
     many. Do not bring a game setting back; the menu takes litres.
 
