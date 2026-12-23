@@ -1316,6 +1316,59 @@ class TestTheWindowShowsIt(unittest.TestCase):
                      if app.timeline.type(i) == "line"):
             self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
 
+    def test_a_fill_has_its_unit_and_litres_beside_it(self):
+        # the owner, 23 Dec 2026: "% VE" stood under a number that said % already.
+        from lmufuel.render import Fill
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        e = estimate(last=3.0)
+        for value, risky in ((45.0, 42.0), (100.0, 97.0), (100.0, None)):
+            app._set_fill(Fill("then fill to", "safe", value, "safe",
+                               "risky" if risky else "", risky), e)
+            app.update()
+            shown = [(app.lbl_add, app.lbl_unit, app.lbl_litres)]
+            if risky:
+                shown.append((app.lbl_add_risky, app.lbl_unit_risky,
+                              app.lbl_litres_risky))
+            edge = app.fill_card.winfo_rootx() + app.fill_card.winfo_width()
+            for num, unit, litres in shown:
+                self.assertEqual(unit.cget("text"), "% VE")
+                self.assertRegex(litres.cget("text"), r"^\d+ L$")
+                for w in (num, unit, litres):
+                    self.assertGreaterEqual(w.winfo_width(), w.winfo_reqwidth())
+                    self.assertLess(w.winfo_rootx() + w.winfo_width(), edge)
+                # The litres at the number's top, the unit at its foot.
+                self.assertLess(litres.winfo_rooty() + litres.winfo_height(),
+                                unit.winfo_rooty())
+                self.assertLess(abs(litres.winfo_rooty() - num.winfo_rooty()), 12)
+            if risky:
+                self.assertLess(app.lbl_unit.winfo_rootx()
+                                + app.lbl_unit.winfo_width(),
+                                app.lbl_add_risky.winfo_rootx())
+        # Nothing pushes the note in when there is no name before it.
+        app._set_fill(Fill("then fill to", "", 100.0, note="last stop: 62%"), e)
+        app.update()
+        self.assertLessEqual(abs(app.lbl_fill_note.winfo_rootx()
+                                 - app.lbl_add.winfo_rootx()), 2)
+        # Alone, it is as big as the goal's number, and on the same line.
+        self.assertEqual(app.lbl_add.cget("height"), app.lbl_goal_num.cget("height"))
+        self.assertEqual(app.lbl_add.winfo_rooty(), app.lbl_goal_num.winfo_rooty())
+
+    def test_the_big_numbers_are_midway_between_title_and_note(self):
+        # the owner, 23 Dec 2026: the same space over them as under them.
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        app.update()
+        big, title, note = app.f_goal, app.f_title, app.f_note
+        for head, num, foot in (
+                (app.lbl_goal, app.lbl_goal_num, app.lbl_goal_note),
+                (app.lbl_context, app.lbl_add, app.lbl_tag)):
+            base = num.winfo_rooty() + num.winfo_height() - big.metrics("descent")
+            over = (base - round(1.025 * app._cap_height(big))
+                    - (head.winfo_rooty() + head.winfo_height()
+                       - title.metrics("descent")))
+            under = (foot.winfo_rooty() + 3 + note.metrics("ascent")
+                     - app._cap_height(note) - base)
+            self.assertAlmostEqual(over, under, delta=2)
+
     def test_words_stand_in_the_middle_of_their_box(self):
         # the owner, 23 Dec 2026: EXTRA LAP POSSIBLE looked low in its box.
         from lmufuel.ui import BAD, RISKY

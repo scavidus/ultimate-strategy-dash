@@ -79,7 +79,7 @@ lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   904 tests. UI tests need a display and skip without one.
+tests/                   906 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -216,7 +216,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 521 px.
+   At 1024x600 the layout needs 539 px.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -442,8 +442,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     width) is the point of the screen: how many laps to the stop AND which
     lap that is, together. A first version named the lap three times and was
     sent back: say a thing once. The fill card (2/5) is the PLANNED stop's
-    fill; a stop now is the second tile. No stop count, no extra-lap %, no
-    options. At 1024x600 it needs 521 px. The bar
+    fill, as big as the goal's number and on its lines, unit and litres small
+    beside each number (the owner, 23 Dec 2026: never a unit twice); a stop now is the second tile. No stop count, no extra-lap %, no
+    options. At 1024x600 it needs 539 px. The bar
     holds the bottom edge and is packed before `main`, the only
     thing that expands.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
@@ -467,7 +468,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     `--console` (`format_readout`, which gained the no-VE `Tank` line).
     Labels are kept SHORT so the type can be big. Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (521/600 px). The status
+    captions at 12 pt, gaps 0.6 (539/600 px). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **A target lap, never "save N laps"** (the owner, 16 Dec 2026, after giving up

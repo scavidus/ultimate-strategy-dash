@@ -268,17 +268,33 @@ class Fill:
     note: str = ""
 
 
+def fill_beside(level: Optional[float], est) -> str:
+    """The litres a VE fill comes to, small beside the number (the owner,
+    23 Dec 2026); nothing when the number is litres or no VE."""
+    if level is None or not getattr(est, "uses_energy", True):
+        return ""
+    return fill_litres(level, getattr(est, "fuel_ratio", None)) or ""
+
+
+def _fill_note(level: Optional[float], est) -> str:
+    """What a car on fuel has to say about its fill. On VE the litres stand
+    beside the number and there is nothing left to say."""
+    if getattr(est, "uses_energy", True):
+        return ""
+    return fill_second_line(level, est) or ""
+
+
 def fill_view(plan, est, tip, in_pits: bool = False,
               split_threshold: float = 0.05) -> Fill:
     g = plan.strategy
     if tip.to_finish and not in_pits:
         if g is not None and g.only_if_saving and g.flat_fill:
             return Fill("if you stop anyway", "safe", g.flat_fill[0],
-                        note=fill_second_line(g.flat_fill[0], est) or "")
+                        note=_fill_note(g.flat_fill[0], est))
         return Fill("need to finish", "likely" if tip.split else "",
                     tip.take, "safe", "if extra lap" if tip.split else "",
                     tip.risky if tip.split else None,
-                    fill_second_line(tip.take, est) or "")
+                    _fill_note(tip.take, est))
     last = g.last_stop if g is not None else None
     if in_pits or last is None or last.is_next:
         value = tip.take if tip.take is not None else plan.fill_to
@@ -291,13 +307,13 @@ def fill_view(plan, est, tip, in_pits: bool = False,
         split = tip.split and not in_pits
         return Fill("fill to", tag, value, tone, "risky" if split else "",
                     tip.risky if split else None,
-                    fill_second_line(value, est) or "")
+                    _fill_note(value, est))
     if g.stops_left > 1:
         # The next stop is a full tank; the one that decides is the last.
         return Fill("then fill to", "", plan.fill_to, "safe",
                     note=f"last stop: {fill_percent(last.fill_to)} "
                          f"on lap {lap_number(est, last.crossing)}")
-    note = fill_second_line(last.fill_to, est) or ""
+    note = _fill_note(last.fill_to, est)
     if not plan.distribution_available:
         return Fill("then fill to", "estimate", last.fill_to, "plain", note=note)
     if plan.recommended_limited and not plan.waiting_covers:

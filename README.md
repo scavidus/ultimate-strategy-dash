@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.0.1.** What changed in each version:
+**Version 8.1.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -937,7 +937,7 @@ pit lane that is never entered still pushed a crossing past the flag.
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
 with it: **NEED TO FINISH** and the %VE the rest of the race costs, with the
-litres under it. The figure is for the likely lap count; while an extra lap
+litres beside it. The figure is for the likely lap count; while an extra lap
 is possible, **IF EXTRA LAP** beside it says what that one would need.
 
 The last laps are run on an expired clock — a timed race ends on the leader's

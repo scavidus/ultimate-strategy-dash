@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.1.0 — 2026-12-23
+
+- **The fill is as big as the lap count beside it.** The line `% VE - 44 L` under
+  it is gone: % VE stands small at the foot of the number, the litres at its top.
+- **RISKY has its litres too.**
+- **The big numbers stand midway** between the title and the line under them.
+- SAFE and RISKY are on the same line as the burn to stay under, and the small
+  units stand level with the foot of the big numbers.
+
 ## 8.0.1 — 2026-12-23
 
 - **The words stand in the middle of their coloured box**: EXTRA LAP POSSIBLE and

@@ -217,7 +217,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "Beside it is the % VE to FILL TO at that stop: the level you "
         "leave the pit stall with, which is exactly what the pit "
-        "menu asks for. It is NOT the amount to add. Litres beneath it are "
+        "menu asks for. It is NOT the amount to add. Litres beside it are "
         "what will be in the tank, as a sanity check against the garage.")
     pdf.para(
         "Whole numbers, always rounded UP. The menu takes whole percents, and "

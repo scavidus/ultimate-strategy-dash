@@ -288,7 +288,10 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(self.app.col_risky.winfo_manager())      # no gamble shown
         self.assertTrue(self.app.lbl_goal_num.cget("text"))
         self.assertTrue(self.app.lbl_goal_lap.cget("text").startswith("LAP "))
-        self.assertTrue(self.app.lbl_fill_note.cget("text").endswith(" L"))
+        # The unit and the litres beside the number, neither said twice.
+        self.assertEqual(self.app.lbl_unit.cget("text"), "% VE")
+        self.assertRegex(self.app.lbl_litres.cget("text"), r"^\d+ L$")
+        self.assertEqual(self.app.lbl_fill_note.cget("text"), "")
 
     def test_a_low_chance_shows_safe_and_risky_side_by_side(self):
         from lmufuel.estimator import Estimate

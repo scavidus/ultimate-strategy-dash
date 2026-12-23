@@ -25,7 +25,7 @@ from .config import Config
 from .energy import stint_limit
 from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, fill_percent,
-                     fill_unit, fill_view, fuel_laps_text, goal_view,
+                     fill_beside, fill_unit, fill_view, fuel_laps_text, goal_view,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
                      repair_tile, risk_label, to_run_text, with_laps, wrap_width)
@@ -612,7 +612,8 @@ class Overlay(tk.Tk):
         self.f_goal_narrow = font(tall, 92)   # 100 laps or more
         self.f_goal_text = font(tall, 84)     # PIT THIS LAP
         self.f_goal_lap = font(tall, 64)
-        self.f_fill = font(tall, 88)
+        self.f_fill = font(tall, 116)         # as the goal's number
+        self.f_fill_narrow = font(tall, 88)   # two fills, one of them 100
         self.f_big = font(tall, 50)
         self.f_mid = font(num, 26)
         self.f_burn = font(num, 23)           # the gauge's two figures
@@ -668,6 +669,34 @@ class Overlay(tk.Tk):
         """The bottom pad that sits `small` text on `big` text's baseline,
         packed beside it with anchor="s"."""
         return max(0, big.metrics("descent") - small.metrics("descent"))
+
+    @classmethod
+    def _top(cls, big, small) -> int:
+        """The top pad that sits `small` text level with the top of `big`
+        digits, packed beside them (a `_tight` label) with side="top"."""
+        def blank(f, height):
+            return height - f.metrics("descent") - cls._cap_height(f)
+        return max(0, blank(big, cls._digit_height(big))
+                   - blank(small, small.metrics("linespace")))
+
+    def _row_pads(self) -> tuple[int, int]:
+        """What the big numbers' row needs round it to look centred between a
+        panel's title and its bottom line (the owner, 23 Dec 2026; the small gauge
+        does not count): seen from the type itself, as every line has blanks of
+        its own, and not equal ones."""
+        big, title, note = self.f_goal, self.f_title, self.f_note
+        over = (title.metrics("descent") + self._digit_height(big)
+                - big.metrics("descent")
+                - round(1.025 * self._cap_height(big)))     # as measured
+        under = (big.metrics("descent") + note.metrics("ascent")
+                 - self._cap_height(note) + 3)      # a Label's own edge
+        return max(0, under - over), max(0, over - under)
+
+    def _strut(self, row) -> None:
+        """Keeps a row as high as the biggest numbers, whatever is in it, so
+        smaller ones stand on the same line."""
+        tk.Frame(row, bg=PANEL, width=1,
+                 height=self._digit_height(self.f_goal)).pack(side="right")
 
     def _label(self, parent, text="", font=None, fg=FG, bg=PANEL, **kw):
         return Label(parent, text=text, font=font or self.f_small, fg=fg,
@@ -875,11 +904,11 @@ class Overlay(tk.Tk):
         self.lbl_goal_note = self._label(body, "", self.f_note, DIM, anchor="w")
         self.lbl_goal_note.pack(side="bottom", anchor="w")
         row = tk.Frame(body, bg=PANEL)
-        # On the note, not in the middle: the burn needs the room over the lap.
-        row.pack(side="bottom", fill="x", pady=self._pad(0, 12))
+        row.pack(side="bottom", fill="x", expand=True, pady=self._row_pads())
+        self._strut(row)
         self.lbl_goal_num = self._tight(row, self.f_goal)
         self.lbl_goal_num.pack(side="left", anchor="s")
-        self.lbl_goal_unit = self._label(row, "", self.f_title, DIM)
+        self.lbl_goal_unit = self._label(row, "", self.f_title, DIM, bd=0, pady=0)
         self.lbl_goal_unit.pack(
             side="left", anchor="s", padx=self._pad(8, 0),
             pady=(0, self._base(self.f_goal, self.f_title)))
@@ -906,11 +935,10 @@ class Overlay(tk.Tk):
                if len(goal.number) > 4 else self.f_goal)
         self.lbl_goal_num.config(text=goal.text or goal.number, fg=colour,
                                  font=big, height=self._digit_height(big))
+        # Smaller type keeps to the same line, which is the fill's too.
+        self.lbl_goal_num.pack_configure(pady=(0, self._base(self.f_goal, big)))
         self.lbl_goal_unit.config(text=goal.unit)
-        self.lbl_goal_unit.pack_configure(pady=(0, self._base(big, self.f_title)))
         self.lbl_goal_lap.config(text=goal.lap, fg=colour)
-        self.lbl_goal_lap.pack_configure(
-            pady=(0, self._base(big, self.f_goal_lap)))
         self.lbl_goal_note.config(text=goal.note)
 
     def _build_fill_card(self) -> None:
@@ -930,30 +958,44 @@ class Overlay(tk.Tk):
         self.lbl_ratio.place(relx=1.0, x=self._pad(8) - self._pad(20),
                              y=self.lbl_context.winfo_reqheight() // 2,
                              anchor="e")
-        self.lbl_fill_note = self._label(body, "", self.f_note, DIM, anchor="w")
-        self.lbl_fill_note.pack(side="bottom", anchor="w")
         cols = tk.Frame(body, bg=PANEL)
-        cols.pack(fill="x", expand=True)
+        cols.pack(side="bottom", fill="both", expand=True)
 
         def column(colour):
+            """The number, its unit at its foot, the litres at its top (the owner,
+            23 Dec 2026), both small beside it, and its name under it: on the lines of the goal's number and note."""
             col = tk.Frame(cols, bg=PANEL)
-            tag = self._label(col, "", self.f_pill, colour, anchor="w")
+            names = tk.Frame(col, bg=PANEL)
+            names.pack(side="bottom", anchor="w")
+            tag = self._label(names, "", self.f_note, colour, anchor="w")
+            tag.pack(side="left")
             row = tk.Frame(col, bg=PANEL)
-            row.pack(anchor="w")
+            row.pack(side="bottom", anchor="w", expand=True,
+                     pady=self._row_pads())
+            self._strut(row)
             num = self._tight(row, self.f_fill, colour)
-            num.pack(side="left")
-            tag.pack(anchor="w")            # its name under the number
-            unit = self._label(row, "%", self.f_note, colour)
-            unit.pack(side="left", anchor="s", padx=self._pad(4, 0),
-                      pady=(0, self._base(self.f_fill, self.f_note)))
-            return col, tag, num, unit
+            num.pack(side="left", anchor="s")
+            units = tk.Frame(row, bg=PANEL)
+            units.pack(side="left", fill="y", padx=self._pad(4, 0),
+                       pady=(0, self._base(self.f_fill, self.f_note)))
+            litres = self._label(units, "", self.f_note, DIM, anchor="w",
+                                 bd=0, pady=0)
+            litres.pack(side="top", anchor="w")
+            unit = self._label(units, "%", self.f_note, colour, anchor="w",
+                               bd=0, pady=0)
+            unit.pack(side="bottom", anchor="w")
+            return col, tag, num, unit, litres
 
         (self.col_safe, self.lbl_tag, self.lbl_add,
-         self.lbl_unit) = column(SAFE)
-        self.col_safe.pack(side="left", fill="x", expand=True)
+         self.lbl_unit, self.lbl_litres) = column(SAFE)
+        # What there is to add to one fill, beside its name. Two have no room.
+        self.lbl_fill_note = self._label(self.lbl_tag.master, "", self.f_note,
+                                         DIM, anchor="w")
+        self.lbl_fill_note.pack(side="left")
+        self.col_safe.pack(side="left", fill="both", expand=True)
         # Only when the odds of an extra lap are low enough to gamble on.
         (self.col_risky, self.lbl_tag_risky, self.lbl_add_risky,
-         self.lbl_unit_risky) = column(RISKY)
+         self.lbl_unit_risky, self.lbl_litres_risky) = column(RISKY)
         self._split_shown = False
 
     def _set_fill(self, fill, e) -> None:
@@ -966,16 +1008,37 @@ class Overlay(tk.Tk):
             self.lbl_ratio.config(text=ratio.replace("SET ", ""))
         colour = {"risky": RISKY, "bad": BAD, "plain": FG}.get(fill.tone, SAFE)
         self.lbl_tag.config(text=fill.tag, fg=colour)
+        if fill.tag:
+            self.lbl_tag.pack(side="left", before=self.lbl_fill_note)
+        else:
+            self.lbl_tag.pack_forget()      # empty, it still pushed the note
         self.lbl_add.config(text=fill_percent(fill.value), fg=colour)
         self.lbl_unit.config(fg=colour)
-        for u in (self.lbl_unit, self.lbl_unit_risky):
-            u.config(text="L" if unit == "L" else "%")
-        self._show_split(fill.risky is not None)
-        if fill.risky is not None:
+        split = fill.risky is not None
+        texts = [fill_percent(x) for x in (fill.value, fill.risky)
+                 if x is not None]
+        big = (self.f_fill_narrow if split and max(map(len, texts)) > 2
+               else self.f_fill)
+        for num, u, litres, level in (
+                (self.lbl_add, self.lbl_unit, self.lbl_litres, fill.value),
+                (self.lbl_add_risky, self.lbl_unit_risky,
+                 self.lbl_litres_risky, fill.risky)):
+            num.config(font=big, height=self._digit_height(big))
+            # On one line whatever the size: that of the goal's number.
+            num.pack_configure(pady=(0, self._base(self.f_fill, big)))
+            u.config(text=unit)
+            litres.config(text=fill_beside(level, e))
+            shorter = (self._digit_height(self.f_fill) - self._digit_height(big)
+                       - self._base(self.f_fill, big))
+            litres.pack_configure(
+                pady=(shorter + self._top(big, self.f_note), 0))
+        self._show_split(split)
+        if split:
             self.lbl_tag_risky.config(text=fill.risky_tag)
             self.lbl_add_risky.config(text=fill_percent(fill.risky))
-        self.lbl_fill_note.config(text="  -  ".join(
-            x for x in ("" if unit == "L" else unit, fill.note) if x))
+        note = "" if split else fill.note
+        self.lbl_fill_note.config(
+            text=f" -  {note}" if fill.tag and note else note)
 
     def _build_tiles(self) -> None:
         """Four things worth a glance, in a row under the timeline: the laps to
@@ -1020,7 +1083,7 @@ class Overlay(tk.Tk):
             return
         self._split_shown = on
         if on:
-            self.col_risky.pack(side="left", fill="x", expand=True)
+            self.col_risky.pack(side="left", fill="both", expand=True)
         else:
             self.col_risky.pack_forget()
 
@@ -1212,6 +1275,7 @@ class Overlay(tk.Tk):
         self.lbl_tag.config(text="")               # no plan, no fill to name
         self.lbl_add.config(text="--", fg=DIM)
         self.lbl_fill_note.config(text="")
+        self.lbl_litres.config(text="")
         self._pill(self.lbl_risk, "", DIM)
         self._set_waiting(status)
         self._show_live(False)

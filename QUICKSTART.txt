@@ -188,7 +188,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    The fill is the % VE to FILL TO - the level you
    leave the pit stall with, which is exactly what LMU's pit menu asks for.
-   It is not the amount added. Litres beneath it are what will be in the
+   It is not the amount added. Litres beside it are what will be in the
    tank, as a sanity check against the garage.
 
 
