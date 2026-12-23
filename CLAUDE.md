@@ -81,7 +81,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   965 tests. UI tests need a display and skip without one.
+tests/                   971 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes

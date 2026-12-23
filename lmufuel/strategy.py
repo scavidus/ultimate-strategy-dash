@@ -376,6 +376,9 @@ class StopPlan:
     # whatever the odds make of them. Set by the engine.
     pace_proven: bool = True
     recommended_laps: int = 0      # laps covered at the configured confidence
+    # An obligatory stop with nothing to take on: the tank does the race, and
+    # an unlikely extra lap. Set by the engine.
+    tank_does: bool = False
     recommended_add: float = 0.0
     confidence: float = 0.0
     notes: list[str] = field(default_factory=list)

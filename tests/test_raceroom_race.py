@@ -194,6 +194,65 @@ class TestThePitWindow(unittest.TestCase):
         self.assertEqual((goal.text, goal.note),
                          ("pit this lap", "last lap of the pit window"))
 
+    def test_a_short_race_has_the_leader_change_tyres_only(self):
+        """Planned at 44.5 s, give or take 12: a lap that never came stood
+        at 20%, and fuel was saved for it (the owner, 23 Dec 2026)."""
+        def service(**kw):
+            eng = drive(5.3, **{"window": self.WINDOW, "length": 1800.0, **kw})
+            return eng._obliged_service(eng.estimator.estimate(), eng._last_snapshot)
+        self.assertEqual(service(), (15.0, 3.0))
+        self.assertEqual(service(length=2640.0), (15.0, 3.0))
+        # From 45 minutes on they may well fuel too.
+        seconds, sigma = service(length=2700.0)
+        self.assertGreater(seconds, 30.0)
+        self.assertGreater(sigma, 10.0)
+        self.assertGreater(service(tyres_rule=4)[1], 10.0)      # never timed
+        self.assertIsNone(service(leader_stops=1))              # made
+        self.assertIsNone(service(window=None))
+
+    def card(self, r):
+        return fill_view(r.plan, r.estimate, advice(
+            r.plan, None, r.split_threshold, "L"))
+
+    def test_nothing_to_add_when_the_tank_does_it(self):
+        """A stop for tyres does not take fuel on for the reserve alone."""
+        r = self.plan(6.3, fuel=60.0)
+        self.assertTrue(r.plan.tank_does)
+        card = self.card(r)
+        self.assertEqual((card.value, card.risky, card.note), (0.0, None, "tyres only"))
+        # The extra lap too, but not the whole reserve on top.
+        need = 2.6 * (7 + r.plan.laps_to_flag)
+        r = self.plan(6.3, fuel=need + 0.7)
+        self.assertGreater(r.plan.strategy.last_stop.fill_to
+                           - r.plan.fuel_at_stop
+                           + 2.6 * (r.plan.strategy.last_stop.crossing - 1), 0.0)
+        self.assertEqual(self.card(r).value, 0.0)
+
+    def test_what_the_likely_laps_need_is_added(self):
+        need = 2.6 * (6 + self.plan(6.3).plan.laps_to_flag)
+        for fuel in (need - 1.0, 35.0):
+            with self.subTest(fuel):
+                r = self.plan(6.3, fuel=fuel)
+                self.assertFalse(r.plan.tank_does)
+                self.assertGreater(self.card(r).value, 1.0)
+
+    def test_a_race_longer_than_the_tank_takes_its_fuel(self):
+        for length in (4500.0, 7200.0):
+            with self.subTest(length):
+                r = self.plan(6.3, fuel=100.0, length=length)
+                self.assertTrue(r.ok, r.status)
+                self.assertFalse(r.plan.tank_does)
+
+    def test_an_unlikely_extra_lap_aboard_is_covered(self):
+        p = self.plan(6.3, fuel=60.0).plan
+        p.extra_lap_probability = 0.12
+        self.assertEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+        p.tank_does = False
+        self.assertNotEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+
+    def test_no_tyres_owed_no_such_stop(self):
+        self.assertFalse(self.plan(6.3, fuel=60.0, window=None).plan.tank_does)
+
     def test_made_it_is_gone(self):
         for kw in (dict(served=True), dict(stops=1)):
             with self.subTest(kw):

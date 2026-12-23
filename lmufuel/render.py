@@ -313,6 +313,8 @@ def to_add(plan, est, level: Optional[float], crossing: int) -> Optional[float]:
     litres to ADD, every other for the level. `crossing` is the stop's."""
     if level is None or not getattr(est, "menu_adds", False):
         return level
+    if getattr(plan, "tank_does", False):
+        return 0.0
     burn = getattr(est, "limit_per_lap", None) or 0.0
     aboard = plan.fuel_at_stop - max(0, crossing - plan.laps_before_stop) * burn
     return max(0.0, level - max(0.0, aboard))
@@ -332,6 +334,9 @@ def fill_view(plan, est, tip, in_pits: bool = False,
     """The fill card. Where the pit menu wants the litres to add, those, but
     not in the pits: there the tank is what fills up."""
     fill, crossing = _fill_to_view(plan, est, tip, in_pits, split_threshold)
+    if crossing is not None and getattr(plan, "tank_does", False):
+        return Fill("add" if in_pits else fill.title.replace("fill to", "add"),
+                    "safe", 0.0, note="tyres only")
     if crossing is None or in_pits or not getattr(est, "menu_adds", False):
         return fill
     return replace(
@@ -919,7 +924,10 @@ def extra_lap_aboard(plan) -> bool:
     """No stop left, and the tank does the extra lap too if it comes.
 
     A yellow EXTRA LAP UNLIKELY right after the last stop reads as "you took
-    too little", when nothing is short (the owner, 19 Dec 2026)."""
+    too little", when nothing is short (the owner, 19 Dec 2026). The same
+    before an obligatory stop with nothing to add."""
+    if getattr(plan, "tank_does", False):
+        return 0.0 < plan.extra_lap_probability < 0.35
     g = getattr(plan, "strategy", None)
     return bool(g is not None and g.stops_left == 0 and not g.only_if_saving
                 and 0.0 < plan.extra_lap_probability < 0.35

@@ -155,12 +155,24 @@ NEEDLESS_STOP = 0.05
 # Zandvoort (23 Dec 2026): 22.8 s with 13.0 L and the fronts, 9.8 s with 21.2 L
 # alone. The change itself is 13 s, and 2 s go by between the hose and the gun.
 R3E_TWO_TYRES = 15.0
+# How far another car's obligatory stop may be off, seconds. In three races
+# (Imola and Zandvoort, 23 Dec 2026) 74 of 75 cost 34 to 38.5 s, lane
+# included. They were planned at 44.5, give or take 12 and the tyres: a lap
+# that was never coming stood at 20%, and fuel was saved for it. Wider than
+# seen. Only in a race under 45 minutes (the owner): in a longer one fuel
+# almost always goes in too, and how much of it is anybody's guess.
+OBLIGED_SIGMA = 3.0
+SHORT_RACE = 45 * 60.0
+# The fuel a lap that is easily saved over the laps after a stop, should the
+# extra lap come: to call that the tank does it, and to go on saying so.
+TANK_DOES_CALLED, TANK_DOES_HELD = 0.03, 0.05
 
 
 def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     fraction: float, pace: float, laps: int, stops: int,
                     uncertain: bool, margin: Optional[float],
-                    per_lap: Optional[float], spent: float = 0.0) -> CarTiming:
+                    per_lap: Optional[float], spent: float = 0.0,
+                    service: Optional[tuple[float, float]] = None) -> CarTiming:
     """Another car as the race-end maths wants it, its stops at full length.
 
     Their stop was the lane and five seconds. In the owner's race logs a leader
@@ -169,12 +181,17 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
     84 s. What they still need is known - `margin`, laps of energy in hand at
     the flag, negative when short - and they take SPARE_LAPS more. Their tyres are not: half the time
     here, all or nothing in the odds. `spent`: seconds of it already gone,
-    for a car in the pits now.
+    for a car in the pits now. `service`: what the race obliges them to do at
+    that stop, as (seconds, sigma), when that is known.
     """
     base = dict(lap_fraction=fraction, lap_time=pace, laps_done=laps,
                 pit_stops_remaining=stops, pit_stops_uncertain=uncertain)
     if cfg.leader_pit_loss is not None:
         return CarTiming(pit_loss=lane.leader_seconds, **base)
+    if service is not None:
+        loss = lane.seconds + cfg.refuel_overhead + service[0]
+        return CarTiming(pit_loss=loss - min(spent, loss) / max(stops, 1),
+                         pit_loss_sigma=service[1], **base)
     measured = margin is not None and bool(per_lap)
     short = max(0.0, -margin * per_lap) if measured else 0.0
     if short > 0:
@@ -308,6 +325,7 @@ class Engine:
         self._either: frozenset = frozenset()    # "27 OR 28", when it is
         self._last_read = 0.0
         self._stop_clock = StopClock()
+        self._tank_did = False         # the last answer of `_tank_does`
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
         self._tried: list[str] = []
@@ -526,6 +544,45 @@ class Engine:
             t = self.cfg.tyre_change_time_two
             return t, f"{t:.0f}s config"
         return self.tyre_time()
+
+    def _obliged_service(self, est: Estimate, snap: Optional[Snapshot]
+                         ) -> Optional[tuple[float, float]]:
+        """(seconds, sigma) of the work at the leader's obligatory stop."""
+        if snap is None or est.leader_stops_basis != "obliged":
+            return None
+        tyres = snap.stop_tyres or 2
+        # Four have not been timed in RaceRoom: longer than two, at least.
+        seconds = max(self.tyre_time_for(n)[0] for n in (2, tyres))
+        short = 0.0 < snap.session_end_time < SHORT_RACE
+        if short and tyres <= 2:
+            return seconds, OBLIGED_SIGMA
+        return (seconds + (0.0 if short else UNKNOWN_FILL / DEFAULT_REFUEL_RATE),
+                UNKNOWN_FILL_SIGMA / DEFAULT_REFUEL_RATE)
+
+    def _tank_does(self, plan: StopPlan, est: Estimate,
+                   settings: FuelSettings) -> bool:
+        """Is there nothing to take on at a tyre stop you have to make?
+
+        RaceRoom's crew fuels first and changes tyres after, so any fuel is
+        time standing still. The reserve is not worth that, nor is a drop for
+        an extra lap that is unlikely: 1 L was asked for at Zandvoort (the
+        owner, 23 Dec 2026) with that lap aboard to a tenth of a litre. The
+        likely lap count has to be aboard in full.
+        """
+        g = plan.strategy
+        last = g.last_stop if g is not None else None
+        burn = est.limit_per_lap
+        if (last is None or g.stops_left != 1 or not est.menu_adds or not burn
+                or not plan.distribution_available
+                or not self.tyres_owed() or plan.extra_lap_probability >= 0.35):
+            return False
+        aboard = (plan.fuel_at_stop
+                  - max(0, last.crossing - plan.laps_before_stop) * burn)
+        if last.fill_to_exact - settings.reserve + settings.finish_reserve > aboard:
+            return False
+        easy = TANK_DOES_HELD if self._tank_did else TANK_DOES_CALLED
+        return (last.fill_to - settings.reserve - aboard
+                <= easy * burn * last.laps)
 
     def _harvest(self) -> None:
         """Keep what this race measured about the stops, for the next one."""
@@ -1016,7 +1073,8 @@ class Engine:
             stops=est.leader_stops_estimated,
             uncertain=est.leader_stops_uncertain,
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
-            spent=est.leader_stop_spent)
+            spent=est.leader_stop_spent,
+            service=self._obliged_service(est, snap))
         if (est.leader_stops_basis == "tank" and leader is not me
                 and est.leader_stops_done <= 0):    # one made is one behind them
             leader = replace(leader, needless_stop=NEEDLESS_STOP)
@@ -1065,6 +1123,9 @@ class Engine:
             if est.laps_are_a_guess:
                 # Odds off lap times nobody has driven are no odds.
                 plan = replace(plan, distribution_available=False, or_laps=0)
+            self._tank_did = self._tank_does(plan, est, settings)
+            if self._tank_did:
+                plan = replace(plan, tank_does=True)
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,

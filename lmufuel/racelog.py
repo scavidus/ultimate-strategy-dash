@@ -188,6 +188,7 @@ class RaceLog:
                 "laps_to_flag": p.laps_to_flag,
                 "rec_laps": p.recommended_laps,
                 "p_extra": round(p.extra_lap_probability, 4),
+                "tank_does": p.tank_does,
                 "buffer": round(end.buffer, 1),
                 "ld_finish_in": round(end.leader_finish_time - (est.session_elapsed if est else 0.0), 1),
                 "flag_by": flag_by(end, est),

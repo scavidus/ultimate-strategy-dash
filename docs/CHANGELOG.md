@@ -10,6 +10,21 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.6.2 — 2026-12-23
+
+After a RaceRoom race in which fuel was saved for an extra lap that was never
+likely:
+
+- **The leader's obligatory stop is planned as it is**: the pit lane and the
+  tyres. It was put about nine seconds too long and very uncertain, which made
+  an extra lap look far likelier than it was. Only in a race under 45 minutes:
+  in a longer one they may refuel too.
+- **ADD 0 L, TYRES ONLY** at an obligatory stop when the tank already does the
+  race. It no longer asks for a litre of reserve, which would have the crew
+  fuel first and change the tyres after.
+- **EXTRA LAP COVERED** shows before that stop too, when an unlikely extra lap
+  is in the tank.
+
 ## 8.6.1 — 2026-12-23
 
 After the first RaceRoom race with a stop that counted:
