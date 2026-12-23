@@ -25,10 +25,11 @@ from .app import FINISHED, Engine, Readout
 from .config import Config
 from .energy import stint_limit
 from .model import ends_on_the_clock
+from .startfuel import StartFuel
 from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, fill_percent,
                      fill_beside, fill_unit, fill_view, fuel_laps_text,
-                     finish_view, to_add,
+                     finish_view, start_lines, to_add,
                      goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
@@ -908,9 +909,14 @@ class Overlay(tk.Tk):
         if view == self._finish_view:
             return
         self._finish_view = view
+        # It is only laid over the waiting words, and a window that sizes
+        # itself had just the height of those.
+        self.wait_card.pack_propagate(view is None)
         if view is None:
             self.finish.place_forget()
             return
+        self.wait_card.config(width=self.win_w - 2 * self._pad(12),
+                              height=round(420 * self.ui_scale))
         self.finish.place(x=0, y=0, relwidth=1, relheight=1)
         self._draw_finish()
 
@@ -933,6 +939,9 @@ class Overlay(tk.Tk):
         if view is None or w <= 1 or h <= 1:
             return
         c.delete("all")
+        if isinstance(view, StartFuel):
+            self._draw_start(view, c, w, h)
+            return
         # Whole squares, an odd number of them, so both ends look the same.
         sq = max(4, round(24 * self.ui_scale))
         n = w // sq
@@ -970,6 +979,30 @@ class Overlay(tk.Tk):
         for height, draw in parts:
             draw(y)
             y += height + gap
+
+    def _draw_start(self, view, c, w: int, h: int) -> None:
+        """What to start the race with, on the screen where you set it."""
+        tones = {"plain": FG, "safe": SAFE, "risky": RISKY, "dim": DIM}
+        rows = [("start with", self.f_title, FG, "title"),
+                (str(view.litres), self.f_goal,
+                 SAFE, "litres")]
+        rows += [(text, self.f_title if tone != "dim" else self.f_note,
+                  tones[tone], f"line{i}")
+                 for i, (text, tone) in enumerate(start_lines(view))]
+        gap = round(0.05 * h)
+        caps_of = [self._cap_height(f) for _, f, _, _ in rows]
+        y = (h - sum(caps_of) - gap * (len(rows) - 1)) // 2
+        for (text, f, colour, tag), cap in zip(rows, caps_of):
+            top = caps_top(f, y + cap / 2)
+            c.create_text(w // 2, top, text=caps(text), font=f, fill=colour,
+                          anchor="n", tags=tag)
+            if tag == "litres":     # the number in the middle, its unit after it
+                x = c.bbox(tag)[2] + self._pad(6)
+                small = self.f_title
+                c.create_text(x, caps_top(small, y + cap - self._cap_height(small) / 2),
+                              text="L", font=small, fill=colour, anchor="nw",
+                              tags="unit")
+            y += cap + gap
 
     def _set_waiting(self, status: str, finish=None) -> None:
         """WAITING, and for what: each thing still missing as a pill."""
@@ -1351,11 +1384,15 @@ class Overlay(tk.Tk):
         interval = int(1000 / max(self.cfg.update_hz, 0.5))
         try:
             self.engine.poll()
-            self._render(self.engine.readout())
+            if self.engine.setting_up:
+                self._render_setup(self.engine.start_fuel())
+            else:
+                self._render(self.engine.readout())
         except Exception as exc:
             self._set_status(f"read error: {exc}")
         # Numbers from before the game went quiet must not pass for live.
-        if self.engine.silent_for > self.engine.SILENT_AFTER:
+        if (self.engine.silent_for > self.engine.SILENT_AFTER
+                and not self.engine.setting_up):
             self._blank("no answer from the game")
         self.after(interval, self._tick)
 
@@ -1500,6 +1537,13 @@ class Overlay(tk.Tk):
         self._set_strategy(None, None)
         self._last_bar = None
         self.canvas.delete("all")
+
+    def _render_setup(self, start) -> None:
+        """The race's setup screen: the fuel to start with, if it is known."""
+        self._pill(self.lbl_ratio, "", DIM)
+        self.lbl_lane.config(text="")
+        self._blank("drive 4 laps in practice for a start fuel", start)
+        self._set_status("")
 
     def _render(self, r: Readout) -> None:
         self._set_lane(r)

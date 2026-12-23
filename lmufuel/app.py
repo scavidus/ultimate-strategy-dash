@@ -14,8 +14,9 @@ from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import PAUSED, Estimate, Estimator
 from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
-from .model import Snapshot, ends_on_the_clock
+from .model import RaceSetup, Snapshot, ends_on_the_clock
 from .racelog import RaceLog
+from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_fastest
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
@@ -167,6 +168,8 @@ R3E_TWO_TYRES = 15.0
 # almost always goes in too, and how much of it is anybody's guess.
 OBLIGED_SIGMA = 3.0
 SHORT_RACE = 45 * 60.0
+# How much quicker than you a leader nobody has seen yet may be (the owner).
+UNKNOWN_LEADER = 0.10
 # The fuel a lap that is easily saved over the laps after a stop, should the
 # extra lap come: to call that the tank does it, and to go on saying so.
 TANK_DOES_CALLED, TANK_DOES_HELD = 0.03, 0.05
@@ -331,6 +334,9 @@ class Engine:
         self._stop_clock = StopClock()
         self._tyres_set: Optional[bool] = None      # by the pit menu
         self._tyres_at = 0.0
+        # The race pace is kept under, and the laps it was last kept at.
+        self._pace_key, self._pace_laps = "", 0
+        self._start: tuple = (None, None)       # a setup screen and its fuel
         self._tank_did = False         # the last answer of `_tank_does`
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
@@ -579,14 +585,95 @@ class Engine:
         """(seconds, sigma) of the work at the leader's obligatory stop."""
         if snap is None or est.leader_stops_basis != "obliged":
             return None
-        tyres = snap.stop_tyres or 2
+        return self._stop_service(snap.stop_tyres or 2, snap.session_end_time)
+
+    def _stop_service(self, tyres: int, duration: float) -> tuple[float, float]:
         # Four have not been timed in RaceRoom: longer than two, at least.
         seconds = max(self.tyre_time_for(n)[0] for n in (2, tyres))
-        short = 0.0 < snap.session_end_time < SHORT_RACE
+        short = 0.0 < duration < SHORT_RACE
         if short and tyres <= 2:
             return seconds, OBLIGED_SIGMA
         return (seconds + (0.0 if short else UNKNOWN_FILL / DEFAULT_REFUEL_RATE),
                 UNKNOWN_FILL_SIGMA / DEFAULT_REFUEL_RATE)
+
+    def _note_pace(self, est: Estimate, snap: Optional[Snapshot]) -> None:
+        """Keep the lap times this race went at, for the next one's start."""
+        if (snap is None or est.finished or est.flag_fallen or not est.my_class
+                or not snap.track_name or not snap.session_type
+                or est.my_pace_estimated or not est.my_pace
+                or est.my_laps_completed < self.NORMAL_BURN_LAPS):
+            return
+        race = snap.session_type.startswith("RACE")
+        if race and (est.leader_pace_estimated or est.laps_are_a_guess
+                     or not est.leader_pace):
+            return
+        key = f"{snap.track_name}|{est.my_class}" + ("" if race else "|practice")
+        if est.my_laps_completed < self._pace_laps or key != self._pace_key:
+            self._pace_key, self._pace_laps = key, 0        # another race
+        if est.my_laps_completed > self._pace_laps:         # once a lap
+            new, self._pace_laps = not self._pace_laps, est.my_laps_completed
+            self.learned.note_race_pace(key, est.my_pace, new)
+            if race:
+                self.learned.note_race_pace(f"{key}|leader", est.leader_pace, new)
+
+    @property
+    def setting_up(self) -> bool:
+        """On a race's setup screen, where the fuel can still be changed."""
+        return getattr(self.source, "setup", None) is not None
+
+    def start_fuel(self) -> Optional[StartFuel]:
+        """What to start the race with, on its setup screen; else None."""
+        s = getattr(self.source, "setup", None)
+        if s is None:
+            self._start = (None, None)
+            return None
+        if s != self._start[0]:
+            self._start = (s, self._start_fuel(s))
+        return self._start[1]
+
+    def _start_fuel(self, s: RaceSetup) -> Optional[StartFuel]:
+        cfg, key = self.cfg, f"{s.track_name}|{s.car_class}"
+        burn, source = expected_burn(
+            self.learned.normal_burn(f"{key}|L"), s.track_name, s.car_class, "L",
+            0.0, s.expected_fuel)
+        mine = self.learned.race_pace(key)
+        theirs = self.learned.race_pace(f"{key}|leader")
+        practice = mine is None or theirs is None
+        if practice:
+            mine = self.learned.race_pace(f"{key}|practice")
+        if not burn or mine is None:
+            return None
+        lane = resolve_pit_lane(cfg, s.track_name, mine[0], 0.0,
+                                measured=self.learned.lane_loss(s.track_name))
+        # The number is not known here; two is what has been seen.
+        service = self._stop_service(2, s.duration)
+        stops = 1 if s.pit_window else 0
+        # Where the leader is when time is up decides on the extra lap.
+        paces = ([mine[0] * (1.0 - UNKNOWN_LEADER * n / 10) for n in range(11)]
+                 if practice else [theirs[0]])
+        found = [start_fuel(
+            duration=s.duration, burn=burn, pace=mine[0], burn_from=source,
+            leader=opponent_timing(
+                cfg, lane, 1.0 / DEFAULT_REFUEL_RATE, fraction=0.0, pace=pace,
+                laps=0, stops=stops, uncertain=False, margin=None, per_lap=None,
+                service=service),
+            capacity=s.capacity, window=s.pit_window, aboard=s.fuel,
+            laps_after_clock=s.laps_after_clock,
+            mc_runs=cfg.mc_runs,
+            settings=FuelSettings(
+                fuel_per_lap=burn, tank_capacity=s.capacity,
+                reserve=cfg.reserve_litres, refuel_rate=cfg.refuel_litres_per_second,
+                refuel_overhead=cfg.refuel_overhead, pit_lane_loss=lane.seconds,
+                other_service_time=R3E_TWO_TYRES if stops else 0.0,
+                pit_exit_fraction=cfg.pit_exit_fraction,
+                pit_lane_fuel=cfg.pit_lane_litres,
+                pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty)))
+            for pace in paces]
+        if None in found:
+            return None
+        most = max(found, key=lambda f: (f.full, f.covered))
+        return replace(most, laps=min(f.laps for f in found),
+                       from_practice=practice)
 
     def _tank_does(self, plan: StopPlan, est: Estimate,
                    settings: FuelSettings) -> bool:
@@ -632,6 +719,8 @@ class Engine:
     def readout(self) -> Readout:
         self._harvest()
         live = self._readout()
+        if live.estimate is not None:
+            self._note_pace(live.estimate, live.snapshot)
         r = self._hold_in_the_pits(live)
         count, basis = self.tyre_plan()
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis

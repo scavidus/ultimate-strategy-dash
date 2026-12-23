@@ -66,7 +66,8 @@ lmufuel/render.py        the "advice" (what to do) + all text formatting. Testab
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
 lmufuel/burns.py         normal burn per track and class: base figures, until the owner's own take over
-lmufuel/learned.py       normal burns, lane loss per track + tyre-stop time per class, kept between races (learned.json)
+lmufuel/startfuel.py     START WITH: the fuel for a RaceRoom race, on its setup screen
+lmufuel/learned.py       normal burns, race pace, lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
@@ -81,7 +82,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   974 tests. UI tests need a display and skip without one.
+tests/                   990 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -847,7 +848,10 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   13 s of tyres. `pit_total_duration` is the whole stop, known in the box only. No source says whether the lane or the box
   has to be inside the window, so both are.
   `Engine._tyres_call` (todo/now/set) keeps the menu's last word while the crew
-  works. `_tank_does`: nothing to add. Another car's obligatory stop cost 34 to
+  works. `startfuel.py` + `R3eSource.setup` (8.8.0): on the setup screen
+  `game_in_menus` is 1, `num_cars` 0, phase 3, and duration, window, tank and
+  fuel are all there. Always the whole race's fuel (the owner). Paces are kept
+  in `learned.json` as `race_pace`. `_tank_does`: nothing to add. Another car's obligatory stop cost 34 to
   38.5 s in 74 of 75 cases, lane included; used only under 45 minutes (the owner).
   - SET NORMAL (8.5.0) went after that race: Normal added 21.2 L, 3.5 laps too
     many. Do not bring a game setting back; the menu takes litres.

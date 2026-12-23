@@ -438,6 +438,30 @@ def ratio_view(est) -> Optional[tuple[str, str]]:
     return f"{ratio:.2f}", basis
 
 
+def start_lines(start) -> tuple:
+    """The start screen under its number: (words, tone) a line."""
+    laps = f"{start.laps} laps likely"
+    if start.full:
+        laps = "a full tank - the race takes more"
+    elif start.covered > start.laps:
+        laps += f", {start.covered} covered"
+    lines = [(laps, "plain")]
+    if start.aboard is not None:
+        have = f"{start.aboard:.1f} L in the tank"
+        lines.append((f"{have} - enough", "safe") if start.tank_is_enough else
+                     (f"{have} - too little", "risky"))
+    if start.window is not None:
+        first, last = start.window
+        rest = "obligatory stop" if start.full else "then change tyres only"
+        lines.append((f"{rest} - window {first} to {last} min", "dim"))
+    source = ("the game's estimate" if start.burn_from != "earlier" else
+              "from practice" if start.from_practice else "your earlier races")
+    lines.append((f"{start.minutes} min race - burn {start.burn:.2f}, {source}"
+                  + (", lap time from practice" if start.from_practice
+                     and start.burn_from != "earlier" else ""), "dim"))
+    return tuple(lines)
+
+
 @dataclass(frozen=True)
 class Finish:
     """The finish screen: your place, what it is a place in, and a trophy

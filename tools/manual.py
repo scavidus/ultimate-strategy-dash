@@ -132,7 +132,9 @@ def installing(pdf: Pdf) -> None:
              "With an obligatory stop the pit lap stays inside the game's pit "
              "window, also when the tank would do the whole race. SET 2 TYRES "
              "stays on the fill card until they are marked in the pit menu: "
-             "without them the stop does not count.")
+             "without them the stop does not count. On the race's setup "
+             "screen it says START WITH and the litres, once you have raced "
+             "there or driven four laps of practice.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(

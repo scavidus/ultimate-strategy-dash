@@ -8,7 +8,8 @@ that does not change between races, and both start every race on a guess:
 - how long a tyre stop stands still, for each class you race.
 
 And a third that does not change by much: what a lap costs you when you are
-not saving, per track and class. A fuel save is measured from it.
+not saving, per track and class. A fuel save is measured from it. With your lap
+time there and the leader's it gives the fuel to start the next race with.
 
 Stored as JSON next to the config (`learned.json`), the last few samples of
 each, so one odd stop is outvoted rather than remembered forever. A store
@@ -33,7 +34,8 @@ class LearnedStore:
         # change times, so the old key is not read and drops out on next save.
         # "tyre_seconds" replaced "tyre_change" the same way: its one figure
         # was 9.4 s for a 13 s change, timed across missing readings.
-        self.data: dict = {"lane_loss": {}, "tyre_seconds": {}, "normal_burn": {}}
+        self.data: dict = {"lane_loss": {}, "tyre_seconds": {}, "normal_burn": {},
+                           "race_pace": {}}
         if path and os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as fh:
@@ -93,9 +95,19 @@ class LearnedStore:
 
     def note_normal_burn(self, key: str, burn: float, new: bool) -> None:
         """One figure a session: `new` starts one, else it is updated."""
+        self._note("normal_burn", key, burn, new)
+
+    def race_pace(self, key: str) -> Optional[tuple[float, int]]:
+        """(median lap time, races) kept under `key`."""
+        return self._get("race_pace", key)
+
+    def note_race_pace(self, key: str, pace: float, new: bool) -> None:
+        self._note("race_pace", key, pace, new)
+
+    def _note(self, kind: str, key: str, burn: float, new: bool) -> None:
         if not key:
             return
-        values = self.data["normal_burn"].setdefault(key, [])
+        values = self.data[kind].setdefault(key, [])
         if new or not values:
             values.append(round(burn, 3))
             del values[:-KEEP]

@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.8.0 — 2026-12-23
+
+The fuel to start a RaceRoom race with, on the screen where you set it:
+
+- **START WITH 34 L**: the whole race and an extra lap that may come, or a full
+  tank when the race takes more. Starting heavier beats refuelling. Under it:
+  the laps, and whether what is in the tank now is enough.
+- It uses your burn, your lap time and the leader's from earlier races at that
+  track in that class. The dash now remembers those lap times.
+- **Four laps of practice** do before your first race there, with a leader up
+  to 10% faster than you. With no laps at all it asks for those four.
+- In a small window that was never resized, the finish screen is no longer cut
+  off.
+
 ## 8.7.0 — 2026-12-23
 
 Setting the tyres for an obligatory stop in RaceRoom can no longer be missed:

@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.7.0.** What changed in each version:
+**Version 8.8.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -510,6 +510,13 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 - **Enter those litres, not the game's Safe, Normal or Risky.** They are other
   things than `SAFE` and `RISKY` here, and the game does not say what they come
   to. Normal left 2.4 laps of fuel at the flag in one race and 3.5 in another.
+- **On the race's setup screen it says `START WITH 34 L`**: the whole race and
+  any likely extra lap, or a full tank when the race takes more. Starting heavier
+  beats refuelling. It uses your burn, your lap time and the leader's from
+  earlier races at that track in that class. Before your first race there, four
+  laps of practice give it, against a leader from your pace to 10% faster. Only in
+  races against the clock. Under it: whether what is in the tank
+  now is enough.
 - **An obligatory stop** is planned inside the game's pit window, also when the
   tank would do the whole race: `OBLIGATORY STOP IN`. The pit lap is the last one
   that both the tank and the window allow, with 30 s to spare before it closes.

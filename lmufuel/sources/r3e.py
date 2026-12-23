@@ -23,7 +23,7 @@ import sys
 from typing import Optional
 
 from ..config import capacity_for_class
-from ..model import CarSnapshot, Snapshot
+from ..model import CarSnapshot, RaceSetup, Snapshot
 from . import r3elayout as L
 from .base import SourceError, TelemetrySource
 
@@ -145,8 +145,7 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         max_laps=(int(s.number_of_laps) if fmt == LAP_BASED
                   and s.number_of_laps > 0 else 0),
         laps_after_clock=1 if fmt == TIME_AND_LAP else 0,
-        track_name=" - ".join(x for x in (L.text(s.track_name),
-                                          L.text(s.layout_name)) if x),
+        track_name=track_name(s),
         track_length=track_length if track_length > 0 else 0.0,
         session_type=SESSIONS.get(int(s.session_type), ""),
         green_flag=int(s.session_phase) >= GREEN,
@@ -176,6 +175,37 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
     )
 
 
+def setup_from(s, class_names: dict[int, str]) -> Optional[RaceSetup]:
+    """The race about to start, or None when this is not its setup screen.
+
+    Seen at Zandvoort (23 Dec 2026): in the menus, no cars yet, and all of the
+    race's own figures there already. In litres, against the clock.
+    """
+    if (s.game_in_menus != 1 or s.game_in_replay == 1
+            or SESSIONS.get(int(s.session_type)) != "RACE1"
+            or not 0 < s.session_phase < GREEN
+            or int(s.session_length_format) == LAP_BASED
+            or s.session_time_duration <= 0 or s.fuel_capacity <= 0
+            or s.virtual_energy_capacity > 0 or s.fuel_use_active == 0):
+        return None
+    class_id = int(s.vehicle_info.class_id)
+    status, end = int(s.pit_window_status), int(s.pit_window_end)
+    return RaceSetup(
+        track_name=track_name(s),
+        car_class=class_names.get(class_id, f"class {class_id}" if class_id > 0 else ""),
+        duration=float(s.session_time_duration),
+        capacity=float(s.fuel_capacity), fuel=max(0.0, float(s.fuel_left)),
+        expected_fuel=max(0.0, float(s.fuel_per_lap)),
+        laps_after_clock=1 if int(s.session_length_format) == TIME_AND_LAP else 0,
+        pit_window=((60.0 * max(0, int(s.pit_window_start)), 60.0 * end)
+                    if WINDOW_CLOSED <= status <= WINDOW_COMPLETED and end > 0
+                    else None))
+
+
+def track_name(s) -> str:
+    return " - ".join(x for x in (L.text(s.track_name), L.text(s.layout_name)) if x)
+
+
 class R3eSource(TelemetrySource):
     """Reads RaceRoom's shared memory, after checking its layout."""
 
@@ -190,6 +220,7 @@ class R3eSource(TelemetrySource):
         self.class_names: dict[int, str] = {}
         self._mm = None
         self.notes: list[str] = []
+        self.setup: Optional[RaceSetup] = None      # by the last `read`
 
     def open(self) -> None:
         if sys.platform != "win32":
@@ -221,8 +252,10 @@ class R3eSource(TelemetrySource):
         if self._mm is None:
             raise SourceError("source not opened")
         s = self._shared()
+        self.setup = None
         if s.version_major != L.VERSION_MAJOR:
             return None             # the game is between states
+        self.setup = setup_from(s, self.class_names)
         return snapshot_from(s, self.class_names, self.tank_capacity,
                              self.tank_capacities)
 

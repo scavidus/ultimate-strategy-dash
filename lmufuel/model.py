@@ -87,6 +87,21 @@ def ends_on_the_clock(session_type: str) -> bool:
 
 
 @dataclass
+class RaceSetup:
+    """The race about to start, from the screen where you set the fuel."""
+
+    track_name: str
+    car_class: str
+    duration: float                 # seconds
+    capacity: float                 # litres
+    fuel: float
+    expected_fuel: float = 0.0      # the game's own burn a lap
+    laps_after_clock: int = 0
+    # Of an obligatory stop, seconds from the start; None without one.
+    pit_window: Optional[tuple[float, float]] = None
+
+
+@dataclass
 class Snapshot:
     """Everything the strategy maths needs, at one instant."""
 
