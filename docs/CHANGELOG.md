@@ -10,6 +10,48 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.0.0 — 2026-12-23
+
+- **The burn bar is now a small gauge in the big panel**, in the top right
+  corner: your last lap, how far off the target it is, and a marker on a short
+  line. The target itself is in the same panel: BURN 3.28 OR LESS.
+- **HOLD THE BURN, BURN TOO HIGH and FUEL TO SPARE are gone** as labels. Burning
+  too much to finish still turns the goal red, SAVE FUEL TO THE FLAG,
+  with the figures on the top line.
+- **The timeline is where the burn bar was**, between the panels and the tiles.
+- **The tiles, the bar at the bottom and its words have more room**, and the
+  numbers in the tiles and on the bar are bigger.
+- **The two panels are a lighter blue.** On the dash screen they hardly stood
+  out from the background. The owner picked the shade there, out of five.
+- **The four tiles have the same background.**
+- **The bars stay where they are.** A warning pushed them up by 31 pixels, a
+  longer number by a few, and the timeline ended earlier with a longer lap
+  number at the flag. Now nothing round a bar moves it.
+- **The unit stands with the number**: 26.4 LAPS on the bar's marker and in the
+  first tile, 85% or 63 L in the second. L is always litres. In the tiles the
+  words are now under the number instead of beside it.
+- **Under the bar it only says how many seconds**: IF LEADER 17s LATER, without the
+  lap count, since +1 LAP is right above it. The seconds are violet, and
+  so is the other lap count in the first tile: TO FLAG, 27.4 IF EXTRA LAP.
+- **The pit stops and markers are square**, like the marker on the bar at the bottom,
+  and a stop on the timeline says PIT instead of P.
+- **You are a small BMW M4 GT3 on the timeline**, on its way to the chequered flag.
+- **The timeline and the bar at the bottom are exactly as wide and as thick**,
+  one above the other, with a bigger car and flag and LAP before the lap numbers.
+- **Left and right match**: the same gap from the timeline to the car and to the
+  flag, and from the bar at the bottom to -1 LAP and +1 LAP.
+- **Warnings are on the top line**, left of the pit lane time, not in a strip of
+  their own at the bottom.
+- **THEN FILL TO showed the wrong stop's fill, now and then.** With the race just
+  too long for one more full tank, the dash counted one stop but planned two,
+  and gave the fill of the tiny second one: 10 where you needed a full tank.
+- **NO STOP - TO THE FLAG could be green with the tank almost a lap short**, until
+  your first clean lap of the stint. It is red now, with the burn to stay under.
+- **Two stops close to the flag no longer print their lap numbers over each
+  other** on the timeline.
+- **The small burn gauge waits for your first clean lap**; it was a bare line
+  until then.
+
 ## 7.0.0 — 2026-12-23
 
 - **A quieter look.** No outlines, no boxes round the four tiles, and thin

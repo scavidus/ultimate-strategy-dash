@@ -209,7 +209,7 @@ class TestTheWholePlan(unittest.TestCase):
         tip = advice(r.plan, None, 0.10, unit="L")
         self.assertNotIn("%", tip.detail)
         if r.plan.extra_lap_probability > 0:
-            self.assertIn(" L,", tip.detail)
+            self.assertIn(" l,", tip.detail)
 
     def test_a_gt3_through_the_same_engine_is_unchanged(self):
         from lmufuel.render import fill_unit

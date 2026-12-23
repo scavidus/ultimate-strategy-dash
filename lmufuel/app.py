@@ -19,7 +19,6 @@ from .racelog import RaceLog
 from .sources.base import SourceError, TelemetrySource
 from .strategy import CarTiming, FuelSettings, StopPlan, plan_fastest
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
-from .tracks import pit_lane_loss as track_pit_lane_loss
 
 
 @dataclass
@@ -1083,7 +1082,8 @@ class Engine:
                             f"when you next cross the line")
         elif est.limit_samples < 2 and not cfg.manual_energy_per_lap:
             warnings.append(f"{what} use still settling - only "
-                            f"{est.limit_samples} lap(s) measured")
+                            f"{est.limit_samples} "
+                            f"{'lap' if est.limit_samples == 1 else 'laps'} measured")
         if not est.refuel_measured:
             background.append(
                 f"refuel rate is the {est.refuel_seconds_per_percent:.2f} "

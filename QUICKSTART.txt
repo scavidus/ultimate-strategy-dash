@@ -159,19 +159,20 @@ REST API is on localhost, so it cannot watch the game from another machine.
    for them, and RISKY is rarely offered. If you can see the answer with
    your own eyes, press l until it reads "stops N set".
 
-   What you see: the timeline of your stops; HOW MANY LAPS UNTIL YOU PIT
-   AND WHICH LAP THAT IS (huge), with what to fill to at that stop beside
-   it; your last lap's burn against the target; four tiles (laps to the
-   flag / fill to if you stop now / tyres / damage); and the margin bar.
+   What you see: HOW MANY LAPS UNTIL YOU PIT AND WHICH LAP THAT IS (huge),
+   with your last lap's burn against the target in its corner and what to
+   fill to at that stop beside it; the timeline of your stops; four tiles
+   (laps to the flag / fill to if you stop now / tyres / damage); and the
+   margin bar.
 
    The lap it names may take some fuel saving: it is then blue, with the
    burn to stay under. Never more than the game's Save Target at +3.
 
-   LAPS TO RUN is the distance left to the flag, to a tenth, the rest of
-   this lap included. It is the likely count; when an extra lap is
-   possible it says "9.0 IF EXTRA LAP" underneath. With no stop left
-   that row shows what is in the tank, how many LAPS OF VE (or FUEL) that
-   is, and what will be left at the flag.
+   26.4 LAPS TO FLAG is the distance left to the flag, to a tenth, the rest of
+   this lap included. L is always litres. It is the likely count; when an
+   extra lap is possible it says "9.0 IF EXTRA LAP" underneath. With no stop left
+   that row shows what is in the tank, how many laps that is
+   (9.9 LAPS OF VE, or FUEL), and what will be left at the flag.
 
    "LAP 27 OR 28": the flag is about as likely to fall on either. The fill
    covers the longer one.

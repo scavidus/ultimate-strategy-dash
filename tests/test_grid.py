@@ -260,10 +260,10 @@ class TestTheScreen(unittest.TestCase):
     def test_no_stop_left_shows_the_tank_and_the_flag(self):
         p = self.last_stint()
         self.assertEqual(p.strategy.stops_left, 0)
-        self.assertEqual(self.app.tile_laps[0].cget("text"), "30.6")
+        self.assertEqual(self.app.tile_laps[0].cget("text"), "30.6%")
         left = 30.6 - p.laps_to_flag * 4.86
         self.assertAlmostEqual(p.left_at_flag, left, places=6)
-        self.assertEqual(self.app.tile_tyres[0].cget("text"), f"{left:.1f}")
+        self.assertEqual(self.app.tile_tyres[0].cget("text"), f"{left:.1f}%")
         self.assertEqual(self.app.tile_tyres[0].cget("fg"), SAFE)
 
     def test_an_extra_lap_it_does_not_reach_is_yellow(self):

@@ -246,9 +246,9 @@ def reading_it(pdf: Pdf) -> None:
     pdf.subheading("The goal, and saving fuel to reach it")
     shot(pdf, "manual-save.png",
          "One stop, on a lap that takes some saving: blue, with the burn to "
-         "stay under. The last lap was over it, so the dot sits in the red.")
+         "stay under. The last lap was over it, so the marker sits in the red.")
     pdf.bullet("The timeline - "
-               "a line from NOW to the chequered flag with a P at the "
+               "a line from NOW to the chequered flag with a PIT box at the "
                "latest lap each stop can come. Green is your next pit window: "
                "stop on any of those laps and it costs no extra stop. The "
                "green numbers are the lap it opens and the last lap to come "
@@ -274,24 +274,21 @@ def reading_it(pdf: Pdf) -> None:
                "fuel use are told apart by what you are burning. On a track "
                "neither knows, no saving is asked for until you have driven "
                "a session there; a practice run is enough.")
-    pdf.bullet("The burn gauge - the white dot with the big number over it is "
-               "your last clean lap. The white line is the burn per lap to "
-               "drive to, with its figure over it. Left of the line, "
-               "in the green, is good; right, in the red, is "
-               "too much. The arrow and figure over the right end of the bar "
-               "say by how much.")
-    pdf.bullet("With a stop to come, the line is the most you can burn and "
-               "still make the lap in the goal. A pill names the state when "
-               "there is one: HOLD THE BURN (yellow) when the plan "
-               "you are on only just works, FUEL TO SPARE (green) once the "
-               "tank reaches the flag. "
+    pdf.bullet("The burn gauge - small, in the goal's top right corner. "
+               "On the left your last clean lap, on the right "
+               "how far that is off the target. On the line under them the "
+               "white square is that lap and the white mark the target: left of "
+               "it, in the green, is good; right, in the red, is too much. "
+               "The target's figure is in the same panel: BURN 2.96 OR LESS.")
+    pdf.bullet("With a stop to come, the target is the most you can burn and "
+               "still make the lap in the goal. "
                "On the last stint the line is the most you can burn a lap "
                "and still reach the flag. If the average of "
-               "your last three laps is over it, the pill turns red - BURN "
-               "TOO HIGH - the goal reads SAVE FUEL TO REACH THE FLAG, and "
-               "the bottom strip gives both figures. "
+               "your last three laps is over it, the goal turns red and "
+               "reads SAVE FUEL TO THE FLAG, and "
+               "the line at the top gives both figures. "
                "The gauge is in the unit of what runs out first this stint: "
-               "a bare 3.10 is %VE, 3.05 L in yellow is fuel. With fuel the "
+               "a bare 3.10 is %VE, 3.05 L is fuel. With fuel the "
                "limit, the gauge and its warning are in litres and the plan "
                "is worked out on the fuel. Running out of energy is a pit "
                "stop; running out of fuel ends the race. When the pit "
@@ -311,15 +308,15 @@ def reading_it(pdf: Pdf) -> None:
          "IN THE PITS: held from pit entry to pit exit.")
 
     pdf.subheading("The four tiles")
-    pdf.bullet("LAPS TO RUN TO FLAG - the distance left, the rest of the lap "
+    pdf.bullet("26.4 LAPS TO FLAG - the distance left, the rest of the lap "
                "you are on included. It is the likely count. When an "
                "extra lap is possible, that count is named under it, as in "
                "\"9.0 IF EXTRA LAP\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
-    pdf.bullet("% VE IF YOU STOP NOW - what to fill to if you came in this "
+    pdf.bullet("85% VE IF YOU STOP NOW - what to fill to if you came in this "
                "lap instead of on the lap in the goal.")
-    pdf.bullet("LAPS OF VE (or FUEL) LEFT IN CAR - in its place once there is "
+    pdf.bullet("9.9 LAPS OF VE (or FUEL) LEFT IN CAR - in its place once there is "
                "no stop left: whichever runs out first, and how "
                "far it takes you from here, counted the same "
                "way as LAPS TO FLAG, the lap you are on included. More fuel "
@@ -344,9 +341,9 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "How likely one lap more or one lap fewer is. The "
         "marker is you, with the laps you are expected to run on it. The "
-        "captions underneath give the lap count either way and the seconds "
-        "it takes: \"9.8 IF LEADER 185s EARLIER\" on the left, \"11.8 "
-        "IF LEADER 25s LATER\" on the right. It reads as a number "
+        "captions underneath give the seconds it takes: "
+        "\"IF LEADER 185s EARLIER\" on the left, \"IF "
+        "LEADER 25s LATER\" on the right. It reads as a number "
         "line: fewer laps to the left, more to the right.")
     pdf.bullet("The middle, green - the lap count is sure.")
     pdf.bullet("Towards the right (+1 LAP), by yellow to red - the likelier an "
@@ -366,7 +363,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para("Practice and qualifying end on the clock, not on a leader: the "
              "lap you are on when it runs out is your last. The lap count is "
              "called from up to 80 laps out there, and the captions speak of "
-             "you: 17.8 IF YOU GAIN 40s. It assumes you keep driving; "
+             "you: IF YOU GAIN 40s. It assumes you keep driving; "
              "time in the garage comes off it.")
 
     pdf.subheading("One meaning per colour")

@@ -51,6 +51,7 @@ class TestOneCase(unittest.TestCase):
         self.assertEqual(caps("TYRES 52s remembered x3"),
                          "TYRES 52s REMEMBERED x3")
         self.assertEqual(caps("84 L"), "84 L")
+        self.assertEqual(caps("max 6.46 L a lap"), "MAX 6.46 L A LAP")
         self.assertEqual(caps("stop 24s at 0.40 s/% x1"),
                          "STOP 24s AT 0.40 s/% x1")
         self.assertEqual(caps("3.10 %VE"), "3.10 %VE")
@@ -192,13 +193,13 @@ class TestOverlayRenders(unittest.TestCase):
     def tile(self, tile):
         """(value, caption) as one line each, however the caption broke."""
         val, cap = tile
-        return val.cget("text"), cap.cget("text").replace("\n", "  >  ")
+        return val.cget("text"), cap.cget("text").replace("\n", " / ")
 
     def test_the_pit_menu_sets_the_tyres(self):
         from lmufuel.model import Snapshot
         for menu, want in ((4, ("+13s", "4 TYRES")), (2, ("+5s", "2 TYRES")),
                            (1, ("+5s", "1 TYRE")), (0, ("NO", "TYRE CHANGE")),
-                           (None, ("--", "TYRES  >  NOT READ"))):
+                           (None, ("--", "TYRES - NOT READ"))):
             self.app.engine._last_snapshot = Snapshot(pit_menu_tyres=menu)
             self.app._render(self.app.engine.readout())
             self.assertEqual(self.tile(self.app.tile_tyres), want)
@@ -211,9 +212,9 @@ class TestOverlayRenders(unittest.TestCase):
         for seconds, choice, want, colour in (
                 (113.4, "all", ("+113s", "REPAIR ALL"), WARN),
                 (30.0, "body", ("+30s", "REPAIR BODY"), WARN),
-                (30.0, "none", ("NO", "REPAIR  >  CAR DAMAGED"), WARN),
+                (30.0, "none", ("NO", "REPAIR - CAR DAMAGED"), WARN),
                 (0.0, "clean", ("NO", "DAMAGE"), DIM),
-                (None, None, ("--", "DAMAGE  >  NOT READ"), DIM)):
+                (None, None, ("--", "DAMAGE - NOT READ"), DIM)):
             self.app._render(self.readout(
                 ok=False, status="waiting for energy per lap",
                 snapshot=Snapshot(repair_seconds=seconds, repair_choice=choice)))
@@ -240,7 +241,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.live(fuel=90.0))
         self.settle()
         val, cap = self.app.tile_stay
-        self.assertEqual(cap.cget("text"), "LAPS OF VE\nLEFT IN CAR")
+        self.assertEqual(cap.cget("text"), "OF VE LEFT IN CAR")
         self.assertLessEqual(cap.master.winfo_reqwidth(),
                              cap.master.master.winfo_width())
 
@@ -312,7 +313,8 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_add.cget("text"), fill_percent(last.fill_to))
         self.assertEqual(self.app.lbl_add_risky.cget("text"),
                          fill_percent(last.fill_to_exact))
-        self.assertEqual(self.app.tile_stay[0].cget("text"), fill_percent(p.fill_to))
+        self.assertEqual(self.app.tile_stay[0].cget("text"),
+                         fill_percent(p.fill_to) + "%")
         self.assertEqual(self.app.lbl_tag.cget("text"), "SAFE")
         self.assertEqual(self.app.lbl_tag_risky.cget("text"), "RISKY")
         for lbl in (self.app.lbl_tag, self.app.lbl_add):
@@ -327,7 +329,44 @@ class TestOverlayRenders(unittest.TestCase):
     def bar_text(self, tag):
         c = self.app.canvas
         items = c.find_withtag(tag)
-        return c.itemcget(items[0], "text") if items else None
+        return "".join(c.itemcget(i, "text") for i in items) or None
+
+    def test_the_other_lap_count_in_a_tile_is_lit(self):
+        # the owner, 23 Dec 2026: 27.4 in TO FLAG, 27.4 IF EXTRA LAP.
+        from lmufuel import ui
+        from lmufuel.render import to_run_text
+
+        def lit(cap):
+            return [cap.itemcget(i, "text") for i in cap.find_all()
+                    if cap.itemcget(i, "fill") == ui.LIT]
+        r = self.live(0.60)
+        self.assertGreater(r.plan.recommended_laps, r.plan.laps_to_flag)
+        self.app._render(r)
+        self.app.update()
+        cap = self.app.tile_laps[1]
+        self.assertEqual(lit(cap), [to_run_text(r.plan)])
+        self.assertLessEqual(cap.bbox("all")[2], cap.winfo_width() + 1)
+        self.assertEqual(lit(self.app.tile_stay[1]), [])
+        self.app._blank("x")
+        self.assertEqual(lit(cap), [])
+
+    def test_the_seconds_under_the_bar_have_a_colour_of_their_own(self):
+        # the owner, 23 Dec 2026: so that they stand out. No other meaning's.
+        from lmufuel import ui
+        self.assertNotIn(ui.LIT, (ui.FG, ui.DIM, ui.GOOD, ui.WARN, ui.BAD,
+                                   ui.STRAT))
+        self.app._render(self.live())
+        self.app.update()
+        c = self.app.canvas
+        for tag in ("earlier", "later"):
+            items = c.find_withtag(tag)
+            lit = [c.itemcget(i, "text") for i in items
+                   if c.itemcget(i, "fill") == ui.LIT]
+            self.assertEqual(len(lit), 1)
+            self.assertRegex(lit[0], r"^\d+s$")
+            for a, b in zip(items, items[1:]):      # in line, not over it
+                self.assertLessEqual(abs(c.bbox(b)[0] - c.bbox(a)[2]), 3)
+        self.assertLessEqual(c.bbox("later")[2], c.winfo_width())
 
     def test_both_thresholds_are_the_ends_of_the_bar(self):
         self.app._render(self.live())
@@ -335,15 +374,15 @@ class TestOverlayRenders(unittest.TestCase):
         from lmufuel.render import laps_text
         p = self.live().plan
         end, n = p.race_end, p.laps_to_flag
-        # Each end gives the lap count you would then run - not "one more",
-        # which leaves the sum to you - and the seconds it would take.
+        # Each end gives the seconds it would take, under its -1 or +1 LAP:
+        # the sum is left to you (the owner, 23 Dec 2026).
         self.assertEqual(self.bar_text("later"),
-                         f"{laps_text(p, n + 1)} IF LEADER {end.buffer:.0f}s LATER")
+                         f"IF LEADER {end.buffer:.0f}s LATER")
         self.assertEqual(self.bar_text("earlier"),
-                         f"{laps_text(p, n - 1)} IF LEADER "
+                         f"IF LEADER "
                          f"{end.save_lap_threshold:.0f}s EARLIER")
         # And the marker carries the expected count, inside its own outline.
-        self.assertEqual(self.bar_text("likely"), laps_text(p, n))
+        self.assertEqual(self.bar_text("likely"), laps_text(p, n) + " LAPS")
         c = self.app.canvas
         x0, _, x1, _ = c.bbox("you")
         t0, _, t1, _ = c.bbox("likely")
@@ -363,9 +402,10 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(self.live(fuel=90.0))
         self.app.update()
         val, cap = self.app.tile_stay
-        self.assertEqual(cap.cget("text"), "LAPS OF VE\nLEFT IN CAR")
+        self.assertEqual(cap.cget("text"), "OF VE LEFT IN CAR")
         # Against the laps to the flag, which the goal has.
-        self.assertGreater(float(val.cget("text")),
+        self.assertTrue(val.cget("text").endswith(" LAPS"))
+        self.assertGreater(float(val.cget("text").split()[0]),
                            float(self.app.lbl_goal_num.cget("text")))
 
     def test_the_name_of_the_limit_is_held_in_the_pits(self):
@@ -373,10 +413,10 @@ class TestOverlayRenders(unittest.TestCase):
         self.app._render(r)
         r.pit_stop, r.estimate.limit_unit = True, "L"
         self.app._render(r)
-        self.assertIn("LAPS OF VE", self.app.tile_stay[1].cget("text"))
+        self.assertIn("OF VE", self.app.tile_stay[1].cget("text"))
         r.pit_stop = False
         self.app._render(r)
-        self.assertIn("LAPS OF FUEL", self.app.tile_stay[1].cget("text"))
+        self.assertIn("OF FUEL", self.app.tile_stay[1].cget("text"))
 
     def test_the_tile_row_is_four_across(self):
         self.app._render(self.live())
@@ -543,7 +583,7 @@ class TestOverlayRenders(unittest.TestCase):
         caption = self.app.tile_laps[1].cget("text")
         self.assertIn(f"{to_run_text(r.plan)} IF EXTRA LAP", caption)
         self.assertEqual(self.app.tile_laps[0].cget("text"),
-                         laps_likely_text(r.plan))
+                         laps_likely_text(r.plan) + " LAPS")
 
     def test_l_cycles_the_leader_stop_count_and_never_persists_it(self):
         # auto -> 0 -> 1 -> 2 -> auto: the counts you might actually know.
@@ -653,9 +693,22 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             app.update()
             foot = lambda w: w.winfo_rooty() + w.winfo_height()
             tiles = app.tile_laps[0].master.master.master
-            for upper, lower in ((app.goal_card, app.burn_card),
-                                 (app.burn_card, tiles), (tiles, app.canvas)):
+            for upper, lower in ((app.goal_card, app.stops_band),
+                                 (app.stops_band, tiles), (tiles, app.canvas)):
                 self.assertGreaterEqual(lower.winfo_rooty() - foot(upper), 6)
+
+    def test_the_gaps_round_the_timeline_and_the_tiles_are_alike(self):
+        # the owner, 23 Dec 2026: 24 px over the timeline, 47 under it.
+        with self.window(1024, 600, fullscreen=True) as app:
+            app._show_live(True)
+            app.update()
+            top = lambda w: w.winfo_rooty()
+            foot = lambda w: w.winfo_rooty() + w.winfo_height()
+            # What is seen: the pins from 2 px in, the marker likewise.
+            gaps = (top(app.timeline) + 2 - foot(app.goal_card),
+                    top(app.tiles) - (foot(app.timeline) - 2),
+                    top(app.canvas) + 2 - foot(app.tiles))
+            self.assertLessEqual(max(gaps) - min(gaps), 5, gaps)
 
     def test_a_window_that_is_not_fullscreen_keeps_its_text(self):
         from lmufuel.ui import text_boost
@@ -668,7 +721,9 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         w, h = floor_size()
         with self.window(w, h) as app:
             self.assertGreater(app.canvas.winfo_height(), 20)
-            self.assertTrue(app.foot.winfo_manager())
+            app._set_status("something to say")
+            app.update()
+            self.assertGreater(app.lbl_status.winfo_height(), 8)
             self.assertGreater(app.goal_card.winfo_height(), 150)
 
     def test_the_gaps_shrink_with_everything_else(self):
@@ -710,7 +765,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         from lmufuel.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             tops = [w.winfo_rooty() for w in (
-                app.stops_band, app.goal_card, app.burn_card,
+                app.goal_card, app.stops_band,
                 app.tile_laps[0], app.canvas)]
             self.assertEqual(tops, sorted(tops))
 

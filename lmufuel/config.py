@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import asdict, dataclass, field, fields
-from typing import Any, ClassVar, Optional
+from typing import ClassVar, Optional
 
 
 # Sources the app can be pointed at.
@@ -322,12 +322,3 @@ class Config:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
         return path
-
-    def describe_overrides(self) -> list[str]:
-        out = []
-        for name, value in (("energy/lap", self.manual_energy_per_lap),
-                            ("your pace", self.manual_my_pace),
-                            ("leader pace", self.manual_leader_pace)):
-            if value:
-                out.append(f"{name} forced to {value}")
-        return out

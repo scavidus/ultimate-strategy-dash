@@ -1495,16 +1495,19 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         # two-thirds the real last stop will.
         arrival = _fuel_at_stop(fuel_now, me.lap_fraction, latest, s)
 
-        def last_fill(laps: int) -> ChainStop:
+        def stops_for(laps: int) -> list[ChainStop]:
+            # Never more of them than are planned. The safety lap can be the
+            # one a full tank does not hold: then it asked for a splash just
+            # before the flag, and THAT was shown as the fill of the stop to
+            # come - 10 where it wanted a full tank (found 23 Dec 2026).
             first_add, _, _ = _add_for(laps, latest, arrival, s)
-            return stop_chain(laps, latest, arrival, first_add, s)[-1]
+            return stop_chain(laps, latest, arrival, first_add, s)[:stops_left]
 
-        safe, exact = last_fill(rec_laps), last_fill(laps_to_flag)
+        chain = stops_for(rec_laps)
+        safe, exact = chain[-1], stops_for(laps_to_flag)[-1]
         last = LastStop(safe.crossing, safe.fill_to, exact.fill_to,
                         is_next=False, projected=True)
-        first_add, _, _ = _add_for(rec_laps, latest, arrival, s)
-        stop_laps = tuple(c.crossing for c in
-                          stop_chain(rec_laps, latest, arrival, first_add, s))
+        stop_laps = tuple(c.crossing for c in chain)
 
     pit_per_lap = None
     if stop_laps and stop_laps[0] > me.lap_fraction:

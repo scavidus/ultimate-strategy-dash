@@ -79,7 +79,7 @@ lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   893 tests. UI tests need a display and skip without one.
+tests/                   903 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -144,7 +144,7 @@ These were each arrived at the hard way. Do not relax them without asking.
      service figures are kept on purpose. Lap count going down alone is NOT a
      trigger: one glitched frame must not wipe a race's pit history.
    - The resolved name rides along as `Snapshot.fuel_capacity_from` ->
-     `Estimate.limit_capacity_from` so the strip reads `tank 75 L (LMP2 spec)`
+     `Estimate.limit_capacity_from` so the console reads `tank 75 L (LMP2 spec)`
      / `(LMP2)` / `(car)` / `(config)`. Landing on `(config)` means nobody
      could size this car, and `app.readout` warns rather than planning on it.
    - Never let `infer_from_capacity` fabricate a ratio for a fuel-only car.
@@ -216,7 +216,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 587 px, warning strip included.
+   At 1024x600 the layout needs 521 px.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -268,6 +268,8 @@ These were each arrived at the hard way. Do not relax them without asking.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, blue = strategy (a goal that
    depends on saving fuel), neutral = a plain goal or prose. Blue is never used for anything else.
+   Violet (`LIT`) is a figure in a line of words about another lap count: the
+   seconds under the bar, 27.4 IF EXTRA LAP in a tile (`Caption`; the owner, 23 Dec 2026).
    The lap-count pill is coloured by its own word (`ui.pill_colour`), never
    by the advice level: SURE green, MAYBE ONE LAP LESS yellow (5% or more of
    one lap fewer; SURE was said over 30% on 16 Dec 2026),
@@ -280,19 +282,31 @@ These were each arrived at the hard way. Do not relax them without asking.
    dark text (`ON_COLOUR`), nothing is written inside a bar. No coloured stripes on card edges - the owner found them
    confusing; colour goes on the number, never on a border.
    **The look: "Quiet" (7.0.0, 23 Dec 2026; the owner chose it from three
-   previews over solid colour blocks and a list layout).** Two panels only,
-   the goal and the fill (`_card`, `PANEL`), and spare height goes mostly to
-   the gaps below them (`main.rowconfigure`; the lower half was crowded); timeline, burn, tiles and bar sit
-   on the window (`BG`), the tiles with a line between them. The burn bar
-   is centred, as long as the margin bar (`_bar_end`), with no BURN title: it
-   pushed the bar off centre (the owner). Its pill stands under the side it is
-   about (`_place_burn`): too much right, to spare left, HOLD THE BURN in
-   the middle. No outlines anywhere, bars are thin (`line_w`, `_gauge_sizes`), and their marker is
-   white or solid on top. Nothing may depend on `PANEL` being visible: dark
-   tints wash out on the dash panel. Numbers are SemiBold, words the regular
+   previews over solid colour blocks and a list layout).** The goal, the
+   fill and the four tiles are panels (`_card`, `_tile`, `PANEL`), and spare height goes mostly to
+   the gaps below them (`main.rowconfigure`; the lower half was crowded); timeline and bar sit
+   on the window (`BG`). **The bars never move** with what stands round them
+   (the owner, 23 Dec 2026): rows have the height of the most they can hold
+   (`_hold_rows`; panels and tiles keep the size they ask for), the timeline keeps room for three digits, a warning goes on
+   the title row (`foot`), never in a strip of its own. A test holds it. **The timeline and
+   the bar at the bottom are one size**, one over the other: `_bar_end`,
+   `_bar_sizes` (same day). **Left and right mirror each
+   other** (the owner, 23 Dec 2026: "keep an eye on that kind of symmetry
+   everywhere"): the same gap from a bar to what stands at either end, the same
+   margin outside, one inset in all panels. Measure the pixels of a screenshot,
+   not the paddings: type and marks bring blanks of their own. The burn is a
+   small gauge in the goal's top right corner, level with the title, so titles
+   stay short enough to end before it (`_draw_gauge`, 8.0.0): last lap, difference
+   and a short line; its target is the goal's note. Its state pills are gone
+   (the owner). No outlines anywhere, bars are thin (`line_w`, `_gauge_size`), and their marker is
+   white or solid on top. `PANEL` (`#364a6d`) was picked by the owner on the
+   dash screen itself, out of five (8.0.0): `#202c40` was hardly visible there.
+   Do not darken it from a screenshot; lighter, and red on it drops under 3:1. Numbers are SemiBold, words the regular
    cut (`f_title`, `f_note`, `f_cap`; `f_pill` for calls). `Pill(quiet=True)`,
    the lap count, is words only until it is red: solid = asks for
-   something. Everything is square but the pins and the dots: round corners
+   something. Everything is square, the pins and the markers too, and NOW on the timeline is
+   a pixel-art BMW M4 GT3 as high as the chequer (`CAR`, `_car`; the owner,
+   23 Dec 2026): round corners
    were built and taken out, tkinter draws them stepped. A unit sits on its
    number's baseline via `_base`. With no plan `_show_live` swaps everything
    for `wait_card`. No shadows or animation, one gradient: the margin bar
@@ -300,7 +314,10 @@ These were each arrived at the hard way. Do not relax them without asking.
    is about 6 ms of processor time; a forced re-layout every frame is ~70, so
    never let a widget change size with a changing number.
    **One case, too: everything on screen is in capitals** (`ui.caps`),
-   units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
+   units excepted (`29s`, `84 L`, `x2`, `s/%`). **L = litres, always;
+   laps are written out, LAP for exactly one** (`render.with_laps`; the owner,
+   23 Dec 2026, after a try with l and L). In the tiles and on the bar's marker the unit is as big as the number, and a tile's
+   caption is one line under it. It is enforced by the
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
    `tk.Label`/`tk.Canvas`, or lower case creeps back in.
 10. **The app refuses to show a number it cannot stand behind** rather than
@@ -358,15 +375,15 @@ These were each arrived at the hard way. Do not relax them without asking.
     before that (6.0.0). `laps_can_stay_out` (beyond this lap,
     the continuous `latest_possible_stop - 1`) only drives PIT THIS LAP, the
     timeline and the console. **The reserve only counts when choosing a
-    fill**, never to call a stop, a save or BURN TOO HIGH on a tank that
+    fill**, never to call a stop, a save or a burn too high on a tank that
     reaches the flag (`FuelSettings.finish_reserve`, the owner 15 Dec 2026), so
     tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
-    or more to spare at the flag, yellow = less (as HOLD THE BURN), red = up
+    or more to spare at the flag, yellow = less, red = up
     to a lap short (not while in the pits), white = further off.
     **"27 OR 28"** (`StopPlan.or_laps`, `Engine._other_lap`): named from a 35%
     chance of the other lap until under 25%, yellow, in pill, timeline and goal.
 20. **The laps tile is the LIKELY count, the covered one under it** ("8.0
-    LAPS TO RUN / 9.0 IF EXTRA LAP"; the owner, 15 Dec 2026). It was the other
+    LAPS TO FLAG / 9.0 IF EXTRA LAP"; the owner, 15 Dec 2026). It was the other
     way round, since on a September race the bare count was right on 18% of
     frames and the covered one on 84% - but that was before rules 17 and 18.
     Replayed with today's maths, the three finished races since then never
@@ -419,14 +436,14 @@ These were each arrived at the hard way. Do not relax them without asking.
 14. **Fill-to levels round UP to whole numbers** (`fill_percent`,
     `fill_litres`); readings keep their decimals. The pit menu takes whole
     percents and a level rounded to nearest is a fill short by design.
-12. **Reading order (6.0.0, approved from drawings, 16 Dec 2026): timeline,
-    goal + fill, burn gauge, tiles, margin bar.** The goal card (3/5 of the
+12. **Reading order (8.0.0, the owner, 23 Dec 2026): goal + fill, timeline,
+    tiles, margin bar.** The goal card (3/5 of the
     width) is the point of the screen: how many laps to the stop AND which
     lap that is, together. A first version named the lap three times and was
     sent back: say a thing once. The fill card (2/5) is the PLANNED stop's
     fill; a stop now is the second tile. No stop count, no extra-lap %, no
-    options. At 1024x600 it needs 587 px with a warning. The bar and the
-    status strip hold the bottom edge and are packed before `main`, the only
+    options. At 1024x600 it needs 521 px. The bar
+    holds the bottom edge and is packed before `main`, the only
     thing that expands.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
     the left, +1 LAP and LATER on the right. **The marker is the ODDS, not the
@@ -436,9 +453,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     can never disagree - keep them on one rule. Square root of the chance, or
     a few per cent would not show. It shades grey (a lap less: no alarm),
     green, yellow, red, never in zones (the owner, 16 Dec 2026).
-    The bar states absolute lap counts, never "one more"/"one fewer": the
-    marker carries the likely count, the captions `n+1 IF LEADER Xs LATER`
-    and `n-1 IF LEADER Ys EARLIER`. That row is big on purpose (`f_foot`,
+    The marker carries the likely count; the captions give the seconds only,
+    `IF LEADER Xs LATER` and `IF LEADER Ys EARLIER`. The counts n+1 and n-1
+    stood before them until the owner dropped them (23 Dec 2026): -1 LAP and
+    +1 LAP are right above. That row is big on purpose (`f_foot`,
     `f_call`; the owner, 23 Dec 2026: "crucial that it's readable at a glance"),
     which is why the captions do without LAPS and arrows - do not lengthen them. Those seconds live on the bar only;
     the leader-later/earlier tiles were dropped so a figure is shown once.
@@ -448,7 +466,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     `--console` (`format_readout`, which gained the no-VE `Tank` line).
     Labels are kept SHORT so the type can be big. Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (587/600 px with a warning). The status
+    captions at 12 pt, gaps 0.6 (521/600 px). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **A target lap, never "save N laps"** (the owner, 16 Dec 2026, after giving up
@@ -497,15 +515,14 @@ These were each arrived at the hard way. Do not relax them without asking.
     **Last stint (stops_left == 0): the gauge line is `limit_per_lap`**,
     the most a lap may burn and still reach the flag (modes "hold" and
     "free"), never the average. The gauge (the owner, 16 Dec 2026):
-    the last lap's figure big over its marker, the target a bare white number
-    over the line (the owner, 23 Dec 2026), yellow with `L` when fuel limits. Close
-    together, the last lap's figure steps aside, never its dot; no MAX / LIMITS words. The bar never changes size or
-    place (`_gauge_sizes`). `render.burn_too_high`
+    small since 8.0.0, figures fixed at its ends, `L` when fuel limits. `render.burn_too_high`
     compares it with `Estimate.limit_recent` - the mean of the last three
     CLEAN laps of this stint (`ConsumptionTracker.recent`, emptied by a pit
-    visit) - and when over: red BURN TOO HIGH pill, the goal reads SAVE FUEL
-    TO REACH THE FLAG, and the text leads `Readout.warnings` (the owner, 14 Dec
+    visit) - and when over: the goal reads SAVE FUEL
+    TO THE FLAG, and the text leads `Readout.warnings` (the owner, 14 Dec
     2026). Not with a stop to come: there it costs fuel, not the race.
+    Before the stint's first clean lap the plan's own burn is judged, and
+    only on a tank that is short (`left_at_flag` < 0): it stood there green.
     **Fuel or energy (`energy.stint_limit`).** A VE car stops when its
     energy OR its fuel is gone; fuel gone ends the race, so energy must be
     the limit (the owner, 14 Dec 2026). Compared only on litres the GAME
@@ -526,7 +543,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     The owner reads it on a fourth monitor at a glance: prefer a mark against a
     line to a sentence, and keep explanations in the console. The last stop is `is_next` only on
     the last lap the fuel allows, on a lap set with +/-, or once in the pits
-    (`StopPlan.made_now`, applied at pit entry). Until then it is *projected*
+    (`StopPlan.made_now`, applied at pit entry). The pins are never more than
+    `stops_left`: a safety lap the tank cannot hold put a splash before the
+    flag, and its fill (10) stood there for the full tank of the stop to come.
+    Until then it is *projected*
     from `stop_chain` at the latest lap, window open or not (the owner, 15 Dec
     2026: the pin jumped to the current lap).
 26. **The normal burn is learnt; built-in figures are only the base**
@@ -669,7 +689,7 @@ to a quarter of that monitor. Two things about this machine bite:
 - **Leading is not a certain lap count.** The flag is the player's own first
   crossing after zero, own stops included, with the same odds as practice
   (`on_the_clock or i_am_leader` in the Monte Carlo).
-- **The strip shows `Readout.alert`**: the first warning not in
+- **The title row shows `Readout.alert`**: the first warning not in
   `Readout.background`. A new warning that asks nothing of the driver goes
   in `background` (plan: in `notes`, not `alerts`). The console has all.
 - **The app's Monte Carlo has a fixed seed**, so odds near a limit do not

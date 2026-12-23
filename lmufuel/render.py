@@ -30,8 +30,10 @@ def fill_unit(est) -> str:
     """What the headline number is in - and what the pit menu will ask for.
 
     "% TANK" is the awkward one: a car with no virtual energy whose tank size
-    nobody has reported. It is deliberately not "L", because a percentage
+    nobody has reported. It is deliberately not litres, because a percentage
     typed into a menu asking for litres is a race thrown away.
+
+    L is litres and nothing else: laps are written out (the owner, 23 Dec 2026).
     """
     unit = getattr(est, "limit_unit", "%VE")
     return {"%VE": "% VE", "L": "L"}.get(unit, "% TANK")
@@ -96,6 +98,16 @@ def limit_name(est) -> str:
         return "FUEL"                   # LMP2, LMP3: no virtual energy
     by = stint_limit(est)
     return "FUEL" if by is not None and by.by_fuel else "VE"
+
+
+def laps_word(count: str) -> str:
+    """The word after a lap count: "lap" for exactly one, else "laps"."""
+    return "lap" if count in ("1", "1.0") else "laps"
+
+
+def with_laps(count: str) -> str:
+    """"26.4 laps", "1.0 lap"."""
+    return f"{count} {laps_word(count)}"
 
 
 def fuel_laps_text(plan) -> str:
@@ -195,7 +207,8 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     target = burn_target(plan, est)
     most = f"burn {target} or less" if target else ""
     if g.stops_left == 0:
-        at = dict(number=laps_likely_text(plan), unit="laps",
+        at = dict(number=laps_likely_text(plan),
+                  unit=laps_word(laps_likely_text(plan)),
                   # No room for "lap" beside two of them.
                   lap=(flag_laps_text(plan, est) if plan.or_laps else
                        f"lap {lap_number(est, plan.laps_to_flag)}"))
@@ -206,7 +219,7 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
             most = "  -  ".join(filter(None, (
                 most, f"extra lap: pit lap {lap_number(est, last)}")))
         if burn_too_high(plan, est):
-            return Goal("save fuel to reach the flag", note=most, tone="bad", **at)
+            return Goal("save fuel to the flag", note=most, tone="bad", **at)
         if g.only_if_saving:
             return Goal("no stop if you save", note=most, tone="save", **at)
         return Goal("no stop - to the flag", note=most or "fuel to spare",
@@ -234,8 +247,9 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
             notes.append("window open")
         elif opens < crossing:          # else it is the lap already up there
             notes.append(f"window opens lap {lap_number(est, opens)}")
+    away = f"{max(0.0, crossing - est.my_fraction):.1f}"
     return Goal("save fuel - pit in" if g.following_save else "pit in",
-                f"{max(0.0, crossing - est.my_fraction):.1f}", "laps",
+                away, laps_word(away),
                 f"lap {lap_number(est, crossing)}",
                 note="  -  ".join(notes + ([most] if most else [])),
                 tone="save" if g.following_save else "plain")
@@ -386,13 +400,13 @@ def repair_tile(snap) -> tuple[str, str, bool]:
 
 
 def limit_warnings(plan, est) -> list[str]:
-    """What to say in the strip about fuel against energy."""
+    """The warnings about fuel against energy."""
     from .energy import stint_limit
     out = []
     limit = stint_limit(est)
     if limit is not None and limit.by_fuel:
         out.append(f"fuel runs out before energy this stint: "
-                   f"{limit.laps_fuel:.1f} laps of fuel, "
+                   f"{with_laps(f'{limit.laps_fuel:.1f}')} of fuel, "
                    f"{limit.laps_energy:.1f} of energy")
     ratio = ratio_advice(plan, est)
     if ratio is not None:
@@ -409,15 +423,21 @@ def burn_too_high(plan, est) -> Optional[str]:
     Only on the last stint (no stop left in the plan): with a stop to come,
     burning more costs fuel at the stop, not the race. Judged on the average
     of the last three clean laps of this stint - fewer if that is all there
-    are - against the most a lap may burn and still reach the flag. None
-    when there is nothing to warn about, or nothing to judge it on.
+    are - against the most a lap may burn and still reach the flag. Before
+    the first of them it is the burn the plan is made on, and only when the
+    tank is short at that: the goal stood there in green, a lap short, until
+    a clean lap was in (found 23 Dec 2026). None when there is nothing to
+    warn about.
     """
     g = getattr(plan, "strategy", None)
     recent = getattr(est, "limit_recent", None)
-    if g is None or g.stops_left != 0 or not recent:
+    if g is None or g.stops_left != 0 or getattr(est, "in_pits", False):
         return None
-    if getattr(est, "in_pits", False):
-        return None
+    if not recent:
+        # A save being followed says so itself, in blue.
+        if g.only_if_saving or getattr(plan, "left_at_flag", 0.0) >= 0:
+            return None
+        recent = (g.now_per_lap, 0)
     average, laps = recent
     limit = g.limit_per_lap
     unit = getattr(est, "limit_unit", "%VE")
@@ -425,12 +445,13 @@ def burn_too_high(plan, est) -> Optional[str]:
     from .energy import stint_limit
     by = stint_limit(est)
     fuel_recent = getattr(est, "fuel_recent", None)
-    if by is not None and by.by_fuel and fuel_recent:
+    if laps and by is not None and by.by_fuel and fuel_recent:
         # Fuel is the limit: judge the litres, which are what run out.
         (average, laps), limit, per = fuel_recent, limit * by.burn_ratio, "L"
     if limit <= 0 or average <= limit * 1.005:
         return None
-    over = "last lap" if laps == 1 else f"last {laps} laps"
+    over = ("burning" if not laps else
+            "last lap" if laps == 1 else f"last {laps} laps")
     return (f"burn too high to reach the flag: {over} {average:.2f} {per}, "
             f"max {limit:.2f} {per} a lap")
 
@@ -462,7 +483,7 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
     now = f"{g.now_per_lap:.2f}"
 
     if g.stops_left == 0:
-        stops_note = f"the tank reaches the flag, {g.spare_laps:.1f} laps spare"
+        stops_note = f"the tank reaches the flag, {with_laps(f'{g.spare_laps:.1f}')} spare"
     else:
         lap = lap_number(est, plan.latest_possible_stop)
         stops_note = f"next by the end of lap {lap} at the latest"
@@ -493,18 +514,18 @@ def strategy_view(plan, est) -> Optional[StrategyView]:
         title = fastest_title(g)
         line = (f"burn {sv.target_per_lap:.2f} {per} or less  "
                 f"(now {now}, -{sv.save_fraction * 100:.0f}%)")
-        note = (f"{sv.laps_per_stint:.1f} laps a stint  -  "
+        note = (f"{with_laps(f'{sv.laps_per_stint:.1f}')} a stint  -  "
                 f"saves about {sv.gain_seconds:.0f}s")
     elif sv is not None:
         state, title = "impossible", "NO FUEL SAVE"
-        line = (f"a stop fewer needs {sv.laps_per_stint:.1f} laps a stint "
+        line = (f"a stop fewer needs {with_laps(f'{sv.laps_per_stint:.1f}')} a stint "
                 f"of saving")
         note = (f"more than the game's Save Target at +{g.max_save_laps:.0f}, "
                 f"the most you allow")
     else:
         # No stop to save: what is left is how hard you can push.
         state, title = "done", "FUEL TO SPARE"
-        line = f"{g.spare_laps:.1f} laps of fuel spare at the flag"
+        line = f"{with_laps(f'{g.spare_laps:.1f}')} of fuel spare at the flag"
         note = f"you can burn up to {g.limit_per_lap:.2f} {per}"
 
     ls = g.last_stop
@@ -571,10 +592,6 @@ def laptime(seconds: float) -> str:
         return "--:--.-"
     m, s = divmod(float(seconds), 60.0)
     return f"{int(m)}:{s:04.1f}"
-
-
-def signed(seconds: float) -> str:
-    return f"{seconds:+.1f}s"
 
 
 def odds_position(plan) -> float:
@@ -670,7 +687,7 @@ def advice(plan, ratio: Optional[float] = None,
         # The flag comes before the stop being planned, so there is no load
         # to choose and the odds on the lap count are moot.
         return Advice("info", "NO STOP NEEDED",
-                      f"{laps_likely_text(plan)} laps to run - you take the flag "
+                      f"{with_laps(laps_likely_text(plan))} to run - you take the flag "
                       f"before this stop comes round", **finish)
 
     if not plan.is_last_stop:
@@ -684,7 +701,7 @@ def advice(plan, ratio: Optional[float] = None,
         # "you can reach the line on this" would be a firmer claim than
         # anything known at this distance.
         return Advice("info", "TOO EARLY TO CALL",
-                      f"{laps_likely_text(plan)} laps to go - the level shown is a "
+                      f"{with_laps(laps_likely_text(plan))} to go - the level shown is a "
                       f"planning estimate", plan.fill_to)
 
     if plan.finishes_on_this_tank:
@@ -697,7 +714,7 @@ def advice(plan, ratio: Optional[float] = None,
         g = getattr(plan, "strategy", None)
         saving = g is not None and g.only_if_saving
         return Advice("ok", "NO STOP IF YOU SAVE" if saving else "NO STOP NEEDED",
-                      f"{laps_likely_text(plan)} laps to run needs "
+                      f"{with_laps(laps_likely_text(plan))} to run needs "
                       f"{amount(finish['take'])} - the tank has it"
                       + (" ONLY at the saving burn." if saving else ".")
                       + (f" An extra lap would need "
@@ -717,11 +734,11 @@ def advice(plan, ratio: Optional[float] = None,
         p_fewer = sum(prob for laps, prob in plan.lap_probabilities.items()
                       if laps < plan.laps_to_flag)
         if p_fewer >= 0.005:
-            detail = (f"{laps_likely_text(plan)} laps. No extra lap possible; "
+            detail = (f"{with_laps(laps_likely_text(plan))}. No extra lap possible; "
                       f"{p_fewer * 100:.0f}% chance of one fewer (spare energy, "
                       f"no harm).")
         else:
-            detail = f"{laps_likely_text(plan)} laps, certain. No extra lap possible."
+            detail = f"{with_laps(laps_likely_text(plan))}, certain. No extra lap possible."
         return Advice("ok", "LAP COUNT SETTLED", detail,
                       plan.fill_to, chance=0.0, chance_text="0%")
 
@@ -983,7 +1000,7 @@ def format_readout(r: Readout, width: int = 66) -> str:
     dist = sorted(p.lap_probabilities.items())
     if len(dist) > 1:
         bars = "   ".join(
-            f"{laps_text(p, laps)} laps {prob * 100:4.1f}%" for laps, prob in dist if prob >= 0.005
+            f"{with_laps(laps_text(p, laps))} {prob * 100:4.1f}%" for laps, prob in dist if prob >= 0.005
         )
         out.append(f"  Lap count odds            : {bars}")
     out.append("")

@@ -149,6 +149,28 @@ class TestLastStop(unittest.TestCase):
         self.assertLess(g.last_stop.fill_to, 90.0)
 
 
+class TestAsManyPinsAsStops(unittest.TestCase):
+    def test_the_fill_is_the_one_of_the_stop_to_come(self):
+        # Found 23 Dec 2026: the likely flag takes one stop, the safety lap a
+        # splash more. One stop was counted, and the fill shown was the splash.
+        p = plan_fastest(now=0.0, time_remaining=2933.49,
+                         leader=CarTiming(0.96554, 120.557, 2, 40.0),
+                         me=CarTiming(0.39536, 150.407), fuel_now=60.7546,
+                         settings=FuelSettings(
+                             fuel_per_lap=6.19203, tank_capacity=63.0,
+                             reserve=1.0, refuel_rate=2.4, refuel_overhead=3.0,
+                             pit_lane_loss=30.0, pit_exit_fraction=0.05,
+                             pit_lane_fuel=0.3, pit_loss_sigma=5.0,
+                             normal_per_lap=6.19203),
+                         sigma_leader=0.8, sigma_me=0.8, mc_runs=300, seed=3)
+        g = p.strategy
+        self.assertEqual(g.stops_left, 1)
+        self.assertGreater(p.recommended_laps, p.laps_to_flag)
+        self.assertEqual(len(g.stop_laps), 1)
+        self.assertEqual(g.last_stop.crossing, g.stop_laps[0])
+        self.assertAlmostEqual(g.last_stop.fill_to, 63.0)
+
+
 class TestStrategyView(unittest.TestCase):
     def test_a_saving_says_what_to_burn_and_what_it_buys(self):
         v = strategy_view(plan(96.0, 7100.0), estimate(laps_done=4))
@@ -499,6 +521,14 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.app.update_idletasks()
         return self.app
 
+    def difference(self, app):
+        """The arrow and the figure on the small gauge, and their colour."""
+        c = app.gauge
+        items = c.find_withtag("difference")
+        if not items:
+            return "", None
+        return c.itemcget(items[0], "text"), c.itemcget(items[0], "fill")
+
     def gauge_texts(self):
         c = self.app.gauge
         return [c.itemcget(i, "text") for i in c.find_all()
@@ -514,9 +544,11 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_goal_lap.cget("text"), f"LAP {4 + k}")
         for w in (app.lbl_goal, app.lbl_goal_num, app.lbl_goal_lap):
             self.assertEqual(w.cget("fg"), STRAT)
-        # The target in the unit that limits the stint only: no litres by %VE.
+        # The target is in the note, once: the gauge does not repeat it.
         target = p.strategy.target_per_lap[0]
-        self.assertEqual(self.gauge_texts().count(f"{target:.2f}"), 1)
+        self.assertIn(f"BURN {target:.2f} OR LESS",
+                      app.lbl_goal_note.cget("text"))
+        self.assertNotIn(f"{target:.2f}", self.gauge_texts())
 
     def early(self, **kw):
         """Watkins Glen, 15 Dec 2026, lap 3 of a 90-minute race: one stop to
@@ -541,7 +573,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # The fill is that stop's, and only an estimate yet; now would be full.
         self.assertEqual(app.lbl_tag.cget("text"), "ESTIMATE")
         self.assertNotEqual(app.lbl_add.cget("text"), "100")
-        self.assertEqual(app.tile_stay[0].cget("text"), "100")
+        self.assertEqual(app.tile_stay[0].cget("text"), "100%")
 
     def test_nothing_is_cut_off_on_the_dash(self):
         from tkinter import font as tkfont
@@ -556,16 +588,17 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app.geometry("1024x600" + corner())
         self.show(self.early(), estimate(laps_done=2))
         app.update()
-        for laps in ("33.0", "46.9", "88.8"):
-            app._set_tile(app.tile_laps, laps, f"LAPS TO RUN\n{laps} IF EXTRA LAP")
+        for laps in ("33.0", "88.8", "288.8"):
+            app._set_tile(app.tile_laps, f"{laps} LAPS",
+                          f"TO FLAG, {laps} IF EXTRA LAP")
             app.update()
             val, cap = app.tile_laps
-            two = 2 * tkfont.Font(font=cap.cget("font")).metrics("linespace")
-            self.assertLess(cap.winfo_reqheight(), two * 1.3, laps)
+            line = tkfont.Font(font=cap.cget("font")).metrics("linespace")
+            self.assertLess(cap.winfo_reqheight(), line * 1.5, laps)
             box = cap.master.master
             self.assertLessEqual(cap.master.winfo_reqwidth(), box.winfo_width())
         # The longest the two cards can say, 24 hours in.
-        for goal in (Goal("save fuel to reach the flag", "88.8", "laps", "lap 888",
+        for goal in (Goal("save fuel to the flag", "88.8", "laps", "lap 888",
                           note="window opens lap 888  -  burn 12.88 or less"),
                      Goal("pit in", "888.8", "laps", "lap 888",
                           note="then 23 more stops  -  burn 12.88 or less"),
@@ -615,7 +648,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # The big fill goes with that lap, the tile with stopping right now.
         self.assertEqual(app.lbl_add.cget("text"),
                          fill_percent(p.strategy.last_stop.fill_to))
-        self.assertEqual(app.tile_stay[0].cget("text"), fill_percent(p.fill_to))
+        self.assertEqual(app.tile_stay[0].cget("text"),
+                         fill_percent(p.fill_to) + "%")
         self.assertTrue(p.recommended_limited and p.waiting_covers)
         self.assertEqual(app.lbl_risk.cget("text"), "EXTRA LAP UNLIKELY")
         self.assertEqual(app.tile_laps[0].cget("fg"), RISKY)
@@ -666,15 +700,14 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_a_stop_set_for_later_is_not_called_now(self):
         app = self.show(self.early(laps_before_stop=5), estimate(laps_done=2))
-        self.assertEqual(app.tile_stay[1].cget("text"), "% VE\nIF YOU STOP LAP 7")
+        self.assertEqual(app.tile_stay[1].cget("text"), "VE IF YOU STOP LAP 7")
 
     def test_the_last_lap_over_the_target_reads_red_and_up(self):
         from lmufuel.ui import BAD, UP
         p = plan(96.0, 7100.0)
         target = p.strategy.save.target_per_lap
         app = self.show(p, estimate(last=target + 0.08))
-        self.assertEqual(app.lbl_burn_delta.cget("text"), f"{UP} 0.08")
-        self.assertEqual(app.lbl_burn_delta.cget("fg"), BAD)
+        self.assertEqual(self.difference(app), (f"{UP} 0.08", BAD))
         needle = app.gauge.find_withtag("needle")
         self.assertEqual(len(needle), 1)
         figure = app.gauge.find_withtag("last_lap")
@@ -685,8 +718,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         p = plan(96.0, 7100.0)
         target = p.strategy.save.target_per_lap
         app = self.show(p, estimate(last=target - 0.05))
-        self.assertEqual(app.lbl_burn_delta.cget("text"), f"{DOWN} 0.05")
-        self.assertEqual(app.lbl_burn_delta.cget("fg"), GOOD)
+        self.assertEqual(self.difference(app), (f"{DOWN} 0.05", GOOD))
 
     def test_the_title_bar_has_no_ratio_with_nothing_to_do_about_it(self):
         for e in (estimate(burn_ratio=0.99, menu_ratio=0.99),
@@ -696,7 +728,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_no_last_lap_no_needle(self):
         app = self.show(plan(96.0, 7100.0), estimate(last=None))
-        self.assertEqual(app.lbl_burn_delta.cget("text"), "")
+        self.assertEqual(self.gauge_texts(), [])
         self.assertEqual(app.gauge.find_withtag("needle"), ())
 
     def test_over_the_plan_with_a_stop_to_fill_is_only_a_warning(self):
@@ -705,8 +737,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         p = plan(96.0, 7600.0)
         self.assertEqual(p.strategy.target_per_lap[1], "plan")
         app = self.show(p, estimate(last=3.3))
-        self.assertEqual(app.lbl_burn_delta.cget("fg"), RISKY)
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "")
+        self.assertEqual(self.difference(app)[1], RISKY)
 
     def test_the_timeline_has_a_pin_per_stop_and_the_flag_lap(self):
         p = plan(36.7, 6400.0, frac=0.5)
@@ -714,7 +745,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app.update()
         c = app.timeline
         texts = [c.itemcget(i, "text") for i in c.find_all() if c.type(i) == "text"]
-        self.assertEqual(texts.count("P"), p.strategy.stops_left)
+        self.assertEqual(texts.count("PIT"), p.strategy.stops_left)
         for k in p.strategy.stop_laps:
             self.assertIn(str(20 + k), texts)
         self.assertIn(str(20 + p.strategy.flag_laps), texts)
@@ -765,7 +796,6 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(plan(60.0, 1800.0))
         self.assertEqual(app.lbl_goal.cget("text"), "NO STOP - TO THE FLAG")
         self.assertEqual(app.lbl_goal_num.cget("fg"), SAFE)
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
         self.assertEqual(app.lbl_context.cget("text"), "NEED TO FINISH")
 
     def test_waiting_blanks_the_panel(self):
@@ -775,19 +805,6 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_add.cget("text"), "--")
         self.assertEqual(app.gauge.find_all(), ())
         self.assertEqual(app.timeline.find_all(), ())
-
-    def test_hold_the_burn_is_never_hidden_by_flat_out_is_fastest(self):
-        from types import SimpleNamespace
-        from lmufuel.strategy import SaveOption
-        from lmufuel.ui import RISKY
-        g = SimpleNamespace(target_per_lap=(3.0, "hold"), stops_left=2, best=0,
-                            options=(SaveOption(0, 2, 3.1, 0.0),
-                                     SaveOption(1, 2, 3.1, 0.0),
-                                     SaveOption(2, 1, 2.9, 40.0)))
-        self.show(plan(96.0, 7100.0))
-        self.app._set_burn(g, estimate())
-        self.assertEqual(self.app.lbl_burn_mode.cget("text"), "HOLD THE BURN")
-        self.assertEqual(self.app.lbl_burn_mode.cget("bg"), RISKY)
 
     def test_the_bar_is_grey_until_the_lap_count_can_be_called(self):
         p = plan(96.0, 7100.0)
@@ -828,17 +845,19 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(g.stops_left, 0)
         self.assertEqual(g.target_per_lap, (g.limit_per_lap, "free"))
         self.assertGreater(g.limit_per_lap, g.now_per_lap)
+        # Before a clean lap there is nothing to put on it: no bare line.
         app = self.show(p)
+        self.assertEqual(app.gauge.find_all(), ())
+        app = self.show(p, estimate(last=3.1))
         app.update()
         c = app.gauge
         fills = {c.itemcget(i, "fill") for i in c.find_all()
-                 if c.type(i) == "rectangle"}
+                 if c.type(i) == "rectangle" and "needle" not in c.gettags(i)}
         self.assertEqual(fills, {ZONE_BAD, ZONE_GOOD})
         # Twice your own burn: not a figure anyone drives to, so not given,
         # and no arrow measured from it (the owner, 15 Dec 2026).
-        self.assertEqual(c.find_withtag("target"), ())
-        self.assertEqual(app.lbl_burn_delta.cget("text"), "")
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
+        self.assertEqual(self.gauge_texts(), ["3.10"])
+        self.assertEqual(app.lbl_goal_note.cget("text"), "FUEL TO SPARE")
 
     def test_burning_too_much_to_finish_is_called_out_in_red(self):
         from lmufuel.render import burn_too_high
@@ -849,98 +868,93 @@ class TestTheWindowShowsIt(unittest.TestCase):
         e.energy_recent = (limit * 1.1, 3)
         self.assertIn("burn too high", burn_too_high(p, e))
         app = self.show(p, e)
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "BURN TOO HIGH")
-        self.assertEqual(app.lbl_burn_mode.cget("bg"), BAD)
-        self.assertEqual(app.lbl_goal.cget("text"), "SAVE FUEL TO REACH THE FLAG")
+        self.assertEqual(app.lbl_goal.cget("text"), "SAVE FUEL TO THE FLAG")
         self.assertEqual(app.lbl_goal_num.cget("fg"), BAD)
-        self.assertEqual(app.lbl_burn_delta.cget("fg"), BAD)
+        self.assertEqual(self.difference(app)[1], BAD)
         # Back under it, the warning goes.
         e.energy_recent = (limit * 0.9, 3)
         app = self.show(p, e)
-        self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
         self.assertEqual(app.lbl_goal.cget("text"), "NO STOP - TO THE FLAG")
 
-    def test_the_last_lap_and_the_target_stand_over_their_marks(self):
+    def test_the_small_gauge_has_everything_whole_and_apart(self):
         p = plan(44.3, 2860.0)
         t = p.strategy.target_per_lap[0]
-        for last in (3.04, 3.10, 3.21, 4.0, 2.0, t, t - 0.01, t + 0.01):
+        for last in (t, t - 0.01, t + 0.01, 3.04, 3.4, 9.9, 0.5):
             with self.subTest(last=last):
                 app = self.show(p, estimate(last=last))
                 app.update()
                 c = app.gauge
-                (figure,), (mark,), (target,) = (
-                    c.find_withtag(t) for t in ("last_lap", "needle", "target"))
+                (figure,), (dot,), (line,), (diff,) = (
+                    c.find_withtag(t) for t in ("last_lap", "needle", "target",
+                                                "difference"))
                 self.assertEqual(c.itemcget(figure, "text"), f"{last:.2f}")
                 # White on the coloured line; the verdict is the figure's.
-                self.assertEqual(c.itemcget(mark, "fill"), "#ffffff")
+                self.assertEqual(c.itemcget(dot, "fill"), "#ffffff")
                 self.assertNotEqual(c.itemcget(figure, "fill"), "#ffffff")
-                box, point = c.bbox(figure), c.bbox(mark)
-                self.assertGreaterEqual(box[0], 0)
-                self.assertLessEqual(box[2], c.winfo_width())
-                # Over its dot, or stepped aside for the target's figure.
-                goal = c.bbox(target)
-                self.assertTrue(box[2] < goal[0] or box[0] > goal[2])
-                self.assertEqual(box[0] > goal[2], last > t)
-                beside = min(abs(box[2] - goal[0]), abs(box[0] - goal[2])) < 30
-                if not beside:
-                    self.assertAlmostEqual((box[0] + box[2]) / 2,
-                                           (point[0] + point[2]) / 2, delta=25)
-                bar = [c.bbox(i) for i in c.find_all() if c.type(i) == "rectangle"]
-                self.assertLess(point[1], bar[0][1])
-                self.assertAlmostEqual((goal[0] + goal[2]) / 2, bar[0][2],
-                                       delta=2)
-                # The digits whole, whatever blank the line has over them.
-                f = app.f_burn
-                self.assertGreaterEqual(
-                    goal[3] - f.metrics("descent") - app._cap_height(f), 0)
+                w, h = c.winfo_width(), c.winfo_height()
+                left, right, mark = c.bbox(figure), c.bbox(diff), c.coords(dot)
+                self.assertGreaterEqual(left[0], 0)
+                self.assertLessEqual(right[2], w)
+                self.assertLess(left[2], right[0])
+                self.assertGreaterEqual(mark[0], 0)
+                self.assertLessEqual(mark[2], w)
+                self.assertLessEqual(mark[3], h)
+                self.assertLess(left[3] - app.f_burn.metrics("descent"), mark[1])
+                # The line keeps the middle, the dot its side of it.
+                self.assertAlmostEqual(c.coords(line)[0], w / 2, delta=1)
+                self.assertEqual((mark[0] + mark[2]) / 2 > c.coords(line)[0] + 1e-6,
+                                 last > t)
 
-    def test_the_gauge_bar_never_changes_size_or_place(self):
-        heights, rooms = set(), set()
-        # With and without a pill beside it, and with a warning under it.
-        for fuel, rem, warnings in ((44.3, 2860.0, []), (60.0, 1920.0, []),
-                                    (96.0, 7100.0, []),
-                                    (44.3, 2860.0, ["something to say"])):
-            app = self.show(plan(fuel, rem), estimate(
-                last=None if rem == 1920.0 else 3.2), warnings=warnings)
+    def test_the_small_gauge_is_level_with_the_title(self):
+        # the owner, 23 Dec 2026: in the top right, and every title ends before it.
+        from lmufuel.render import Goal
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for title in ("save fuel to the flag", "no stop - to the flag",
+                      "no stop if you save", "in the pits - stop takes",
+                      "in the box - time left", "save fuel - pit in"):
+            app._set_goal(Goal(title, "102.4", "laps", "lap 812"))
             app.update()
-            c = app.gauge
-            bars = [c.coords(i) for i in c.find_all() if c.type(i) == "rectangle"]
-            heights |= {(c.winfo_rooty() - app.burn_card.winfo_rooty() + b[1],
-                         b[3] - b[1]) for b in bars}
-            rooms.add(c.winfo_width())
-        self.assertEqual(len(heights), 1, heights)
-        self.assertEqual(len(rooms), 1, rooms)
+            t, g = app.lbl_goal, app.gauge
+            self.assertLess(t.winfo_rootx() + t.winfo_width() + 10,
+                            g.winfo_rootx(), title)
+            self.assertLess(abs(t.winfo_rooty() - g.winfo_rooty()), 12)
 
-    def gauge_label(self, app):
-        c = app.gauge
-        (item,) = c.find_withtag("target")
-        return c.itemcget(item, "text"), c.itemcget(item, "fill")
-
-    def test_the_gauge_names_what_limits_the_stint(self):
-        from lmufuel.ui import FG, WARN
+    def test_the_small_gauge_covers_nothing_in_the_goal(self):
+        from lmufuel.render import Goal
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for goal in (Goal("SAVE FUEL TO THE FLAG", number="102.4",
+                          unit="LAPS", lap="LAP 812", note="X"),
+                     Goal("PIT IN", number="13.4", unit="LAPS", lap="LAP 64"),
+                     Goal("NO STOP - TO THE FLAG", number="102.4",
+                          unit="LAPS", lap="127 OR 128"),
+                     Goal("", text="PIT THIS LAP"),
+                     Goal("IN THE PITS", text="ANY MOMENT")):
+            app._set_goal(goal)
+            app.update()
+            box = lambda w: (w.winfo_rootx(), w.winfo_rooty(),
+                             w.winfo_rootx() + w.winfo_width(),
+                             w.winfo_rooty() + w.winfo_height())
+            g = box(app.gauge)
+            for w in (app.lbl_goal, app.lbl_goal_num, app.lbl_goal_unit,
+                      app.lbl_goal_lap, app.lbl_goal_note):
+                if not w.cget("text"):
+                    continue
+                b = box(w)
+                apart = (b[2] <= g[0] or b[0] >= g[2]
+                         or b[3] <= g[1] or b[1] >= g[3] - 1)
+                self.assertTrue(apart, (goal, w.cget("text"), b, g))
+    def test_the_gauge_is_in_what_limits_the_stint(self):
         p = plan(96.0, 7100.0, save_cost=2.0)
         target = p.strategy.target_per_lap[0]
-        # Energy runs out first: as it should be, in white.
+        # Energy runs out first: as it should be, a bare figure.
         app = self.show(p, both(energy=60.0, fuel=62.0, laps_done=4, last=3.2))
-        app.update()
-        text, colour = self.gauge_label(app)
-        self.assertEqual(text, f"{target:.2f}")
-        self.assertEqual(colour, FG)
-        # Fuel runs out first: the gauge turns to litres, in yellow.
-        e = both(energy=60.0, fuel=50.0, laps_done=4, last=3.2)
+        self.assertIn("3.20", self.gauge_texts())
+        # Fuel runs out first: the last lap's LITRES against that.
+        app = self.show(p, both(energy=60.0, fuel=50.0, laps_done=4, last=3.2))
         ratio = 3.05 / 3.1
-        app = self.show(p, e)
-        app.update()
-        text, colour = self.gauge_label(app)
-        self.assertEqual(text, f"{target * ratio:.2f} L")
-        self.assertEqual(colour, WARN)
-        # The arrow above it is the last lap's LITRES against that.
-        self.assertEqual(app.lbl_burn_delta.cget("text"),
+        self.assertIn("3.20 L", self.gauge_texts())
+        self.assertEqual(self.difference(app)[0],
                          f"\u25b2 {3.2 - target * ratio:.2f}")
-        # Nothing to compare fuel with: the car's own unit, the same sentence.
-        app = self.show(p, estimate(laps_done=4))
-        app.update()
-        self.assertEqual(self.gauge_label(app)[0], f"{target:.2f}")
 
     def test_the_ratio_pill_says_what_to_raise_it_to(self):
         from lmufuel.ui import FG, WARN
@@ -982,6 +996,114 @@ class TestTheWindowShowsIt(unittest.TestCase):
             if fastest(fuel, rem).strategy.stop_laps:
                 self.assertTrue(pins)
 
+    def test_left_and_right_mirror_each_other(self):
+        # the owner, 23 Dec 2026: the car stood closer to the line than the flag.
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        app.update()
+        c = app.timeline
+        lines = [c.coords(i) for i in c.find_all() if c.type(i) == "line"
+                 and "tick" not in c.gettags(i)]
+        car = c.bbox("start")
+        flag = [c.coords(i) for i in c.find_withtag("chequer")]
+        fx0, fx1 = min(q[0] for q in flag), max(q[2] for q in flag)
+        self.assertAlmostEqual(min(q[0] for q in lines) - car[2],
+                               fx0 - max(q[2] for q in lines), delta=1)
+        self.assertAlmostEqual(car[0], c.winfo_width() - fx1, delta=1)
+        self.assertAlmostEqual(car[2] - car[0], fx1 - fx0, delta=1)
+        b = app.canvas
+        x0, _, x1, _ = b.bbox("shade")
+        self.assertAlmostEqual(x0 - b.bbox("minus")[2],
+                               b.bbox("plus")[0] - x1, delta=2)
+
+    def test_the_timeline_and_the_bar_are_one_size(self):
+        # the owner, 23 Dec 2026: exactly as wide, as thick, one over the other.
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        app.update()
+        t, b = app.timeline, app.canvas
+        lines = [i for i in t.find_all() if t.type(i) == "line"
+                 and "tick" not in t.gettags(i)]
+        x0, y0, x1, y1 = b.bbox("shade")
+        self.assertEqual(min(t.coords(i)[0] for i in lines) + t.winfo_rootx(),
+                         x0 + b.winfo_rootx())
+        self.assertEqual(max(t.coords(i)[2] for i in lines) + t.winfo_rootx(),
+                         x1 + b.winfo_rootx())
+        self.assertEqual({float(t.itemcget(i, "width")) for i in lines},
+                         {float(y1 - y0)})
+
+    def test_every_lap_number_on_the_timeline_says_lap(self):
+        app = self.show(plan(60.0, 4000.0), estimate(laps_done=4))
+        app.update()
+        c = app.timeline
+        for tag in ("stop_lap", "flag_lap"):
+            (word,), (number,) = (c.find_withtag(tag + "_word"),
+                                  c.find_withtag(tag))
+            self.assertEqual(c.itemcget(word, "text"), "LAP")
+            self.assertLess(c.bbox(word)[2], c.bbox(number)[0] + 3)
+
+    def test_the_pins_say_pit_and_keep_clear(self):
+        # the owner, 23 Dec 2026. Wider than the P was: not over the chequer, not
+        # over each other, and the word inside its box.
+        from dataclasses import replace
+        p = plan(36.7, 6400.0, frac=0.5)
+        flag = p.strategy.flag_laps
+        for laps in ((flag - 1,), (flag,), (flag - 2, flag - 1), (2, flag)):
+            q = replace(p, strategy=replace(p.strategy, stop_laps=laps))
+            app = self.show(q, estimate())
+            app.update()
+            c = app.timeline
+            boxes = sorted(c.coords(i) for i in c.find_withtag("pin"))
+            words = sorted(c.bbox(i) for i in c.find_withtag("pin_text"))
+            self.assertEqual(len(boxes), len(words))
+            self.assertTrue(boxes)
+            for box, word in zip(boxes, words):
+                self.assertGreater(word[0], box[0])
+                self.assertLess(word[2], box[2])
+            for a, b in zip(boxes, boxes[1:]):
+                self.assertLess(a[2], b[0])
+            self.assertLess(boxes[-1][2],
+                            min(c.coords(i)[0] for i in c.find_withtag("chequer")))
+
+    def test_two_stops_by_the_flag_keep_their_lap_numbers_apart(self):
+        from dataclasses import replace
+        p = plan(36.7, 6400.0, frac=0.5)
+        flag = p.strategy.flag_laps
+        self.assertGreater(flag, 30)
+        for gap in range(1, 12):
+            for last in (1, 2, 4):
+                with self.subTest(gap=gap, last=last):
+                    p.strategy = replace(p.strategy, window=None, stop_laps=(
+                        flag - last - gap, flag - last))
+                    app = self.show(p, estimate(laps_done=480))
+                    app.update()
+                    c = app.timeline
+                    at = sorted(c.bbox(i) for t in ("stop_lap", "flag_lap")
+                                for i in c.find_withtag(t))
+                    for a, b in zip(at, at[1:]):
+                        self.assertLess(a[2], b[0])
+
+    def test_l_is_litres_and_laps_are_written_out(self):
+        # the owner, 23 Dec 2026. The unit is part of the number, so as big.
+        for fuel, remaining in ((44.3, 2860.0), (60.0, 1920.0)):
+            p = plan(fuel, remaining)
+            for unit, sign in (("L", " L"), ("%VE", "%"), ("% tank", "%")):
+                with self.subTest(fuel=fuel, unit=unit):
+                    app = self.show(p, estimate(last=3.0, unit=unit))
+                    last = p.strategy.stops_left == 0
+                    laps, level = ((app.tile_stay, app.tile_laps) if last
+                                   else (app.tile_laps, app.tile_stay))
+                    self.assertTrue(laps[0].cget("text").endswith(" LAPS"))
+                    self.assertTrue(level[0].cget("text").endswith(sign))
+                    c = app.canvas
+                    self.assertTrue(c.itemcget(
+                        c.find_withtag("likely")[0], "text").endswith(" LAPS"))
+                    # The marker holds the whole of it.
+                    a, b = c.bbox("likely"), c.bbox("you")
+                    self.assertGreater(a[0], b[0])
+                    self.assertLess(a[2], b[2])
+        from lmufuel.render import with_laps
+        self.assertEqual([with_laps(n) for n in ("1.0", "0.9", "11.0")],
+                         ["1.0 lap", "0.9 laps", "11.0 laps"])
+
     def test_now_is_centred_under_the_start_of_the_timeline(self):
         app = self.show(plan(60.0, 4000.0), estimate(laps_done=4))
         app.update()
@@ -991,12 +1113,15 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertGreaterEqual(x0, 0)                      # not cut off
         line = min((i for i in c.find_all() if c.type(i) == "line"),
                    key=lambda i: c.coords(i)[0])
-        self.assertAlmostEqual((x0 + x1) / 2, c.coords(line)[0], delta=2)
-        # The flag's lap number likewise: centred under the chequer, inside.
+        car = c.bbox("start")
+        self.assertAlmostEqual((x0 + x1) / 2, (car[0] + car[2]) / 2, delta=2)
+        self.assertGreater(c.coords(line)[0], car[2])
+        # The flag's lap likewise, LAP and all: centred under the chequer.
         (lap,) = c.find_withtag("flag_lap")
-        fx0, fy0, fx1, _ = c.bbox(lap)
+        fx0 = c.bbox("flag_lap_word")[0]
+        _, fy0, fx1, _ = c.bbox(lap)
         self.assertLessEqual(fx1, c.winfo_width())
-        squares = [c.coords(i) for i in c.find_all() if c.type(i) == "rectangle"]
+        squares = [c.coords(i) for i in c.find_withtag("chequer")]
         left = min(q[0] for q in squares)
         right = max(q[2] for q in squares)
         self.assertAlmostEqual((fx0 + fx1) / 2, (left + right) / 2, delta=2)
@@ -1025,7 +1150,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_an_open_window_starts_at_now(self):
         c, green, opens = self.window_on(plan(44.3, 2860.0))
         now = c.bbox(c.find_withtag("now")[0])
-        self.assertAlmostEqual(c.coords(green)[0], (now[0] + now[2]) / 2, delta=2)
+        start = min(c.coords(i)[0] for i in c.find_all() if c.type(i) == "line")
+        self.assertAlmostEqual(c.coords(green)[0], start, delta=2)
         self.assertEqual(opens, [])
 
     def test_the_lap_numbers_never_touch(self):
@@ -1043,82 +1169,103 @@ class TestTheWindowShowsIt(unittest.TestCase):
                     for a, b in zip(boxes, boxes[1:]):
                         self.assertLessEqual(a[2], b[0], boxes)
 
-    def test_the_difference_is_on_one_line_with_the_last_lap(self):
-        for last in (2.0, 3.04, 3.21, 3.4, 4.0, 9.9):
-            with self.subTest(last=last):
-                app = self.show(plan(44.3, 2860.0), estimate(last=last))
-                app.update()
-                c, diff = app.gauge, app.lbl_burn_delta
-                box = c.bbox(c.find_withtag("last_lap")[0])
-                self.assertNotEqual(diff.cget("text"), "")
-                self.assertAlmostEqual(diff.winfo_y() + diff.winfo_height(),
-                                       box[3], delta=1)
-                self.assertLess(box[2], diff.winfo_x())
-                self.assertLessEqual(diff.winfo_x() + diff.winfo_width(),
-                                     c.winfo_width())
-
-    def test_the_burn_bar_is_centred_over_the_bar_at_the_bottom(self):
-        # No BURN title beside it (the owner, 23 Dec 2026).
-        app = self.show(plan(44.3, 2860.0), estimate(last=3.2))
-        app.update()
-        xs = [app.gauge.winfo_rootx() + v for i in app.gauge.find_all()
-              if app.gauge.type(i) == "rectangle"
-              for v in app.gauge.coords(i)[::2]]
-        c = app.canvas
-        shade = c.bbox("shade")
-        self.assertAlmostEqual(min(xs), c.winfo_rootx() + shade[0], delta=3)
-        self.assertAlmostEqual(max(xs), c.winfo_rootx() + shade[2], delta=3)
-        self.assertAlmostEqual((min(xs) + max(xs)) / 2,
-                               app.winfo_rootx() + app.winfo_width() / 2, delta=3)
-
-    def test_the_burn_pill_is_whole_and_clear_of_bar_and_target(self):
-        app = self.show(plan(44.3, 2860.0), estimate(last=3.2))
-        pill, c = app.lbl_burn_mode, app.gauge
-        from lmufuel.ui import BAD, GOOD, RISKY
-        for text, colour in (("HOLD THE BURN", RISKY), ("BURN TOO HIGH", BAD),
-                             ("FUEL TO SPARE", GOOD)):
-            with self.subTest(text=text):
-                app._pill(pill, text, colour)
-                app._place_burn()
-                app.update()
-                bar = max(c.coords(i)[3] for i in c.find_all()
-                          if c.type(i) == "rectangle")
-                self.assertGreater(pill.winfo_y(), bar)
-                self.assertLessEqual(pill.winfo_y() + pill.winfo_height(),
-                                     c.winfo_height())
-                # Under the part of the bar it is about.
-                at = pill.winfo_x() + pill.winfo_width() / 2
-                w = c.winfo_width()
-                if colour == RISKY:
-                    self.assertAlmostEqual(at, w / 2, delta=2)
-                else:
-                    self.assertEqual(at < w / 3, colour == GOOD)
-                self.assertGreaterEqual(pill.winfo_x(), 0)
-                self.assertLessEqual(pill.winfo_x() + pill.winfo_width(), w)
-
-    def test_the_stops_band_runs_the_full_width_above_the_cards(self):
+    def test_the_stops_band_runs_the_full_width_under_the_cards(self):
         app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
         app.update()
         band = app.stops_band
         self.assertEqual(band.winfo_x(), app.goal_card.winfo_x())
         self.assertEqual(band.winfo_x() + band.winfo_width(),
                          app.fill_card.winfo_x() + app.fill_card.winfo_width())
-        self.assertLess(band.winfo_y() + band.winfo_height(),
-                        app.fill_card.winfo_y())
+        self.assertGreater(band.winfo_y(),
+                           app.fill_card.winfo_y() + app.fill_card.winfo_height())
         self.assertGreater(app.timeline.winfo_width(), 0.8 * band.winfo_width())
 
-    def test_two_panels_and_no_outlines(self):
-        """The Quiet look (the owner, 23 Dec 2026): only the goal and the fill
-        are panels; the rest sits on the window, and nothing has an edge."""
+    def test_the_tint_is_on_the_cards_and_tiles_and_nothing_has_an_edge(self):
+        """The Quiet look (the owner, 23 Dec 2026): the goal, the fill and the
+        four tiles are panels; the bars sit on the window."""
         from lmufuel.ui import BG, PANEL
-        app = self.show(plan(96.0, 7100.0))
-        tiles = [app.tile_laps[0].master.master,
-                 app.tile_tyres[0].master.master]
+        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        tiles = [t[0].master.master for t in (app.tile_laps, app.tile_stay,
+                                              app.tile_tyres, app.tile_repair)]
         for box, fill in ([(app.goal_card, PANEL), (app.fill_card, PANEL),
-                           (app.burn_card, BG), (app.stops_band, BG)]
-                          + [(t, BG) for t in tiles]):
+                           (app.stops_band, BG)]
+                          + [(t, PANEL) for t in tiles]):
             self.assertEqual(box.cget("bg"), fill)
             self.assertEqual(int(box.cget("highlightthickness")), 0)
+        app.update()
+        # As wide as each other, and level with the panels over them.
+        widths = [t.winfo_width() for t in tiles]
+        self.assertLessEqual(max(widths) - min(widths), 3, widths)
+        self.assertAlmostEqual(tiles[0].winfo_rootx(),
+                               app.goal_card.winfo_rootx(), delta=2)
+        right = lambda w: w.winfo_rootx() + w.winfo_width()
+        self.assertAlmostEqual(right(tiles[3]), right(app.fill_card), delta=2)
+
+    def places(self, app):
+        """Where the three bars and the panels stand in the window."""
+        app.update()
+        x0, y0 = app.winfo_rootx(), app.winfo_rooty()
+
+        def span(c, items):
+            at = [c.coords(i) for i in items]
+            return (round(min(min(a[::2]) for a in at)) + c.winfo_rootx() - x0,
+                    round(min(min(a[1::2]) for a in at)) + c.winfo_rooty() - y0,
+                    round(max(max(a[::2]) for a in at)) + c.winfo_rootx() - x0)
+
+        t, g, c = app.timeline, app.gauge, app.canvas
+        # The odds bar: a picture, or while it is too early a grey block.
+        shade = c.find_withtag("shade") or c.find_withtag("early")
+        x, y = c.coords(shade[0])[:2]
+        out = {"timeline": span(t, [i for i in t.find_all()
+                                    if t.type(i) == "line"
+                                    and "tick" not in t.gettags(i)]),
+               "burn": span(g, [i for i in g.find_all()
+                                if g.type(i) == "rectangle"
+                                and "needle" not in g.gettags(i)]),
+               "odds": (round(x) + c.winfo_rootx() - x0,
+                        round(y) + c.winfo_rooty() - y0)}
+        for name, w in (("goal", app.goal_card), ("fill", app.fill_card),
+                        ("tiles", app.tiles)):
+            out[name] = (w.winfo_rooty() - y0, w.winfo_height(), w.winfo_width())
+        return out
+
+    def test_the_bars_never_move_whatever_stands_round_them(self):
+        # the owner, 23 Dec 2026. A warning pushed them up by 31 px, a number in
+        # smaller type by 3, and the flag's lap moved the timeline's end by 48.
+        from lmufuel.render import Goal
+        from lmufuel.ui import BAD, GOOD, RISKY, WARN
+        first = None
+        two = plan(44.3, 2860.0)
+        two.or_laps = two.laps_to_flag + 1
+        cases = (
+            ("one stop", plan(44.3, 2860.0), estimate(last=3.0), {}),
+            ("a warning", plan(44.3, 2860.0), estimate(last=3.0),
+             {"warnings": ["something to say"]}),
+            ("no stop", plan(60.0, 1920.0), estimate(laps_done=2, last=3.0), {}),
+            ("two stops", plan(36.7, 6400.0, frac=0.5), estimate(last=4.0), {}),
+            ("lap 900", plan(36.7, 6400.0, frac=0.5),
+             estimate(laps_done=880, last=3.0), {}),
+            ("either count", two, estimate(last=3.4), {}),
+            ("four tyres", plan(44.3, 2860.0), estimate(last=2.0),
+             {"tyres_from": "menu", "tyres": True}),
+            ("tyres unread", plan(44.3, 2860.0), estimate(last=2.0),
+             {"tyres_from": "unread"}))
+        for name, p, e, kw in cases:
+            with self.subTest(name):
+                got = self.places(self.show(p, e, **kw))
+                first = first or got
+                self.assertEqual(got, first)
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for goal in (Goal("SAVE FUEL TO THE FLAG", number="102.4",
+                          unit="LAPS", lap="LAP 812", note="X", tone="bad"),
+                     Goal("X", text="LEAVE NOW", tone="good"),
+                     Goal("X", number="3.4")):
+            app._set_goal(goal)
+            self.assertEqual(self.places(app), first, goal)
+        for colour in (GOOD, RISKY, BAD):
+            app._pill(app.lbl_risk, "EXTRA LAP POSSIBLE", colour)
+            app._pill(app.lbl_ratio, "SET RATIO 0.99", WARN)
+            self.assertEqual(self.places(app), first, colour)
 
     def test_the_lap_count_is_words_until_it_is_red(self):
         """Only the words, not a solid pill - but red asks for something."""
@@ -1141,13 +1288,30 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_the_bars_have_square_ends(self):
         # Round ends came out stepped on the dash screen (the owner): the
-        # gauge has no ovals at all, the bottom bar only its marker.
-        app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
+        # nothing is round, the pins and the markers neither (23 Dec 2026).
+        app = self.show(plan(44.3, 2860.0), estimate(laps_done=4, last=3.0))
         app.update()
-        self.assertNotIn("oval", [app.gauge.type(i) for i in app.gauge.find_all()])
-        c = app.canvas
-        ovals = [i for i in c.find_all() if c.type(i) == "oval"]
-        self.assertEqual(set(ovals), set(c.find_withtag("you")))
+        for c in (app.gauge, app.timeline, app.canvas):
+            self.assertTrue(c.find_all())
+            self.assertNotIn("oval", [c.type(i) for i in c.find_all()])
+        for c, tag in ((app.gauge, "needle"), (app.timeline, "pin"),
+                       (app.canvas, "you")):
+            self.assertEqual(c.type(c.find_withtag(tag)[0]), "rectangle", tag)
+
+    def test_now_is_a_car_as_high_as_the_flag(self):
+        # the owner, 23 Dec 2026: a bit wider than the chequer, the same height.
+        from lmufuel.ui import CAR
+        self.assertEqual({len(row) for row in CAR}, {len(CAR[0])})
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        app.update()
+        c = app.timeline
+        car = c.bbox("start")
+        flag = [c.coords(i) for i in c.find_withtag("chequer")]
+        top, bottom = min(q[1] for q in flag), max(q[3] for q in flag)
+        self.assertEqual((car[1], car[3]), (top, bottom))
+        self.assertGreater(car[2] - car[0], bottom - top)
+        self.assertGreaterEqual(car[0], 0)
+        self.assertGreater(c.bbox("now")[1] + 6, car[3])
         for line in (i for i in app.timeline.find_all()
                      if app.timeline.type(i) == "line"):
             self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
@@ -1155,7 +1319,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_a_pill_is_drawn_and_still_answers_like_a_label(self):
         from lmufuel.ui import ON_COLOUR, STRAT, Pill
         app = self.show(fastest(96.0, 7100.0), estimate(laps_done=4))
-        pill = app.lbl_burn_mode
+        pill = app.lbl_ratio
         app._pill(pill, "A STATE", STRAT)
         self.assertIsInstance(pill, Pill)
         self.assertEqual(pill.cget("bg"), STRAT)
@@ -1581,6 +1745,28 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         self.assertIsNone(burn_too_high(p, self.est((limit * 0.98, 3))))
         self.assertIsNone(burn_too_high(p, self.est((limit, 3))))
         self.assertIsNone(burn_too_high(p, self.est(None)))       # no laps yet
+
+    def test_a_short_tank_is_never_green_for_want_of_a_clean_lap(self):
+        # Found 23 Dec 2026: a stop would cost just the time of the last lap,
+        # so none is planned, and the tank is most of a lap short without it.
+        from lmufuel.render import burn_too_high, goal_view
+        s = FuelSettings(
+            fuel_per_lap=7.0544, tank_capacity=75.0, reserve=1.0,
+            refuel_rate=2.4, refuel_overhead=3.0, pit_lane_loss=30.0,
+            pit_exit_fraction=0.05, pit_lane_fuel=0.3, pit_loss_sigma=5.0,
+            normal_per_lap=7.0544)
+        p = plan_fastest(now=0.0, time_remaining=1042.97,
+                         leader=CarTiming(0.60227, 99.36, 2, 40.0),
+                         me=CarTiming(0.2331, 112.772), fuel_now=69.856,
+                         settings=s, sigma_leader=0.8, sigma_me=0.8,
+                         mc_runs=300, seed=3)
+        self.assertEqual(p.strategy.stops_left, 0)
+        self.assertLess(p.left_at_flag, 0)
+        e = self.est(None)
+        self.assertIn(": burning 7.05 %VE", burn_too_high(p, e))
+        self.assertEqual(goal_view(p, e).tone, "bad")
+        e.in_pits = True
+        self.assertIsNone(burn_too_high(p, e))
 
     def test_not_with_a_stop_still_to_come(self):
         # There, burning more costs fuel at the stop, not the race.
