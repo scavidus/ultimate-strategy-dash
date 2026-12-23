@@ -83,7 +83,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   912 tests. UI tests need a display and skip without one.
+tests/                   914 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -211,9 +211,11 @@ These were each arrived at the hard way. Do not relax them without asking.
    `persist_ui_state` edits the raw JSON - it never writes defaults into the
    file (that froze the owner's tyre time at 12 s after the default became 13),
    and leaves an unreadable file alone. Only `--write-config` writes the lot.
-7b. **The overlay opens fullscreen on the SMALLEST display** (`screen`,
-   `fullscreen`; the owner asked 14 Dec 2026 - the 1024x600 dash screen, which
-   Windows calls DISPLAY5; Surround counts as one display). Never Tk's
+7b. **By default a window, on a display that exists** (`screen: "saved"`,
+   `ui.visible_spot`; the owner, 23 Dec 2026, for others who download it). The owner's
+   own config.json says `"screen": "smallest"`: **fullscreen on the SMALLEST
+   display** (with `fullscreen`; asked 14 Dec 2026 - the 1024x600 dash screen,
+   which Windows calls DISPLAY5; Surround counts as one display). Never Tk's
    `-fullscreen`: on Windows it fills the PRIMARY display - the three racing
    screens - and did, on the first try. `ui.fill_display` strips the caption
    and frame and SetWindowPos-es the window over the display, then checks

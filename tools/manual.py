@@ -200,11 +200,12 @@ def installing(pdf: Pdf) -> None:
          "Before it has learnt enough. It names what is missing rather than "
          "inventing a number.")
     pdf.para(
-        "The overlay opens fullscreen on your smallest display - the dash "
-        "screen - covering its taskbar, with the layout scaled to fit. With "
-        "\"fullscreen\": false it is a normal window there instead, and with "
-        "\"screen\": \"saved\" it opens where you last left it, at an eighth "
-        "of that monitor's area. If you would rather run it over "
+        "The dash opens in a window, at an eighth of the monitor's area: the "
+        "first time in the middle of your main display, after that where you "
+        "last left it. If you have a separate dash screen, put \"screen\": "
+        "\"smallest\" in the config file. The dash then fills your smallest "
+        "display, covering its taskbar, with the layout scaled to fit; with "
+        "\"fullscreen\": false as well it is a normal window there. If you would rather run it over "
         "the game, use windowed or borderless mode - an always-on-top window "
         "cannot draw over exclusive fullscreen.")
 

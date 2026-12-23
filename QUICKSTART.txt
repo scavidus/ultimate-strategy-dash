@@ -134,8 +134,12 @@ REST API is on localhost, so it cannot watch the game from another machine.
    Run LMU in WINDOWED or BORDERLESS mode. An always-on-top window cannot
    draw over exclusive fullscreen.
 
-   Start the dash any time, on the grid is fine. Drag the window where you
-   want it - the position is remembered.
+   Start the dash any time, on the grid is fine. It opens in the middle of
+   your main display. Drag the window where you want it - the position is
+   remembered.
+
+   A separate dash screen? Put "screen": "smallest" in
+   %APPDATA%\lmufuel\config.json and the dash fills your smallest display.
 
    At a track it knows the burn for, yours from an earlier race or a built-in
    one, the plan is there at once, marked FROM EARLIER RACES. Your own laps

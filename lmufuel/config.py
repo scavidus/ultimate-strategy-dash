@@ -214,12 +214,15 @@ class Config:
     # how a window reads on a desk. 0.125 is 905x509 on a 1440p screen; 0.25
     # is twice the area, 1280x720. The type scales with it.
     window_fraction: float = 0.125
-    # Which display the overlay opens on: "smallest" - the smallest one by
-    # area, the owner's 1024x600 dash screen - or "saved", wherever the window
-    # was left last time. With a single display it is always "saved".
-    screen: str = "smallest"
-    # Fill that display edge to edge, over its taskbar, with no title bar.
-    # Only on a display other than the only one: a laptop is never covered.
+    # Which display the overlay opens on: "saved", a window where it was left
+    # last time and the first time in the middle of the main display - or
+    # "smallest", the smallest one by area, for a dash screen like the owner's.
+    # That was the default until others were to use this (the owner, 23 Dec 2026):
+    # on two ordinary monitors it covered one of them. With a single display
+    # it is always "saved".
+    screen: str = "saved"
+    # With "smallest": fill that display edge to edge, over its taskbar, with
+    # no title bar.
     fullscreen: bool = True
 
     # One JSON line every couple of seconds with what each plan was built

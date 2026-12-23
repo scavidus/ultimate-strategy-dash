@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.3.0 — 2026-12-23
+
+- **For someone new the dash opens in a window**, in the middle of their main
+  display, and after that where they left it. It used to fill the smallest display,
+  which on two ordinary monitors covered one of them.
+- **A separate dash screen is now a setting**: `"screen": "smallest"` in
+  `%APPDATA%\lmufuel\config.json`. It is on in the owner's own.
+- **A window left on a monitor that is gone** comes back to the main one.
+
 ## 8.2.0 — 2026-12-23
 
 - **It starts as an application**: no terminal window any more, and its own icon.

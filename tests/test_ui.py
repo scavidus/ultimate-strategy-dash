@@ -143,9 +143,31 @@ class TestChooseDisplay(unittest.TestCase):
         self.assertIsNone(choose_display([(0, 0, 1920, 1080)], "smallest"))
         self.assertIsNone(choose_display([], "smallest"))
 
-    def test_the_defaults_open_fullscreen_on_the_smallest(self):
+    def test_a_new_user_gets_a_window_on_the_main_display(self):
+        # the owner, 23 Dec 2026: for whoever downloads it, not only his rig.
         from lmufuel.config import Config
-        self.assertEqual(Config().screen, "smallest")
+        from lmufuel.ui import choose_display, visible_spot
+        two = [(0, 0, 1920, 1080), (1920, 0, 1680, 1050)]
+        cfg = Config()
+        for screens in (two, two[:1], two[::-1]):
+            self.assertIsNone(choose_display(screens, cfg.screen))
+            self.assertEqual(visible_spot(None, 900, 500, screens), (510, 290))
+
+    def test_a_window_left_on_a_display_that_is_gone_comes_back(self):
+        from lmufuel.ui import visible_spot
+        main, left = (0, 0, 1920, 1080), (-1920, 0, 1920, 1080)
+        self.assertEqual(visible_spot((-1500, 100), 900, 500, [main, left]),
+                         (-1500, 100))
+        self.assertEqual(visible_spot((-1500, 100), 900, 500, [main]),
+                         (510, 290))
+        self.assertEqual(visible_spot((100, -200), 900, 500, [main]), (510, 290))
+        # Larger than the display: its corner stays on it.
+        self.assertEqual(visible_spot(None, 2000, 1200, [main]), (0, 0))
+        self.assertEqual(visible_spot((5, 5), 900, 500, []), (5, 5))
+
+    def test_the_smallest_is_filled_once_it_is_asked_for(self):
+        from lmufuel.config import Config
+        self.assertEqual(Config().screen, "saved")
         self.assertTrue(Config().fullscreen)
 
     def test_the_layout_scales_to_fill_the_dash_screen(self):

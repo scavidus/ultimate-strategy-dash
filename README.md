@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.2.0.** What changed in each version:
+**Version 8.3.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -594,24 +594,29 @@ run.bat --write-config
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
 | `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — see the table above for what is known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
-| `screen` | Which display to open on: `"smallest"` (default) — the smallest by area, the dash screen — or `"saved"`, where the window was last left. With a single display it is always `"saved"` |
-| `fullscreen` | Fill that display edge to edge, over its taskbar, with no title bar. Default `true`. Not with `"saved"` or a single display |
+| `screen` | Which display to open on: `"saved"` (default) — a window where you last left it, the first time in the middle of your main display — or `"smallest"`, the smallest by area, for a separate dash screen. With a single display it is always `"saved"` |
+| `fullscreen` | With `"screen": "smallest"`: fill that display edge to edge, over its taskbar, with no title bar. Default `true` |
 | `window_w` / `window_h` | Window size in pixels. Unset: `window_fraction` of the display it opens on |
 | `window_fraction` | How much of that display to take, as a fraction of its **area**. Default 0.125 (905x509 on a 1440p screen); 0.25 is twice the area |
 | `scale` | Type size on top of whatever the window size implies. Default 1.0 |
 
 ### The window and the display
 
-**By default the overlay fills your smallest display** — on this rig the
-1024x600 dash screen — edge to edge, over its taskbar, with no title bar. The
+**By default the dash opens in a window**, the first time in the middle of your
+main display. Drag it where you want it; it opens there again. If that display
+is gone the next time, it comes back to the main one.
+
+**With a separate dash screen**, put `"screen": "smallest"` in
+`%APPDATA%\lmufuel\config.json` (no file there yet? `{"screen": "smallest"}` is
+all it needs). The dash then fills your smallest display — a 1024x600 one on
+the rig it was made for — edge to edge, over its taskbar, with no title bar. The
 layout scales to it (0.8 of the size it was drawn at), and the text is
 grown back by 15%, no caption under 12 pt, with tighter gaps to make room. It is still an ordinary window underneath: it takes the keys when
 clicked, and `q` or `Esc` closes it. Anything else on that screen, such as
 TinyPedal widgets, is covered while it is open. Set `"fullscreen": false` for a
-normal window on that display instead, or `"screen": "saved"` for the
-behaviour below.
+normal window on that display instead.
 
-With `"screen": "saved"` the overlay takes **an eighth of the monitor it opens on** —
+In a window the dash takes **an eighth of the monitor it opens on** —
 905x509 on a 2560x1440 screen — and scales the type to match. It picks that
 monitor from the position it was last quit at, so drag it where you want it
 once and it will size itself correctly from then on. Before it has ever been

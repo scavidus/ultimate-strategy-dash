@@ -267,6 +267,26 @@ def choose_display(screens: list[tuple[int, int, int, int]], how: str
     return min(screens, key=lambda s: (s[2] * s[3], s[0], s[1]))
 
 
+def visible_spot(at: Optional[tuple[int, int]], w: int, h: int,
+                 screens: list[tuple[int, int, int, int]]
+                 ) -> Optional[tuple[int, int]]:
+    """Where to open a w x h window so that it can be seen: where it was left
+    if its title bar is still on a display, else the middle of the main one.
+    Monitors get unplugged and moved, and a dash off every screen looks like
+    one that did not start. None (anywhere) when the displays are unknown."""
+    if not screens:
+        return at
+    if at is not None:
+        # The middle of the title bar: what you would take it by.
+        x, y = at[0] + w // 2, at[1] + 10
+        if any(sx <= x < sx + sw and sy <= y < sy + sh
+               for sx, sy, sw, sh in screens):
+            return at
+    # Windows puts the main display at 0,0.
+    sx, sy, sw, sh = next((s for s in screens if s[:2] == (0, 0)), screens[0])
+    return sx + max(0, (sw - w) // 2), sy + max(0, (sh - h) // 2)
+
+
 # The Quiet look (the owner, 23 Dec 2026, chosen from three previews): no outlines,
 # thin bars, softer colours. The goal, the fill and the four tiles are panels;
 # the bars sit on the window itself.
@@ -1849,7 +1869,8 @@ def run_window(cfg: Config, stop_in: int = 1,
     # is: both answers are wrong once Tk has started.
     make_process_dpi_aware()
     own_taskbar_button()
-    target = choose_display(displays(), cfg.screen)
+    screens = displays()
+    target = choose_display(screens, cfg.screen)
     saved_xy = (cfg.window_x, cfg.window_y)
     if target is not None:
         x, y, w, h = target
@@ -1886,8 +1907,11 @@ def run_window(cfg: Config, stop_in: int = 1,
     # strip - asked of the layout rather than derived from a constant.
     app.update_idletasks()
     app.minsize(app.winfo_reqwidth(), app.winfo_reqheight())
-    x, y = (target[0], target[1]) if target is not None else saved_xy
+    w = max(app.win_w, app.winfo_reqwidth())
+    h = max(app.win_h, app.winfo_reqheight())
+    spot = target[:2] if target is not None else visible_spot(
+        saved_xy if None not in saved_xy else None, w, h, screens)
     app.geometry(f"{app.win_w}x{app.win_h}"
-                 + (f"+{x}+{y}" if x is not None and y is not None else ""))
+                 + (f"+{spot[0]}+{spot[1]}" if spot is not None else ""))
     app.mainloop()
     return 0
