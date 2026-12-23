@@ -10,6 +10,7 @@ from lmufuel.estimator import Estimate, Estimator
 from lmufuel.model import CarSnapshot, Snapshot
 from lmufuel.render import (Finish, advice, fill_view,
                             finish_view, goal_view, risk_label, to_add)
+from lmufuel.ui import BAD, PANEL, SAFE, WARN, Overlay
 from lmufuel.strategy import (CarTiming, lap_count_distribution,
                               window_crossings)
 
@@ -219,14 +220,15 @@ class TestThePitWindow(unittest.TestCase):
         r = self.plan(6.3, fuel=60.0)
         self.assertTrue(r.plan.tank_does)
         card = self.card(r)
-        self.assertEqual((card.value, card.risky, card.note), (0.0, None, "tyres only"))
+        self.assertEqual((card.value, card.unit, card.risky, card.note),
+                         (2.0, "tyres", None, "no fuel to add"))
         # The extra lap too, but not the whole reserve on top.
         need = 2.6 * (7 + r.plan.laps_to_flag)
         r = self.plan(6.3, fuel=need + 0.7)
         self.assertGreater(r.plan.strategy.last_stop.fill_to
                            - r.plan.fuel_at_stop
                            + 2.6 * (r.plan.strategy.last_stop.crossing - 1), 0.0)
-        self.assertEqual(self.card(r).value, 0.0)
+        self.assertEqual(self.card(r).unit, "tyres")
 
     def test_what_the_likely_laps_need_is_added(self):
         need = 2.6 * (6 + self.plan(6.3).plan.laps_to_flag)
@@ -234,6 +236,7 @@ class TestThePitWindow(unittest.TestCase):
             with self.subTest(fuel):
                 r = self.plan(6.3, fuel=fuel)
                 self.assertFalse(r.plan.tank_does)
+                self.assertEqual(self.card(r).unit, "")
                 self.assertGreater(self.card(r).value, 1.0)
 
     def test_a_race_longer_than_the_tank_takes_its_fuel(self):
@@ -249,6 +252,28 @@ class TestThePitWindow(unittest.TestCase):
         self.assertEqual(risk_label(p)[0], "EXTRA LAP COVERED")
         p.tank_does = False
         self.assertNotEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+
+    def test_setting_the_tyres_is_called_until_it_is_done(self):
+        def call(until, **kw):
+            r = self.plan(until, fuel=60.0, **kw)
+            return r.tyres_owed, r.tyres_call
+        self.assertEqual(call(6.3), (2, "todo"))
+        self.assertEqual(call(12.3), (2, "now"))            # the lap to pit
+        self.assertEqual(call(6.3, menu=0), (2, "now"))     # asked for the pits
+        self.assertEqual(call(6.3, menu=2), (2, "set"))
+        self.assertEqual(call(6.3, menu=2, tyres_rule=4), (4, "now"))
+        self.assertEqual(call(6.3, served=True), (0, ""))
+        self.assertEqual(call(6.3, window=None), (0, ""))
+
+    def test_set_stays_set_while_the_crew_works(self):
+        K = dict(fuel=60.0, window=self.WINDOW, length=1800.0)
+        eng = drive(12.3, menu=2, **K)
+        self.assertEqual(eng.readout().tyres_call, "set")
+        for at, call in ((12.4, "set"), (1.2, "todo")):     # then a new race
+            eng._last_snapshot = frame(at, in_pits=at > 12, **K)
+            eng.estimator.update(eng._last_snapshot)
+            with self.subTest(at):
+                self.assertEqual(eng.readout().tyres_call, call)
 
     def test_no_tyres_owed_no_such_stop(self):
         self.assertFalse(self.plan(6.3, fuel=60.0, window=None).plan.tank_does)
@@ -370,6 +395,34 @@ class TestFinishView(unittest.TestCase):
         Estimator._place_in_class(est, Snapshot(cars=cars), cars[3])
         self.assertEqual((est.my_class_place, est.class_size, est.field_size,
                           est.classes), (2, 2, 4, 2))
+
+
+class TestTheTyreCall(unittest.TestCase):
+    """In the way until the tyres are set (the owner, 23 Dec 2026)."""
+
+    def test_on_the_screen(self):
+        try:
+            app = Overlay(Config(source="r3e", log_races=False), autostart=False)
+        except tk.TclError as exc:
+            self.skipTest(str(exc))
+        self.addCleanup(app.destroy)
+        K = dict(fuel=60.0, window=TestThePitWindow.WINDOW, length=1800.0)
+        val = app.tile_tyres[0]
+        for until, menu, words, colour, tile in (
+                (6.3, None, "SET 2 TYRES", WARN, PANEL),
+                (12.3, None, "SET 2 TYRES", BAD, BAD),
+                (12.3, 2, "2 TYRES SET", SAFE, PANEL),
+                (6.3, 0, "SET 2 TYRES", BAD, BAD)):
+            with self.subTest(until=until, menu=menu):
+                app._render(drive(until, menu=menu, **K).readout())
+                self.assertEqual((app.lbl_ratio.cget("text"), app.lbl_ratio.cget("bg")),
+                                 (words, colour))
+                self.assertEqual((app.lbl_add.cget("text"), app.lbl_unit.cget("text"),
+                                  app.lbl_add.cget("fg")), ("2", "TYRES", colour))
+                for w in (val, val.master, val.master.master, app.tile_tyres[1]):
+                    self.assertEqual(w["bg"], tile)
+        app._render(drive(6.3, fuel=60.0, length=1800.0).readout())
+        self.assertEqual((app.lbl_ratio.cget("text"), val["bg"]), ("", PANEL))
 
 
 class TestFinishScreen(unittest.TestCase):

@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.6.2.** What changed in each version:
+**Version 8.7.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -516,9 +516,13 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
   Green on the timeline is where the stop counts and the fuel allows it. Before
   that the litres say `STOP NOW IS TOO EARLY`. When the fuel runs out before the
   window opens you are warned, but the extra stop that takes is not planned.
-  It has to change two tyres, or four when the game asks for four: a red
-  `CHANGE 2 TYRES` says when the pit menu has fewer marked. That menu can only
-  be read once you have asked for the pits. The stop is done when the game says
+  It has to change two tyres, or four when the game asks for four. A yellow
+  `SET 2 TYRES` stands beside the fill until they are marked in the pit menu, then
+  a green `2 TYRES SET`. It is red, and so is the whole tyre tile, on the lap to
+  pit and when you have asked for the pits without them. That menu can only
+  be read once you have asked for the pits. When the tank already does the race,
+  an unlikely extra lap included, the card says `CHANGE 2 TYRES`, `NO FUEL TO ADD`:
+  fuel goes in first and the tyres after, so a litre of reserve costs time. The stop is done when the game says
   so, or when enough tyres were changed inside the window.
 - **The leader's stops:** other cars' fuel is not served. When a tank does
   the whole race for a car like yours (same class, 85% of a tank at most),

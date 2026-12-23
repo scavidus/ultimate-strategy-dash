@@ -495,6 +495,10 @@ def zone_bar(c, x0, y0, x1, y1, parts, **kw) -> None:
         a = max(a, b)
 
 
+# Setting the tyres an obligatory stop needs: how it stands, by colour.
+TYRE_CALL = {"todo": WARN, "now": BAD, "set": SAFE}
+
+
 class Box(tk.Frame):
     """A square-cornered panel. Round corners were tried (3.2.0 mock-ups) and
     taken out again: tkinter cannot smooth them, and on the dash screen they
@@ -601,6 +605,14 @@ class Caption(Canvas):
                                  font=self._font)
                 x += self._font.measure(part)
         super().configure(width=x + self.EDGE)
+
+    def paint(self, bg: str, fg: str) -> None:
+        if (bg, fg) == (self["bg"], self._fg):
+            return
+        super().configure(bg=bg)
+        self._fg = fg
+        said, self._said = self._said, None
+        self.say(*said)
 
     def cget(self, key):
         if key in ("text", "font"):
@@ -1151,15 +1163,21 @@ class Overlay(tk.Tk):
          self.lbl_add_risky, self.lbl_unit_risky, self.lbl_litres_risky) = column(RISKY)
         self._split_shown = False
 
-    def _set_fill(self, fill, e) -> None:
-        unit = fill_unit(e)
+    def _set_fill(self, fill, e, tyres: str = SAFE) -> None:
+        unit = caps(fill.unit) or fill_unit(e)
         self.lbl_context.config(text=fill.title)
         ratio = self.lbl_ratio.cget("text")
+        is_ratio = ratio.startswith("SET RATIO")
         if ratio and (self.lbl_context.winfo_reqwidth()
                       + self.lbl_ratio.winfo_reqwidth()
-                      > 0.4 * self._window_width() - self._pad(60)):
-            self.lbl_ratio.config(text=ratio.replace("SET ", ""))
-        colour = {"risky": RISKY, "bad": BAD, "plain": FG}.get(fill.tone, SAFE)
+                      > 0.4 * self._window_width()
+                      - self._pad(60 if is_ratio else 80)):
+            if is_ratio:
+                self.lbl_ratio.config(text=ratio.replace("SET ", ""))
+            else:                               # "2 TYRES" says too little
+                self.lbl_context.config(text=fill.title.replace("then ", ""))
+        colour = tyres if fill.unit else {
+            "risky": RISKY, "bad": BAD, "plain": FG}.get(fill.tone, SAFE)
         self.lbl_tag.config(text=fill.tag, fg=colour)
         for label, words, after in (
                 (self.lbl_fill_laps, fill.laps, self.lbl_fill_note),
@@ -1185,7 +1203,7 @@ class Overlay(tk.Tk):
             # On one line whatever the size: that of the goal's number.
             num.pack_configure(pady=(0, self._base(self.f_fill, big)))
             u.config(text=unit)
-            litres.config(text=fill_beside(level, e))
+            litres.config(text="" if fill.unit else fill_beside(level, e))
             shorter = (self._digit_height(self.f_fill) - self._digit_height(big)
                        - self._base(self.f_fill, big))
             litres.pack_configure(
@@ -1382,12 +1400,17 @@ class Overlay(tk.Tk):
         a choice only shown when it is on reads the same as one that was
         never made. Set in every state, waiting included.
         """
-        short = getattr(r, "tyres_short", 0)
-        if short:
-            # Without them the stop does not count: 90 s, or last.
-            self._set_tile(self.tile_tyres, str(short), "TYRES OR IT WON'T COUNT", BAD)
-        elif getattr(r, "tyres_from", "unread") == "owed":
-            self._set_tile(self.tile_tyres, str(r.tyre_count), "TYRES OBLIGATORY", WARN)
+        call = getattr(r, "tyres_call", "")
+        # Solid red when you are about to stop without them: the stop does not
+        # count then, which is 90 s, or last (the owner, 23 Dec 2026).
+        self._paint_tile(self.tile_tyres, BAD if call == "now" else "")
+        if call == "now":
+            self._set_tile(self.tile_tyres, str(r.tyres_owed),
+                           "TYRES OR IT WON'T COUNT", ON_COLOUR)
+        elif call:
+            self._set_tile(self.tile_tyres, str(r.tyres_owed),
+                           "TYRES SET" if call == "set" else "TYRES OBLIGATORY",
+                           TYRE_CALL[call])
         elif getattr(r, "tyres_from", "unread") != "menu":
             self._set_tile(self.tile_tyres, "--", "TYRES  >  NOT READ", DIM)
         elif r.tyres:
@@ -1407,13 +1430,14 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=ON_COLOUR if text else colour,
                      bg=colour if text else PANEL)
 
-    def _set_ratio(self, e, plan=None, tyres_short: int = 0) -> None:
+    def _set_ratio(self, e, plan=None, tyres: int = 0, call: str = "") -> None:
         """Only when there is something to do about it: the ratio to set at
         the next stop when the menu's is too low for fuel to outlast energy.
         The measured one is in the console."""
         raise_to = ratio_advice(plan, e) if e is not None and plan is not None else None
-        if tyres_short:
-            self._pill(self.lbl_ratio, f"CHANGE {tyres_short} TYRES", BAD)
+        if call:
+            self._pill(self.lbl_ratio, f"{tyres} TYRES SET" if call == "set"
+                       else f"SET {tyres} TYRES", TYRE_CALL[call])
             return
         self._pill(self.lbl_ratio, "" if raise_to is None else
                    f"SET RATIO {raise_to:.2f}", WARN)
@@ -1421,7 +1445,7 @@ class Overlay(tk.Tk):
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
         self._set_ratio(r.estimate, r.plan if r.ok else None,
-                        getattr(r, "tyres_short", 0))
+                        getattr(r, "tyres_owed", 0), getattr(r, "tyres_call", ""))
         self._set_tyres(r)
         value, caption, damaged = repair_tile(r.snapshot)
         self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)
@@ -1440,6 +1464,15 @@ class Overlay(tk.Tk):
         val, cap = tile
         val.config(text=value, fg=colour)
         cap.say(caption.replace("  >  ", " - "), lit)
+
+    @staticmethod
+    def _paint_tile(tile, colour: str) -> None:
+        """The whole tile in `colour`, or as the others are."""
+        val, cap = tile
+        cap.paint(colour or PANEL, ON_COLOUR if colour else DIM)
+        for w in (val, val.master, val.master.master):
+            if w["bg"] != (colour or PANEL):
+                w.config(bg=colour or PANEL)
 
     @staticmethod
     def _with_unit(value: str, e) -> tuple[str, str]:
@@ -1497,7 +1530,9 @@ class Overlay(tk.Tk):
         level = f"{r.pit_level:.0f} {unit}" if r.pit_stop else ""
         self._set_goal(goal_view(p, e, r.box_state if r.pit_stop else None,
                                  r.box_seconds, level))
-        self._set_fill(fill_view(p, e, tip, r.pit_stop, r.split_threshold), e)
+        self._set_fill(fill_view(p, e, tip, r.pit_stop, r.split_threshold,
+                                 r.tyres_owed or r.tyre_count), e,
+                       TYRE_CALL.get(r.tyres_call, SAFE))
         self._set_strategy(p, e)
 
         # The count to expect, as on the bar's marker, with the other one

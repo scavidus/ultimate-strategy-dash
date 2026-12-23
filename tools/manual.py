@@ -130,7 +130,9 @@ def installing(pdf: Pdf) -> None:
              "those are what to enter: the game's own Safe, Normal and Risky "
              "are other things, and Normal takes laps too much. "
              "With an obligatory stop the pit lap stays inside the game's pit "
-             "window, also when the tank would do the whole race.")
+             "window, also when the tank would do the whole race. SET 2 TYRES "
+             "stays on the fill card until they are marked in the pit menu: "
+             "without them the stop does not count.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(

@@ -278,6 +278,7 @@ class Fill:
     laps: str = ""
     risky_laps: str = ""
     risky_tone: str = "risky"       # "safe": the tank has it already
+    unit: str = ""          # not fuel but this: "tyres"
 
 
 def _fill_laps(plan, crossing: int, after: int) -> str:
@@ -330,13 +331,15 @@ def _fill_note(level: Optional[float], est) -> str:
 
 
 def fill_view(plan, est, tip, in_pits: bool = False,
-              split_threshold: float = 0.05) -> Fill:
+              split_threshold: float = 0.05, tyres: int = 0) -> Fill:
     """The fill card. Where the pit menu wants the litres to add, those, but
     not in the pits: there the tank is what fills up."""
     fill, crossing = _fill_to_view(plan, est, tip, in_pits, split_threshold)
     if crossing is not None and getattr(plan, "tank_does", False):
-        return Fill("add" if in_pits else fill.title.replace("fill to", "add"),
-                    "safe", 0.0, note="tyres only")
+        # What there is to set, not a big 0 L (the owner, 23 Dec 2026).
+        return Fill("change" if in_pits else
+                    fill.title.replace("fill to", "change"),
+                    "", float(tyres or 2), note="no fuel to add", unit="tyres")
     if crossing is None or in_pits or not getattr(est, "menu_adds", False):
         return fill
     return replace(

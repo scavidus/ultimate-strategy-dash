@@ -10,6 +10,17 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.7.0 — 2026-12-23
+
+Setting the tyres for an obligatory stop in RaceRoom can no longer be missed:
+
+- **SET 2 TYRES** (or 4) stands on the fill card until they are marked in the
+  pit menu: yellow at first, red on the lap to pit or once you have asked for
+  the pits without them. The whole tyre tile is then red too.
+- **2 TYRES SET**, in green, once they are marked.
+- **CHANGE 2 TYRES, NO FUEL TO ADD** is the big figure when the tank already
+  does the race. It was a big 0 L.
+
 ## 8.6.2 — 2026-12-23
 
 After a RaceRoom race in which fuel was saved for an extra lap that was never

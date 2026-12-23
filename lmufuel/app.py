@@ -57,6 +57,10 @@ class Readout:
     tyres_from: str = "unread"
     # The tyres an obligatory stop has to change, when the menu has fewer on.
     tyres_short: int = 0
+    # Those an obligatory stop still has to change, and how it stands: "todo",
+    # "now" (you are about to stop without them), "set", or "" with none.
+    tyres_owed: int = 0
+    tyres_call: str = ""
     # True from pit entry to pit exit, when the plan shown is the one made on
     # the way in - held, so the number you are filling to cannot move under
     # you - and `pit_level` is what is in the tank right now.
@@ -325,6 +329,8 @@ class Engine:
         self._either: frozenset = frozenset()    # "27 OR 28", when it is
         self._last_read = 0.0
         self._stop_clock = StopClock()
+        self._tyres_set: Optional[bool] = None      # by the pit menu
+        self._tyres_at = 0.0
         self._tank_did = False         # the last answer of `_tank_does`
         self._last_snapshot: Optional[Snapshot] = None
         self._unusable_frames = 0
@@ -533,6 +539,29 @@ class Engine:
         """Tyres an obligatory stop still to be made has to change, or 0."""
         return self.estimator.obligatory_tyres or 0
 
+    def _tyres_call(self, live: Readout, owed: int, count: int,
+                    basis: str) -> str:
+        """How setting the tyres of an obligatory stop stands.
+
+        The menu can be read from asking for the pits until the crew starts.
+        What it said last counts after that, or it would turn red with the
+        tyres coming off.
+        """
+        est = live.estimate
+        now = est.session_elapsed if est is not None else 0.0
+        if not owed or now < self._tyres_at - 30.0:         # or a new race
+            self._tyres_set = None
+        self._tyres_at = now
+        if not owed:
+            return ""
+        if basis == "menu":
+            self._tyres_set = count >= owed
+        if self._tyres_set is not None:
+            return "set" if self._tyres_set else "now"
+        g = live.plan.strategy if live.ok and live.plan is not None else None
+        here = g is not None and bool(g.stop_laps) and g.stop_laps[0] <= 1
+        return "now" if here or (est is not None and est.in_pits) else "todo"
+
     def tyre_time_for(self, count: int) -> tuple[float, str]:
         """Seconds changing `count` tyres adds to a stop, and the source."""
         if count <= 0:
@@ -608,6 +637,7 @@ class Engine:
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
         owed = self.tyres_owed()
         r.tyres_short = owed if basis == "menu" and count < owed else 0
+        r.tyres_owed, r.tyres_call = owed, self._tyres_call(live, owed, count, basis)
         r.tyre_text = (self.tyre_time_for(count)[1] if count
                        else self.tyre_time()[1])
         r.box_state, r.box_seconds = self._time_the_stop(r, count)
