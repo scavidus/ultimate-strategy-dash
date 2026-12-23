@@ -215,7 +215,7 @@ class TestTheCardsAgree(unittest.TestCase):
         self.assertTrue(p.strategy.options[0].stops)
 
     def test_the_limit_is_five_percent(self):
-        # the owner, 15 Dec 2026: lowered from 10%. One figure for both uses.
+        # The owner, 15 Dec 2026: lowered from 10%. One figure for both uses.
         self.assertEqual(Config().split_threshold, 0.05)
         self.assertEqual(Readout(ok=False, status="").split_threshold, 0.05)
         p = self.plan(25.2, 862.0)          # 8.3 laps aboard, 8 likely

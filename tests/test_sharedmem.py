@@ -33,7 +33,7 @@ def build_buffers(track_length=13626.0, fuel=64.5, capacity=110.0,
     specs = [
         (101, b"Hypercar Leader", b"Hypercar", 1, 120, 9000.0, 208.0, False),
         (102, b"Rival GT3", b"LMGT3", 4, 110, 4000.0, 232.0, False),
-        (103, b"the owner", b"LMGT3", 5, 109, 6813.0, 233.0, True),
+        (103, b"Test Driver", b"LMGT3", 5, 109, 6813.0, 233.0, True),
     ]
     for i, (vid, name, klass, place, laps, dist, last, is_me) in enumerate(specs):
         v = scoring.mVehicles[i]
@@ -88,7 +88,7 @@ class TestSharedMemoryReader(unittest.TestCase):
     def test_decodes_the_field_and_finds_the_player(self):
         snap = self.source().read()
         self.assertEqual(len(snap.cars), 3)
-        self.assertEqual(snap.player.driver, "the owner")
+        self.assertEqual(snap.player.driver, "Test Driver")
         self.assertEqual(snap.player.car_class, "LMGT3")
         self.assertEqual(snap.leader.driver, "Hypercar Leader")
         self.assertEqual(snap.leader.car_class, "Hypercar")

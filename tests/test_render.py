@@ -35,7 +35,7 @@ class TestFillLevels(unittest.TestCase):
         self.assertEqual(fill_litres(None, 0.84), "")
 
     def test_every_lap_count_falls_together_to_a_tenth(self):
-        # the owner, 15 Dec 2026: all lap counts in one decimal. The covered
+        # The owner, 15 Dec 2026: all lap counts in one decimal. The covered
         # count, the likely one and those either side differ by whole laps.
         from types import SimpleNamespace
         from lmufuel.render import laps_likely_text, laps_text, to_run_text

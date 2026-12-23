@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.3.0.** What changed in each version:
+**Version 8.3.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -1016,3 +1016,7 @@ overlay gives, the energy model and live fuel-ratio tracking, the
 refuel-rate baseline and its refinement, source selection and fallback, REST
 parsing and reachability, config persistence, the estimators, the energy
 arithmetic and the shared-memory layout detection.
+
+## Licence
+
+[MIT](LICENSE): use it, change it and share it, as long as the notice stays with it.

@@ -10,13 +10,18 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.3.1 — 2026-12-23
+
+- **MIT licence**: anyone may use, change and share the dash.
+- Names taken out of the code and the texts. Nothing on the dash changes.
+
 ## 8.3.0 — 2026-12-23
 
 - **For someone new the dash opens in a window**, in the middle of their main
   display, and after that where they left it. It used to fill the smallest display,
   which on two ordinary monitors covered one of them.
 - **A separate dash screen is now a setting**: `"screen": "smallest"` in
-  `%APPDATA%\lmufuel\config.json`. It is on in the owner's own.
+  `%APPDATA%\lmufuel\config.json`. That was the default before.
 - **A window left on a monitor that is gone** comes back to the main one.
 
 ## 8.2.0 — 2026-12-23
@@ -56,7 +61,7 @@ throughout that time.
 - **The tiles, the bar at the bottom and its words have more room**, and the
   numbers in the tiles and on the bar are bigger.
 - **The two panels are a lighter blue.** On the dash screen they hardly stood
-  out from the background. The owner picked the shade there, out of five.
+  out from the background. The shade was picked there, out of five.
 - **The four tiles have the same background.**
 - **The bars stay where they are.** A warning pushed them up by 31 pixels, a
   longer number by a few, and the timeline ended earlier with a longer lap

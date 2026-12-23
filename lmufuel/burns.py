@@ -1,7 +1,7 @@
 """What a lap costs you when you are not saving, per track and class.
 
 A fuel save is measured from this (`strategy.lowest_burn`). `BURNS` is only
-where it starts: the owner's own laps as TinyPedal had them, built in on 16 Dec
+where it starts: The owner's own laps as TinyPedal had them, built in on 16 Dec
 2026 by `tools/burns.py` so that TinyPedal is not needed. What this app
 measures takes over: see `normal_burn`.
 

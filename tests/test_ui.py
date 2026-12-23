@@ -144,7 +144,7 @@ class TestChooseDisplay(unittest.TestCase):
         self.assertIsNone(choose_display([], "smallest"))
 
     def test_a_new_user_gets_a_window_on_the_main_display(self):
-        # the owner, 23 Dec 2026: for whoever downloads it, not only his rig.
+        # The owner, 23 Dec 2026: for whoever downloads it, not only that rig.
         from lmufuel.config import Config
         from lmufuel.ui import choose_display, visible_spot
         two = [(0, 0, 1920, 1080), (1920, 0, 1680, 1050)]
@@ -357,7 +357,7 @@ class TestOverlayRenders(unittest.TestCase):
         return "".join(c.itemcget(i, "text") for i in items) or None
 
     def test_the_other_lap_count_in_a_tile_is_lit(self):
-        # the owner, 23 Dec 2026: 27.4 in TO FLAG, 27.4 IF EXTRA LAP.
+        # The owner, 23 Dec 2026: 27.4 in TO FLAG, 27.4 IF EXTRA LAP.
         from lmufuel import ui
         from lmufuel.render import to_run_text
 
@@ -376,7 +376,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(lit(cap), [])
 
     def test_the_seconds_under_the_bar_have_a_colour_of_their_own(self):
-        # the owner, 23 Dec 2026: so that they stand out. No other meaning's.
+        # The owner, 23 Dec 2026: so that they stand out. No other meaning's.
         from lmufuel import ui
         self.assertNotIn(ui.LIT, (ui.FG, ui.DIM, ui.GOOD, ui.WARN, ui.BAD,
                                    ui.STRAT))
@@ -711,7 +711,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
                 self.assertTrue(app.lbl_status.cget("text").endswith("\u2026"))
 
     def test_the_lower_half_has_air_on_the_dash_screen(self):
-        # the owner, 23 Dec 2026: crowded, under two half-empty panels.
+        # The owner, 23 Dec 2026: crowded, under two half-empty panels.
         with self.window(1024, 600, fullscreen=True) as app:
             app._set_status("")
             app._show_live(True)
@@ -723,7 +723,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
                 self.assertGreaterEqual(lower.winfo_rooty() - foot(upper), 6)
 
     def test_the_gaps_round_the_timeline_and_the_tiles_are_alike(self):
-        # the owner, 23 Dec 2026: 24 px over the timeline, 47 under it.
+        # The owner, 23 Dec 2026: 24 px over the timeline, 47 under it.
         with self.window(1024, 600, fullscreen=True) as app:
             app._show_live(True)
             app.update()

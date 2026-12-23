@@ -1,6 +1,6 @@
 """Where a window opened by the tests or by `shots.py` goes.
 
-The owner, 15 Dec 2026: on the monitor above the racing screens (the AOC
+the owner, 15 Dec 2026: on the monitor above the racing screens (the AOC
 Q27G2WG4), not over the game. Found rather than fixed: not the primary
 display, which is the three racing screens, and not the smallest, which is
 the dash itself. With no such monitor it opens where it always did.

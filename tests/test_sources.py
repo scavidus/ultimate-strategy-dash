@@ -13,7 +13,7 @@ STANDINGS = [
      "lapsCompleted": 120, "timeIntoLap": 104.0, "lastLapTime": 208.0,
      "bestLapTime": 206.0, "inPits": False, "isPlayer": False,
      "virtualEnergy": 0.71},
-    {"slotID": 9, "position": 12, "driverName": "the owner", "carClass": "LMGT3",
+    {"slotID": 9, "position": 12, "driverName": "Test Driver", "carClass": "LMGT3",
      "lapsCompleted": 109, "timeIntoLap": 116.0, "lastLapTime": 232.0,
      "bestLapTime": 230.0, "inPits": False, "isPlayer": True,
      "virtualEnergy": 0.264},
@@ -50,7 +50,7 @@ class TestRestParsing(unittest.TestCase):
     def test_reads_the_field_and_the_session(self):
         snap = self.src.read()
         self.assertEqual(len(snap.cars), 2)
-        self.assertEqual(snap.player.driver, "the owner")
+        self.assertEqual(snap.player.driver, "Test Driver")
         self.assertEqual(snap.leader.driver, "Fast Bloke")
         self.assertAlmostEqual(snap.session_time_remaining, 2900.0)   # the latest green
 

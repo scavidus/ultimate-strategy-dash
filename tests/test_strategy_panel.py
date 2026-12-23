@@ -907,7 +907,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                                  last > t)
 
     def test_the_small_gauge_is_level_with_the_title(self):
-        # the owner, 23 Dec 2026: in the top right, and every title ends before it.
+        # The owner, 23 Dec 2026: in the top right, and every title ends before it.
         from lmufuel.render import Goal
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for title in ("save fuel to the flag", "no stop - to the flag",
@@ -998,7 +998,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 self.assertTrue(pins)
 
     def test_left_and_right_mirror_each_other(self):
-        # the owner, 23 Dec 2026: the car stood closer to the line than the flag.
+        # The owner, 23 Dec 2026: the car stood closer to the line than the flag.
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         app.update()
         c = app.timeline
@@ -1017,7 +1017,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                                b.bbox("plus")[0] - x1, delta=2)
 
     def test_the_timeline_and_the_bar_are_one_size(self):
-        # the owner, 23 Dec 2026: exactly as wide, as thick, one over the other.
+        # The owner, 23 Dec 2026: exactly as wide, as thick, one over the other.
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         app.update()
         t, b = app.timeline, app.canvas
@@ -1042,7 +1042,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertLess(c.bbox(word)[2], c.bbox(number)[0] + 3)
 
     def test_the_pins_say_pit_and_keep_clear(self):
-        # the owner, 23 Dec 2026. Wider than the P was: not over the chequer, not
+        # The owner, 23 Dec 2026. Wider than the P was: not over the chequer, not
         # over each other, and the word inside its box.
         from dataclasses import replace
         p = plan(36.7, 6400.0, frac=0.5)
@@ -1083,7 +1083,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                         self.assertLess(a[2], b[0])
 
     def test_l_is_litres_and_laps_are_written_out(self):
-        # the owner, 23 Dec 2026. The unit is part of the number, so as big.
+        # The owner, 23 Dec 2026. The unit is part of the number, so as big.
         for fuel, remaining in ((44.3, 2860.0), (60.0, 1920.0)):
             p = plan(fuel, remaining)
             for unit, sign in (("L", " L"), ("%VE", "%"), ("% tank", "%")):
@@ -1231,7 +1231,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         return out
 
     def test_the_bars_never_move_whatever_stands_round_them(self):
-        # the owner, 23 Dec 2026. A warning pushed them up by 31 px, a number in
+        # The owner, 23 Dec 2026. A warning pushed them up by 31 px, a number in
         # smaller type by 3, and the flag's lap moved the timeline's end by 48.
         from lmufuel.render import Goal
         from lmufuel.ui import BAD, GOOD, RISKY, WARN
@@ -1300,7 +1300,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertEqual(c.type(c.find_withtag(tag)[0]), "rectangle", tag)
 
     def test_now_is_a_car_as_high_as_the_flag(self):
-        # the owner, 23 Dec 2026: a bit wider than the chequer, the same height.
+        # The owner, 23 Dec 2026: a bit wider than the chequer, the same height.
         from lmufuel.ui import CAR
         self.assertEqual({len(row) for row in CAR}, {len(CAR[0])})
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
@@ -1318,7 +1318,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
 
     def test_a_stop_now_says_safe_only_when_it_is(self):
-        # the owner, 23 Dec 2026.
+        # The owner, 23 Dec 2026.
         from dataclasses import replace
         p = plan(44.3, 2860.0)
         self.assertTrue(p.is_last_stop and not p.recommended_limited)
@@ -1335,7 +1335,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertFalse(says(saving).endswith("(SAFE)"))
 
     def test_a_fill_has_its_unit_and_litres_beside_it(self):
-        # the owner, 23 Dec 2026: "% VE" stood under a number that said % already.
+        # The owner, 23 Dec 2026: "% VE" stood under a number that said % already.
         from lmufuel.render import Fill
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         e = estimate(last=3.0)
@@ -1372,7 +1372,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_add.winfo_rooty(), app.lbl_goal_num.winfo_rooty())
 
     def test_the_big_numbers_are_midway_between_title_and_note(self):
-        # the owner, 23 Dec 2026: the same space over them as under them.
+        # The owner, 23 Dec 2026: the same space over them as under them.
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         app.update()
         big, title, note = app.f_goal, app.f_title, app.f_note
@@ -1388,7 +1388,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertAlmostEqual(over, under, delta=2)
 
     def test_words_stand_in_the_middle_of_their_box(self):
-        # the owner, 23 Dec 2026: EXTRA LAP POSSIBLE looked low in its box.
+        # The owner, 23 Dec 2026: EXTRA LAP POSSIBLE looked low in its box.
         from lmufuel.ui import BAD, RISKY
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for pill, text, colour in ((app.lbl_risk, "EXTRA LAP POSSIBLE", BAD),

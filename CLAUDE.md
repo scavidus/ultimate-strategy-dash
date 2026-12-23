@@ -3,7 +3,7 @@
 Live "how much energy to take at the next stop" overlay for timed, multi-class
 Le Mans Ultimate endurance races. Python 3.10+, **stdlib only** (tkinter for the
 window). Developed and run on the Windows PC that runs the game. The
-owner is the owner (they/them), who races LMGT3 and will drive this from here.
+owner races LMGT3 and will drive this from here.
 
 Read `README.md` for what the app does and `QUICKSTART.txt` for how it is used.
 This file is about how to work on it without undoing decisions already made.
@@ -15,24 +15,22 @@ This file is about how to work on it without undoing decisions already made.
   `lmufuel`, and so do `%APPDATA%\lmufuel` and the `lmufuel-*.jsonl` log
   names - renaming those would orphan the config, `learned.json` and the
   logs. Do not rename them without migrating that data.
-- Local: `C:\Users\me\Claude Code\ultimate-strategy-dash` (was
-  `...\Claude Code\lmufuel`, and before 14 Dec 2026
-  `Documents\Claude\Code\lmufuel` - older notes and logs may still name
-  those paths).
-- GitHub: private repo https://github.com/scavidus/ultimate-strategy-dash
-  (was `scavidus/lmufuel`; GitHub redirects the old URL), remote `origin`,
-  branch `main`. `gh` is signed in; git uses https via its credential helper.
+- GitHub: https://github.com/scavidus/ultimate-strategy-dash, remote
+  `origin`, branch `main`. MIT licence (`LICENSE`).
+- **No personal details in the repo**: no real names (drivers' neither), email
+  addresses or home folders, in files or commits. Whoever asked for something
+  is "the owner". Commits are signed Scavidus with GitHub's no-reply address. `gh` is signed in; git uses https via its credential helper.
 - Commit only when the owner asks, and push only when the owner asks - committing
   does not imply pushing. Commit messages end with the Co-Authored-By line.
 
 ## Versions and the changelog (the owner, 14 Dec 2026)
 
 - `lmufuel.__version__` is MAJOR.MINOR.PATCH: major = what the owner sees or how
-  he uses it changes (redesign, a key or view removed); minor = something
+  they use it changes (redesign, a key or view removed); minor = something
   added; patch = a fix. Docs-only or CLAUDE.md-only commits: no bump.
 - EVERY commit that changes the app bumps `__version__` AND adds its entry at
-  the top of `docs/CHANGELOG.md` (`## X.Y.Z — YYYY-MM-DD`, bullets in the owner's
-  terms: what he sees and why), in the same commit. Then rebuild the PDF
+  the top of `docs/CHANGELOG.md` (`## X.Y.Z — YYYY-MM-DD`, bullets in the user's
+  terms: what they see and why), in the same commit. Then rebuild the PDF
   (`python tools/changelog.py`) and the manual (its cover shows the version).
   `test_manual.TestTheChangelog` fails if the two disagree.
 - Tag the commit `vX.Y.Z` (annotated). Pushing: `git push origin main --tags`,
@@ -794,7 +792,7 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   levels), so the dash keeps the one from before (`Engine._game_burn`). Not
   known: whether the first figure is the car's or from earlier laps there, and
   whether it counts the fuel multiplier.
-- **The Save Target is NOT served anywhere.** the owner stepped it 0/+1/+2/+3/0
+- **The Save Target is NOT served anywhere.** The owner stepped it 0/+1/+2/+3/0
   while 22 REST pages, `LMU_Data` and every rF2 map were sampled 293 times:
   nothing followed it. Do not look again without a new game version.
 

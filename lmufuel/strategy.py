@@ -530,7 +530,7 @@ SAVE_COST_PER_PERCENT = 0.08
 
 # The most saving ever asked for, as the game's own fuel page counts it: its
 # Save Target +3 is a full tank made to last three laps longer than normal.
-# the owner's limit (16 Dec 2026).
+# The owner's limit (16 Dec 2026).
 MAX_SAVE_LAPS_PER_STINT = 3.0
 
 

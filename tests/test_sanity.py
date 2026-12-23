@@ -122,7 +122,7 @@ class TestTheGameGoesQuiet(unittest.TestCase):
 
 
 class TestTheStopCountdown(unittest.TestCase):
-    """the owner's stop of 15 Dec 2026, from the race log: in with 78.3 %VE, the
+    """The owner's stop of 15 Dec 2026, from the race log: in with 78.3 %VE, the
     hose from about 1421.7 to 1430.5, a 30 s repair and four tyres, and away
     at about 1473."""
 
