@@ -10,6 +10,18 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.5.1 — 2026-12-23
+
+After a RaceRoom race with an obligatory stop:
+
+- **SET NORMAL is gone.** The game's Normal put in far too much both times: 8 L
+  were left at the flag, three and a half laps. Enter the litres under THEN ADD.
+- **The leader's obligatory stop is counted as certain**, not as a coin flip.
+  Replayed on that race, LAP COUNT SURE comes right after your stop instead of
+  on the last lap.
+- **IF EXTRA LAP is green when the tank has it.** After the last stop it was
+  always yellow, with 5 L to spare.
+
 ## 8.5.0 — 2026-12-23
 
 After the first RaceRoom race with a stop:

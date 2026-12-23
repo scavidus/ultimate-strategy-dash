@@ -828,9 +828,16 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   - Its menu takes litres to ADD (`menu_adds`, `render.to_add`), or Safe,
     Normal, Risky. Those are not in the shared memory, nor is what they come to:
     the wiki has "big", "small" and "no" margin. Normal added 23.2 L to 1.1,
-    2.4 laps over what the race took. One stop: do not make a figure of it.
+    2.4 laps over what the race took.
   - Fuelling ~4.4 L/s. `clock_raw["window"]` logs the pit window: `must_stop`
-    has not been seen in a race that has one.
+    was seen at Zandvoort.
+- **An obligatory stop** (Zandvoort, 23 Dec 2026, log 212158; 30 min, window 8-23):
+  `pit_window_status` 1 before, 2 open, 3 in the box, 2 again after the stop
+  (never 4), and 1 with start and end -1 once the window is over. Everyone
+  stops once: basis "obliged", 1 stop, certain; once made, "tank" with no
+  needless stop. The pit lap is NOT held to the window yet.
+  - SET NORMAL (8.5.0) went after that race: Normal added 21.2 L, 3.5 laps too
+    many. Do not bring a game setting back; the menu takes litres.
 
 ## Open items
 

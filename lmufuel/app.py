@@ -997,7 +997,8 @@ class Engine:
             uncertain=est.leader_stops_uncertain,
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
             spent=est.leader_stop_spent)
-        if est.leader_stops_basis == "tank" and leader is not me:
+        if (est.leader_stops_basis == "tank" and leader is not me
+                and est.leader_stops_done <= 0):    # one made is one behind them
             leader = replace(leader, needless_stop=NEEDLESS_STOP)
         # Who leads at the end is only worth asking of cars whose stops are
         # known: one with no reading looks like a car that never stops.

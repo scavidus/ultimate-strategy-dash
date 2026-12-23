@@ -127,9 +127,8 @@ def installing(pdf: Pdf) -> None:
              "finds RaceRoom by itself. It plans in litres, as for an LMP2, "
              "for races against the clock, \"time + 1 lap\" included. The "
              "fill is then in litres to ADD, as RaceRoom's pit menu asks, and "
-             "SET NORMAL beside it is the game's own fuel setting that goes "
-             "with SAFE (SET SAFE while the lap count is an estimate). "
-             "RISKY goes with the game's Risky.")
+             "those are what to enter: the game's own Safe, Normal and Risky "
+             "are other things, and Normal takes laps too much.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(

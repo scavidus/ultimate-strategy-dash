@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.5.0.** What changed in each version:
+**Version 8.5.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -507,17 +507,14 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
   laps is not planned: the dash says so.
 - **The fill is in litres to ADD**, as RaceRoom's pit menu asks: `THEN ADD 21 L`.
   In the pits it is the level, as that is what you see rising.
-- **`SET NORMAL`** beside it is the game's own fuel setting that goes with `SAFE`.
-  RaceRoom calls them Safe, Normal and Risky: enough to finish with a big, a small
-  and no margin, by [its wiki](https://raceroom.miraheze.org/wiki/Pitstop);
-  it does not say how many litres. In the one stop measured, Normal put in
-  2.4 laps more than the race took, and `SAFE` here is one lap more. While the
-  lap count is an estimate it says `SET SAFE`. The game's Risky goes with
-  `RISKY`, but has not been measured.
+- **Enter those litres, not the game's Safe, Normal or Risky.** They are other
+  things than `SAFE` and `RISKY` here, and the game does not say what they come
+  to. Normal left 2.4 laps of fuel at the flag in one race and 3.5 in another.
 - **The leader's stops:** other cars' fuel is not served. When a tank does
   the whole race for a car like yours (same class, 85% of a tank at most),
-  the leader is taken not to stop, with a 5% chance that they do. Otherwise, and
-  before an obligatory stop, the odds count one more stop as a coin flip.
+  the leader is taken not to stop, with a 5% chance that they do. An
+  obligatory stop they have yet to make is counted as certain. Otherwise the
+  odds count one more stop as a coin flip.
 - Your burn, the lane times and the tyre time are learned per track and
   class, kept apart from LMU's.
 
@@ -976,8 +973,8 @@ leader's next crossing` on the top line while it does.
 
 ## Limits worth knowing
 
-- RaceRoom has been through one race with a stop. A tyre change, an obligatory
-  stop and what its Safe and Risky fuel settings put in are unchecked. The
+- RaceRoom has been through two races with a stop. A tyre change is unchecked,
+  and the pit lap is not held to the window of an obligatory stop. The
   lane and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
 - The lane loss is still worked out from the lane's length, not measured.
   On the one stop there is data for, the model charged ~47s where the in-lap

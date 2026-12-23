@@ -271,6 +271,7 @@ class Fill:
     # with the laps to the flag.
     laps: str = ""
     risky_laps: str = ""
+    risky_tone: str = "risky"       # "safe": the tank has it already
 
 
 def _fill_laps(plan, crossing: int, after: int) -> str:
@@ -311,23 +312,6 @@ def to_add(plan, est, level: Optional[float], crossing: int) -> Optional[float]:
     return max(0.0, level - max(0.0, aboard))
 
 
-def game_setting(plan, est, in_pits: bool = False) -> str:
-    """Which of RaceRoom's own fuel settings goes with the SAFE fill.
-
-    SAFE, NORMAL and RISKY there are "enough to finish" with a big, a small
-    and no margin; the game does not say how many litres. NORMAL put in 2.4
-    laps more than the race took (Imola, 23 Dec 2026), where SAFE here is one lap:
-    NORMAL covers it. While the lap count is an estimate, the big margin.
-    Nothing before a stop that is not the last: they count to the flag.
-    """
-    g = getattr(plan, "strategy", None)
-    if (in_pits or not getattr(est, "menu_adds", False) or g is None
-            or g.stops_left != 1 or g.only_if_saving):
-        return ""
-    return ("NORMAL" if plan.distribution_available and plan.pace_proven
-            else "SAFE")
-
-
 def _fill_note(level: Optional[float], est) -> str:
     """What a car on fuel has to say about its fill. On VE the litres stand
     beside the number and there is nothing left to say."""
@@ -364,7 +348,9 @@ def _fill_to_view(plan, est, tip, in_pits, split_threshold):
         return Fill("need to finish", "likely" if tip.split else "",
                     tip.take, "safe", "if extra lap" if tip.split else "",
                     tip.risky if tip.split else None,
-                    _fill_note(tip.take, est)), None
+                    _fill_note(tip.take, est),
+                    risky_tone="safe" if tip.split and tip.risky is not None
+                    and plan.fuel_now >= tip.risky else "risky"), None
     last = g.last_stop if g is not None else None
     if in_pits or last is None or last.is_next:
         value = tip.take if tip.take is not None else plan.fill_to

@@ -1151,8 +1151,6 @@ class Estimator:
                 or snap.fuel_capacity_from != "car"
                 or not me.car_class or leader.car_class != me.car_class):
             return False
-        if snap.must_stop and leader.stops_completed <= 0:
-            return False
         return (since + laps_left + 1) * burn <= ONE_TANK * snap.fuel_capacity
 
     def _fraction(self, car: CarSnapshot, pace: Optional[float]) -> float:
@@ -1413,6 +1411,12 @@ class Estimator:
                 math.ceil(snap.session_time_remaining / ld_pace)):
             est.leader_stops_estimated = 0
             est.leader_stops_basis = "tank"
+            if snap.must_stop and leader.stops_completed <= 0:
+                # As sure as a stop gets: at Zandvoort it was a coin flip until the
+                # leader made it, which had SAFE carry a lap too many (the
+                # owner, 23 Dec 2026).
+                est.leader_stops_estimated = 1
+                est.leader_stops_basis = "obliged"
         elif ld_pace and snap.session_time_remaining > 0:
             laps_left = math.ceil(snap.session_time_remaining / ld_pace)
             est.leader_stops_estimated = estimate_remaining_stops(

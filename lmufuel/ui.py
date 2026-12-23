@@ -28,7 +28,7 @@ from .model import ends_on_the_clock
 from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, fill_percent,
                      fill_beside, fill_unit, fill_view, fuel_laps_text,
-                     finish_view, game_setting, to_add,
+                     finish_view, to_add,
                      goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
@@ -1192,6 +1192,12 @@ class Overlay(tk.Tk):
                 pady=(shorter + self._top(big, self.f_note), 0))
         self._show_split(split)
         if split:
+            # After the last stop it is what an extra lap needs: no risk with
+            # that much aboard (the owner, 23 Dec 2026).
+            tint = SAFE if fill.risky_tone == "safe" else RISKY
+            for label in (self.lbl_tag_risky, self.lbl_add_risky,
+                          self.lbl_unit_risky):
+                label.config(fg=tint)
             self.lbl_tag_risky.config(text=fill.risky_tag)
             self.lbl_laps_risky.say(fill.risky_laps,
                                     fill.risky_laps.partition(" ")[0])
@@ -1395,22 +1401,17 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=ON_COLOUR if text else colour,
                      bg=colour if text else PANEL)
 
-    def _set_ratio(self, e, plan=None, in_pits: bool = False) -> None:
+    def _set_ratio(self, e, plan=None) -> None:
         """Only when there is something to do about it: the ratio to set at
         the next stop when the menu's is too low for fuel to outlast energy.
         The measured one is in the console."""
         raise_to = ratio_advice(plan, e) if e is not None and plan is not None else None
-        # A car without a ratio has the place for the game's own setting.
-        setting = (game_setting(plan, e, in_pits)
-                   if e is not None and plan is not None else "")
-        self._pill(self.lbl_ratio, f"SET RATIO {raise_to:.2f}"
-                   if raise_to is not None else
-                   f"SET {setting}" if setting else "",
-                   WARN if raise_to is not None else SAFE)
+        self._pill(self.lbl_ratio, "" if raise_to is None else
+                   f"SET RATIO {raise_to:.2f}", WARN)
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
-        self._set_ratio(r.estimate, r.plan if r.ok else None, r.pit_stop)
+        self._set_ratio(r.estimate, r.plan if r.ok else None)
         self._set_tyres(r)
         value, caption, damaged = repair_tile(r.snapshot)
         self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)

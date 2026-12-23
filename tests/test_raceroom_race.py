@@ -9,7 +9,7 @@ from lmufuel.config import Config
 from lmufuel.estimator import Estimate, Estimator
 from lmufuel.model import CarSnapshot, Snapshot
 from lmufuel.render import (Finish, advice, fill_view,
-                            finish_view, game_setting, risk_label, to_add)
+                            finish_view, risk_label, to_add)
 from lmufuel.strategy import CarTiming, lap_count_distribution
 
 LAP = 103.0
@@ -63,10 +63,14 @@ class TestTheLeadersStop(unittest.TestCase):
         self.assertEqual(self.basis(tank=40.0), "guess")       # too small
         self.assertEqual(self.basis(leader_class="GTR 1"), "guess")
         self.assertEqual(self.basis(unseen=False), "guess")    # LMU
-        self.assertEqual(self.basis(must_stop=True), "guess")
 
     def test_an_obligatory_stop_that_is_made_is_behind_them(self):
         self.assertEqual(self.basis(must_stop=True, leader_stops=1), "tank")
+
+    def test_one_still_to_be_made_is_certain(self):
+        est = drive(5.3, must_stop=True).estimator.estimate()
+        self.assertEqual((est.leader_stops_estimated, est.leader_stops_basis,
+                          est.leader_stops_uncertain), (1, "obliged", False))
 
     def test_the_count_is_sure_early(self):
         r = drive(5.3, fuel=30.0).readout()
@@ -130,18 +134,15 @@ class TestLitresToAdd(unittest.TestCase):
         self.e.menu_adds = False
         self.assertIn("fill to", self.card().title)
         self.assertEqual(to_add(self.p, self.e, 50.0, 1), 50.0)
-        self.assertEqual(game_setting(self.p, self.e), "")
 
-    def test_the_games_setting(self):
-        self.assertEqual(game_setting(self.p, self.e), "NORMAL")
-        self.assertEqual(game_setting(self.p, self.e, in_pits=True), "")
-        self.p.pace_proven = False
-        self.assertEqual(game_setting(self.p, self.e), "SAFE")
-
-    def test_none_without_a_stop(self):
-        r = drive(5.3, fuel=60.0).readout()
-        self.assertEqual(r.plan.strategy.stops_left, 0)
-        self.assertEqual(game_setting(r.plan, r.estimate), "")
+    def test_an_extra_lap_the_tank_has_is_no_warning(self):
+        def tone(aboard):
+            self.p.fuel_now = aboard
+            tip = SimpleNamespace(to_finish=True, split=True, take=15.0, risky=17.0)
+            self.p.strategy.stops_left = 0
+            return fill_view(self.p, self.e, tip).risky_tone
+        self.assertEqual(tone(22.0), "safe")
+        self.assertEqual(tone(16.0), "risky")
 
 
 class TestFinishView(unittest.TestCase):
