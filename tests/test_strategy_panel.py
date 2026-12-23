@@ -1316,6 +1316,21 @@ class TestTheWindowShowsIt(unittest.TestCase):
                      if app.timeline.type(i) == "line"):
             self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
 
+    def test_words_stand_in_the_middle_of_their_box(self):
+        # the owner, 23 Dec 2026: EXTRA LAP POSSIBLE looked low in its box.
+        from lmufuel.ui import BAD, RISKY
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for pill, text, colour in ((app.lbl_risk, "EXTRA LAP POSSIBLE", BAD),
+                                   (app.lbl_ratio, "SET RATIO 0.99", RISKY)):
+            pill.config(text=text, bg=colour)
+            app.update()
+            (word,) = [i for i in pill.find_all() if pill.type(i) == "text"]
+            f = pill._font
+            base = pill.bbox(word)[1] + f.metrics("ascent")
+            over = base - app._cap_height(f)
+            under = int(pill.cget("height")) - base
+            self.assertAlmostEqual(over, under, delta=2, msg=text)
+
     def test_a_pill_is_drawn_and_still_answers_like_a_label(self):
         from lmufuel.ui import ON_COLOUR, STRAT, Pill
         app = self.show(fastest(96.0, 7100.0), estimate(laps_done=4))

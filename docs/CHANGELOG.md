@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.0.1 — 2026-12-23
+
+- **The words stand in the middle of their coloured box**: EXTRA LAP POSSIBLE and
+  SET RATIO sat low in it.
+
 ## 8.0.0 — 2026-12-23
 
 - **The burn bar is now a small gauge in the big panel**, in the top right

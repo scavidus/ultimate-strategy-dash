@@ -442,6 +442,13 @@ class Box(tk.Frame):
         super().__init__(master, bg=fill, highlightthickness=0, **kw)
 
 
+def caps_drop(f) -> float:
+    """How far capitals and digits sit under the middle of their line of
+    type, which is blanker above than below. Take it off to centre them."""
+    return (f.metrics("ascent") - Overlay._cap_height(f) / 2
+            - f.metrics("linespace") / 2)
+
+
 class Pill(tk.Canvas):
     """A solid pill with dark text. Answers config/cget for text, bg and fg
     as the Label it replaces did; with no text it draws nothing.
@@ -491,14 +498,15 @@ class Pill(tk.Canvas):
             super().configure(width=1, height=h)
             return
         w = self._font.measure(self._text) + 2 * self._padx
+        y = h / 2 - caps_drop(self._font)
         if self._quiet and self._bg != BAD:
             super().configure(width=w, height=h)
-            self.create_text(w / 2, h / 2, text=self._text, font=self._font,
+            self.create_text(w / 2, y, text=self._text, font=self._font,
                              fill=self._bg)
             return
         super().configure(width=w, height=h)
         self.create_rectangle(0, 0, w, h, fill=self._bg, outline="")
-        self.create_text(w / 2, h / 2, text=self._text, font=self._font,
+        self.create_text(w / 2, y, text=self._text, font=self._font,
                          fill=self._fg)
 
 
@@ -1492,11 +1500,7 @@ class Overlay(tk.Tk):
             c.create_rectangle(x - rx, mid - r, x + rx, mid + r, fill=colour,
                                outline=BG, width=max(2, int(3 * s)),
                                tags="pin")
-            # By its capital: a line of type is blanker above than under.
-            f = self.f_pin
-            low = (f.metrics("ascent") - self._cap_height(f) / 2
-                   - f.metrics("linespace") / 2)
-            c.create_text(x, mid - low, text="PIT", fill=ON_COLOUR,
+            c.create_text(x, mid - caps_drop(self.f_pin), text="PIT", fill=ON_COLOUR,
                           font=self.f_pin, tags="pin_text")
             write_lap(name_at[i], str(lap_number(e, k)),
                       # The window's last lap, in the window's colour.
@@ -1672,11 +1676,8 @@ class Overlay(tk.Tk):
         # The laps you are expected to run, on the marker itself. The
         # words under the bar's ends give the seconds only: -1 LAP and +1 LAP
         # stand over them (the owner, 23 Dec 2026).
-        # By its digits: a line of type has more blank above them than under.
-        f = self.f_mark
-        low = (f.metrics("ascent") - self._cap_height(f) / 2
-               - f.metrics("linespace") / 2)
-        c.create_text(x, mid - low, text=here, fill=BG, font=f,
+        c.create_text(x, mid - caps_drop(self.f_mark), text=here, fill=BG,
+                      font=self.f_mark,
                       tags="likely")
         y = self._bar_foot()
         # Practice and qualifying have no leader: it is your own pace, over
