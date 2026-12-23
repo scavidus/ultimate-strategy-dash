@@ -577,20 +577,28 @@ def signed(seconds: float) -> str:
     return f"{seconds:+.1f}s"
 
 
-def margin_position(buffer_s: float, lap_time: float) -> float:
-    """Where you sit on the axis between a knife edge and a wasted lap, 0..1.
+def odds_position(plan) -> float:
+    """Where the bar's marker stands: how LIKELY another lap count is, 0..1.
 
-    The axis is your margin before an extra lap, which is exactly `buffer`:
-    the gap between the leader taking the flag and you reaching the line.
+        0.5  the count is sure
+        1.0  an extra lap is certain; 0.0  one lap less is
 
-        0.0  you cross the line the instant they finish - no margin at all,
-             and the smallest slip sends you out for another full lap
-        1.0  you crossed just before their flag, so you run a near-complete
-             lap after the race is decided: safe, but carrying dead fuel
+    It was the seconds to the extra lap, which put the marker in the red at a
+    4% chance, beside EXTRA LAP UNLIKELY (the owner, 23 Dec 2026). It follows
+    `risk_label`: an extra lap that can happen at all is what counts, then a
+    lap less from 5%, so the bar and the call never disagree. The square root
+    makes a small chance visible: 4% is a fifth of the way, 50% seven tenths.
     """
-    if not lap_time or lap_time <= 0:
-        return 0.0
-    return min(max(buffer_s / lap_time, 0.0), 1.0)
+    n = plan.laps_to_flag
+    dist = getattr(plan, "lap_probabilities", None) or {}
+    fewer = min(sum(p for laps, p in dist.items() if laps < n), 1.0)
+    extra = min(max(plan.extra_lap_probability, 0.0), 1.0)
+    other = getattr(plan, "or_laps", 0)
+    if extra > 0.0 and not (other and other < n):
+        return 0.5 + 0.5 * math.sqrt(extra)
+    if other or one_less_likely(plan):
+        return 0.5 - 0.5 * math.sqrt(fewer)
+    return 0.5
 
 
 @dataclass

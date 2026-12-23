@@ -137,7 +137,7 @@ def installing(pdf: Pdf) -> None:
         "depends on your throttle use and driving style, so it moves as you "
         "drive. The app measures it continuously, and there is no setting "
         "for it. Every litre figure on the overlay uses the measured one. The "
-        "overlay itself only tells you when to act on it: RAISE FUEL RATIO TO "
+        "overlay itself only tells you when to act on it: SET RATIO "
         "0.99, when the next stint would run out of fuel before energy. The "
         "console (run.bat --console) says where the energy model's fuel ratio "
         "came from:")
@@ -246,7 +246,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.subheading("The goal, and saving fuel to reach it")
     shot(pdf, "manual-save.png",
          "One stop, on a lap that takes some saving: blue, with the burn to "
-         "stay under. The last lap was over it, so the marker sits in the red.")
+         "stay under. The last lap was over it, so the dot sits in the red.")
     pdf.bullet("The timeline - "
                "a line from NOW to the chequered flag with a P at the "
                "latest lap each stop can come. Green is your next pit window: "
@@ -274,9 +274,9 @@ def reading_it(pdf: Pdf) -> None:
                "fuel use are told apart by what you are burning. On a track "
                "neither knows, no saving is asked for until you have driven "
                "a session there; a practice run is enough.")
-    pdf.bullet("The burn gauge - the marker with the big number over it is "
+    pdf.bullet("The burn gauge - the white dot with the big number over it is "
                "your last clean lap. The white line is the burn per lap to "
-               "drive to, with the TARGET figure under it. Left of the line, "
+               "drive to, with its figure over it. Left of the line, "
                "in the green, is good; right, in the red, is "
                "too much. The arrow and figure over the right end of the bar "
                "say by how much.")
@@ -291,13 +291,13 @@ def reading_it(pdf: Pdf) -> None:
                "TOO HIGH - the goal reads SAVE FUEL TO REACH THE FLAG, and "
                "the bottom strip gives both figures. "
                "The gauge is in the unit of what runs out first this stint: "
-               "TARGET 3.10 %VE, or in yellow TARGET 3.05 L FUEL. With fuel the "
+               "a bare 3.10 is %VE, 3.05 L in yellow is fuel. With fuel the "
                "limit, the gauge and its warning are in litres and the plan "
                "is worked out on the fuel. Running out of energy is a pit "
                "stop; running out of fuel ends the race. When the pit "
                "menu's fuel ratio is below what the car burns per 1% of "
-               "energy by 0.5% or more, a yellow pill top "
-               "right reads RAISE FUEL RATIO TO, with the lowest "
+               "energy by 0.5% or more, a yellow pill in "
+               "the fill panel reads SET RATIO, with the lowest "
                "setting that keeps energy the limit.")
     shot(pdf, "manual-projected.png",
          "Two stops, neither avoidable. The first is a full tank; what the "
@@ -342,33 +342,31 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
-        "Where your finish sits between one lap more and one lap fewer. The "
+        "How likely one lap more or one lap fewer is. The "
         "marker is you, with the laps you are expected to run on it. The "
         "captions underneath give the lap count either way and the seconds "
-        "it takes: \"9.8 LAPS IF LEADER 185s EARLIER\" on the left, \"11.8 "
-        "LAPS IF LEADER 25s LATER\" on the right. It reads as a number "
+        "it takes: \"9.8 IF LEADER 185s EARLIER\" on the left, \"11.8 "
+        "IF LEADER 25s LATER\" on the right. It reads as a number "
         "line: fewer laps to the left, more to the right.")
-    pdf.bullet("Red, towards the right (+1 LAP) - a slightly later flag sends "
-               "you round again. Efficient, but the smallest slip costs you a "
-               "lap.")
-    pdf.bullet("Green, towards the left (-1 LAP) - safe from an extra lap. At "
-               "the far end a slightly earlier flag saves you a lap, so the "
-               "fuel for it is carried for nothing.")
-    pdf.bullet("The colour shades from green through yellow to red: nothing changes at "
+    pdf.bullet("The middle, green - the lap count is sure.")
+    pdf.bullet("Towards the right (+1 LAP), by yellow to red - the likelier an "
+               "extra lap. A 4% chance is a fifth of the way out, 50/50 is in "
+               "the red.")
+    pdf.bullet("Towards the left (-1 LAP), grey - the likelier the race ends "
+               "a lap sooner. That costs you spare fuel, nothing worse.")
+    pdf.bullet("The colour shades from one to the other: nothing changes at "
                "any one point.")
-    pdf.para("The marker is coloured by how likely the extra lap is - green "
-             "when the lap count is sure, yellow when an extra lap is "
-             "possible - the same colour as the pill in the title bar and LAPS "
-             "TO FLAG, so a marker in the red at a 2% "
-             "chance is yellow, not alarming. Until the lap count can be "
-             "called the bar is grey and says TOO EARLY TO TELL. When you "
+    pdf.para("The bar and the words under its middle come from the same odds, "
+             "so they always agree, and the marker has the words' colour, as "
+             "has LAPS TO FLAG. Until the lap count can be "
+             "called the bar is grey, with LAP COUNT ESTIMATED under it. When you "
              "lead, the race ends on your own flag and the bar says so; a "
              "line crossed just before the clock runs out is still a lap "
              "more, so the odds stay on.")
     pdf.para("Practice and qualifying end on the clock, not on a leader: the "
              "lap you are on when it runs out is your last. The lap count is "
              "called from up to 80 laps out there, and the captions speak of "
-             "you: 17.8 LAPS IF YOU GAIN 40s. It assumes you keep driving; "
+             "you: 17.8 IF YOU GAIN 40s. It assumes you keep driving; "
              "time in the garage comes off it.")
 
     pdf.subheading("One meaning per colour")
@@ -387,8 +385,10 @@ def reading_it(pdf: Pdf) -> None:
         "the console says where it came from. If "
         "it turns yellow and says \"UNKNOWN TRACK\", the app fell back to the generic figure from your "
         "config and the stop is costed with a number that is not this "
-        "circuit's - until your first stop there measures it. Top left, next "
-        "to the name, is how exposed the lap count is: LAP COUNT SURE, EXTRA LAP "
+        "circuit's - until your first stop there measures it.")
+    pdf.subheading("How sure the lap count is")
+    pdf.para(
+        "In words, under the middle of the bar: LAP COUNT SURE, EXTRA LAP "
         "UNLIKELY (under 5%), EXTRA LAP POSSIBLE (under 35%) or EXTRA LAP "
         "50/50 - MAYBE ONE LAP LESS when there is 5% or more that the race "
         "ends a lap sooner, and LAP COUNT ESTIMATED while the flag is still "
@@ -633,7 +633,7 @@ def assumptions(pdf: Pdf) -> None:
     pdf.page_break()
     pdf.subheading("The odds on the lap count")
     pdf.para(
-        "The odds behind the pill are a Monte Carlo - 1500 simulated races by "
+        "The odds behind that call are a Monte Carlo - 1500 simulated races by "
         "default - over everything that can move the leader's flag relative to "
         "your crossing. Lap-time scatter is the small part. Other things move "
         "it by more, and they are sampled too:")

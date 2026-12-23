@@ -516,8 +516,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertEqual(w.cget("fg"), STRAT)
         # The target in the unit that limits the stint only: no litres by %VE.
         target = p.strategy.target_per_lap[0]
-        label = [t for t in self.gauge_texts() if "%VE" in t]
-        self.assertEqual(label, [f"TARGET {target:.2f} %VE"])
+        self.assertEqual(self.gauge_texts().count(f"{target:.2f}"), 1)
 
     def early(self, **kw):
         """Watkins Glen, 15 Dec 2026, lap 3 of a 90-minute race: one stop to
@@ -678,7 +677,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_burn_delta.cget("fg"), BAD)
         needle = app.gauge.find_withtag("needle")
         self.assertEqual(len(needle), 1)
-        self.assertEqual(app.gauge.itemcget(needle[0], "fill"), BAD)
+        figure = app.gauge.find_withtag("last_lap")
+        self.assertEqual(app.gauge.itemcget(figure, "fill"), BAD)
 
     def test_the_last_lap_under_the_target_reads_green_and_down(self):
         from lmufuel.ui import DOWN, GOOD
@@ -860,26 +860,39 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_burn_mode.cget("text"), "FUEL TO SPARE")
         self.assertEqual(app.lbl_goal.cget("text"), "NO STOP - TO THE FLAG")
 
-    def test_the_last_lap_stands_over_its_marker_the_target_under_its_line(self):
-        for last in (3.04, 3.10, 3.21, 4.0, 2.0):
+    def test_the_last_lap_and_the_target_stand_over_their_marks(self):
+        p = plan(44.3, 2860.0)
+        t = p.strategy.target_per_lap[0]
+        for last in (3.04, 3.10, 3.21, 4.0, 2.0, t, t - 0.01, t + 0.01):
             with self.subTest(last=last):
-                app = self.show(plan(44.3, 2860.0), estimate(last=last))
+                app = self.show(p, estimate(last=last))
                 app.update()
                 c = app.gauge
                 (figure,), (mark,), (target,) = (
                     c.find_withtag(t) for t in ("last_lap", "needle", "target"))
                 self.assertEqual(c.itemcget(figure, "text"), f"{last:.2f}")
-                self.assertEqual(c.itemcget(figure, "fill"),
-                                 c.itemcget(mark, "fill"))
+                # White on the coloured line; the verdict is the figure's.
+                self.assertEqual(c.itemcget(mark, "fill"), "#ffffff")
+                self.assertNotEqual(c.itemcget(figure, "fill"), "#ffffff")
                 box, point = c.bbox(figure), c.bbox(mark)
                 self.assertGreaterEqual(box[0], 0)
                 self.assertLessEqual(box[2], c.winfo_width())
-                self.assertAlmostEqual((box[0] + box[2]) / 2,
-                                       (point[0] + point[2]) / 2, delta=25)
+                # Over its dot, or stepped aside for the target's figure.
+                goal = c.bbox(target)
+                self.assertTrue(box[2] < goal[0] or box[0] > goal[2])
+                self.assertEqual(box[0] > goal[2], last > t)
+                beside = min(abs(box[2] - goal[0]), abs(box[0] - goal[2])) < 30
+                if not beside:
+                    self.assertAlmostEqual((box[0] + box[2]) / 2,
+                                           (point[0] + point[2]) / 2, delta=25)
                 bar = [c.bbox(i) for i in c.find_all() if c.type(i) == "rectangle"]
                 self.assertLess(point[1], bar[0][1])
-                self.assertGreaterEqual(c.bbox(target)[1] + 8, bar[0][3])
-                self.assertLessEqual(c.bbox(target)[3], c.winfo_height() + 6)
+                self.assertAlmostEqual((goal[0] + goal[2]) / 2, bar[0][2],
+                                       delta=2)
+                # The digits whole, whatever blank the line has over them.
+                f = app.f_burn
+                self.assertGreaterEqual(
+                    goal[3] - f.metrics("descent") - app._cap_height(f), 0)
 
     def test_the_gauge_bar_never_changes_size_or_place(self):
         heights, rooms = set(), set()
@@ -911,7 +924,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(p, both(energy=60.0, fuel=62.0, laps_done=4, last=3.2))
         app.update()
         text, colour = self.gauge_label(app)
-        self.assertEqual(text, f"TARGET {target:.2f} %VE")
+        self.assertEqual(text, f"{target:.2f}")
         self.assertEqual(colour, FG)
         # Fuel runs out first: the gauge turns to litres, in yellow.
         e = both(energy=60.0, fuel=50.0, laps_done=4, last=3.2)
@@ -919,7 +932,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(p, e)
         app.update()
         text, colour = self.gauge_label(app)
-        self.assertEqual(text, f"TARGET {target * ratio:.2f} L FUEL")
+        self.assertEqual(text, f"{target * ratio:.2f} L")
         self.assertEqual(colour, WARN)
         # The arrow above it is the last lap's LITRES against that.
         self.assertEqual(app.lbl_burn_delta.cget("text"),
@@ -927,15 +940,23 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # Nothing to compare fuel with: the car's own unit, the same sentence.
         app = self.show(p, estimate(laps_done=4))
         app.update()
-        self.assertEqual(self.gauge_label(app)[0], f"TARGET {target:.2f} %VE")
+        self.assertEqual(self.gauge_label(app)[0], f"{target:.2f}")
 
     def test_the_ratio_pill_says_what_to_raise_it_to(self):
         from lmufuel.ui import FG, WARN
         p = plan(96.0, 7100.0)
         e = both(menu=0.95, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
         app = self.show(p, e)
-        self.assertEqual(app.lbl_ratio.cget("text"), "RAISE FUEL RATIO TO 0.99")
+        self.assertEqual(app.lbl_ratio.cget("text"), "SET RATIO 0.99")
         self.assertEqual(app.lbl_ratio.cget("bg"), WARN)
+        # Beside the fill, clear of its title, on one line with it.
+        app.update()
+        pill, title = app.lbl_ratio, app.lbl_context
+        self.assertGreater(pill.winfo_x(), title.winfo_x() + title.winfo_width())
+        self.assertGreaterEqual(pill.winfo_y(), -2)
+        self.assertAlmostEqual(pill.winfo_y() + pill.winfo_height() / 2,
+                               title.winfo_y() + title.winfo_height() / 2,
+                               delta=3)
         e = both(menu=1.00, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
         app = self.show(p, e)
         self.assertEqual(app.lbl_ratio.cget("text"), "")
@@ -1036,17 +1057,44 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 self.assertLessEqual(diff.winfo_x() + diff.winfo_width(),
                                      c.winfo_width())
 
-    def test_the_burn_pill_is_centred_in_its_row(self):
-        app = self.show(fastest(96.0, 7100.0), estimate(laps_done=4, last=3.3))
-        # The widest it gets: a save worth more than 100 s.
-        app.lbl_burn_mode.config(text="FASTEST: SAVE 2 LAPS -188s")
+    def test_the_burn_bar_is_centred_over_the_bar_at_the_bottom(self):
+        # No BURN title beside it (the owner, 23 Dec 2026).
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.2))
         app.update()
-        pill, head = app.lbl_burn_mode, app.burn_head
-        self.assertAlmostEqual(pill.winfo_x() + pill.winfo_width() / 2,
-                               head.winfo_width() / 2, delta=1)
-        self.assertGreaterEqual(pill.winfo_y(), 0)
-        self.assertLessEqual(pill.winfo_y() + pill.winfo_height(),
-                             head.winfo_height())
+        xs = [app.gauge.winfo_rootx() + v for i in app.gauge.find_all()
+              if app.gauge.type(i) == "rectangle"
+              for v in app.gauge.coords(i)[::2]]
+        c = app.canvas
+        shade = c.bbox("shade")
+        self.assertAlmostEqual(min(xs), c.winfo_rootx() + shade[0], delta=3)
+        self.assertAlmostEqual(max(xs), c.winfo_rootx() + shade[2], delta=3)
+        self.assertAlmostEqual((min(xs) + max(xs)) / 2,
+                               app.winfo_rootx() + app.winfo_width() / 2, delta=3)
+
+    def test_the_burn_pill_is_whole_and_clear_of_bar_and_target(self):
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.2))
+        pill, c = app.lbl_burn_mode, app.gauge
+        from lmufuel.ui import BAD, GOOD, RISKY
+        for text, colour in (("HOLD THE BURN", RISKY), ("BURN TOO HIGH", BAD),
+                             ("FUEL TO SPARE", GOOD)):
+            with self.subTest(text=text):
+                app._pill(pill, text, colour)
+                app._place_burn()
+                app.update()
+                bar = max(c.coords(i)[3] for i in c.find_all()
+                          if c.type(i) == "rectangle")
+                self.assertGreater(pill.winfo_y(), bar)
+                self.assertLessEqual(pill.winfo_y() + pill.winfo_height(),
+                                     c.winfo_height())
+                # Under the part of the bar it is about.
+                at = pill.winfo_x() + pill.winfo_width() / 2
+                w = c.winfo_width()
+                if colour == RISKY:
+                    self.assertAlmostEqual(at, w / 2, delta=2)
+                else:
+                    self.assertEqual(at < w / 3, colour == GOOD)
+                self.assertGreaterEqual(pill.winfo_x(), 0)
+                self.assertLessEqual(pill.winfo_x() + pill.winfo_width(), w)
 
     def test_the_stops_band_runs_the_full_width_above_the_cards(self):
         app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
@@ -1059,17 +1107,29 @@ class TestTheWindowShowsIt(unittest.TestCase):
                         app.fill_card.winfo_y())
         self.assertGreater(app.timeline.winfo_width(), 0.8 * band.winfo_width())
 
-    def test_only_the_cards_have_an_edge(self):
-        from lmufuel.ui import EDGE, TILE
+    def test_two_panels_and_no_outlines(self):
+        """The Quiet look (the owner, 23 Dec 2026): only the goal and the fill
+        are panels; the rest sits on the window, and nothing has an edge."""
+        from lmufuel.ui import BG, PANEL
         app = self.show(plan(96.0, 7100.0))
-        self.assertEqual(app.fill_card.outline, EDGE)
-        self.assertEqual(app.goal_card.outline, EDGE)
-        self.assertEqual(app.burn_card.outline, EDGE)
-        self.assertEqual(app.stops_band.outline, EDGE)
-        for soft in (app.tile_laps[0].master.master,
-                     app.tile_tyres[0].master.master):
-            self.assertEqual(soft.outline, "")
-            self.assertEqual(soft.fill, TILE)
+        tiles = [app.tile_laps[0].master.master,
+                 app.tile_tyres[0].master.master]
+        for box, fill in ([(app.goal_card, PANEL), (app.fill_card, PANEL),
+                           (app.burn_card, BG), (app.stops_band, BG)]
+                          + [(t, BG) for t in tiles]):
+            self.assertEqual(box.cget("bg"), fill)
+            self.assertEqual(int(box.cget("highlightthickness")), 0)
+
+    def test_the_lap_count_is_words_until_it_is_red(self):
+        """Only the words, not a solid pill - but red asks for something."""
+        from lmufuel.ui import BAD, RISKY
+        app = self.show(plan(96.0, 7100.0))
+        pill = app.lbl_risk
+        for colour, solid in ((RISKY, 0), (BAD, 1)):
+            pill.config(text="EXTRA LAP", bg=colour)
+            kinds = [pill.type(i) for i in pill.find_all()]
+            self.assertEqual(kinds.count("rectangle"), solid)
+            self.assertEqual(pill.cget("bg"), colour)
 
     def test_the_four_tiles_are_one_shape(self):
         app = self.show(plan(96.0, 7100.0), tyres_from="menu")

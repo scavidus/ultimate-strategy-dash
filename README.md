@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 6.3.0.** What changed in each version:
+**Version 7.0.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -137,7 +137,7 @@ If two sources disagree, or nothing has confirmed the fuel ratio for a while, it
 says so.
 
 The ratio itself is not on the overlay, only the one thing you can do about
-it: `RAISE FUEL RATIO TO 0.99`, when the next stint would run out of fuel
+it: `SET RATIO 0.99`, when the next stint would run out of fuel
 before energy (below). Every litre figure, the burn target included, uses the
 measured ratio; the pit menu's figure is used only to convert litres before
 anything has been measured.
@@ -195,8 +195,8 @@ The window is laid out for a glance on a straight, top to bottom:
    left the first is what is **in the tank** and the third what will be left
    **at the flag** (green; yellow if an extra lap would not be reached; red if
    the flag is not).
-6. **The bar** — where your finish sits between one lap more and one lap
-   fewer, with the lap count either way and the seconds the leader's flag
+6. **The bar** — how likely one lap more or one lap fewer is, with the lap
+   count either way and the seconds the leader's flag
    would have to move.
 
 All text on the overlay is in capitals, units excepted (`29s`, `84 L`, `x2`).
@@ -243,9 +243,9 @@ view (`d`) was removed when the overlay moved to the dash screen.
   not from your car: one LMU test at Spa found less (0.7 s for 42% less
   fuel), and heavy saving costs more. Time a lap of lift-and-coast against a
   normal one at the burn the gauge asks for, and set your own.
-- **The burn gauge** — the marker with the big number over it is your **last
+- **The burn gauge** — the white dot with the big number over it is your **last
   clean lap**; the white line is the burn per lap to drive to, with
-  `TARGET 2.96 %VE` under it. Left of the line, in the green, is good; right,
+  the figure over it (`2.96`). Left of the line, in the green, is good; right,
   in the red, is too much. The arrow and figure over the right end of the bar
   say by how much (`▲ 0.06`). With a stop to come, the line is the most you
   can burn and still make the lap in the goal. A pill names the state when
@@ -262,13 +262,13 @@ view (`d`) was removed when the overlay moved to the dash screen.
     the three-lap average is back under the line.
 
   **The unit is that of whatever runs out first this stint.**
-  `TARGET 3.10 %VE` is how it should be. `TARGET 3.05 L FUEL`, in yellow, means the litres are
+  A bare white `3.10`, in %VE, is how it should be. `3.05 L`, in yellow, means the litres are
   gone before the energy: the gauge, the arrow and the burn warning switch
   to litres, the plan is worked out on the fuel, and
   the bottom strip gives the laps of each aboard. Running out of energy is
   a pit stop; running out of fuel is the end of the race.
 
-  **`RAISE FUEL RATIO TO 0.99`** (yellow, top right). With a
+  **`SET RATIO 0.99`** (yellow, in the fill panel): raise the fuel ratio to that. With a
   stop still to come, the car burns more fuel per 1% of energy than the
   pit menu's fuel ratio, so the next stint would run out of fuel first.
   Less than 0.5% over the setting gets no call. The figure is the lowest setting that keeps energy the limit. Set
@@ -294,13 +294,13 @@ Every colour means one thing, wherever it appears:
 
 | colour | means | where |
 | --- | --- | --- |
-| green | safe | the SAFE level; the pill and the laps tile when the count is settled |
-| yellow | a risk exists | the RISKY level; the pill and the laps tile while an extra lap is possible |
+| green | safe | the SAFE level; the lap-count call and the laps tile when the count is settled |
+| yellow | a risk exists | the RISKY level; the lap-count call and the laps tile while an extra lap is possible |
 | red | danger | `PIT THIS LAP`, `BURN TOO HIGH`, and the level (tagged MAX) when the tank cannot hold the safe load |
 | blue | strategy | a goal that depends on saving fuel |
 | neutral | a plain fact | a goal you reach as you are driving now |
 
-The pill top left says how sure the lap count is: `LAP COUNT SURE`, `EXTRA LAP
+The words under the bar at the bottom say how sure the lap count is: `LAP COUNT SURE`, `EXTRA LAP
 UNLIKELY` (under 5%), `EXTRA LAP POSSIBLE`, `EXTRA LAP 50/50`, `MAYBE ONE LAP
 LESS` (5% or more that the race ends a lap sooner), or `LAP COUNT ESTIMATED`
 while the flag is too far off to say. With no stop left and a tank that does the
@@ -353,7 +353,7 @@ one moment the call mattered.
 **Practice and qualifying end on the clock.** There is no leader to wait for:
 the lap you are on when the clock reaches zero is your last. So the odds are
 shown from up to 80 laps out, and the captions under the bar say what *your*
-time does: `17.8 LAPS IF YOU GAIN 40s`. The count assumes you keep driving, with
+time does: `17.8 IF YOU GAIN 40s`. The count assumes you keep driving, with
 the stops the fuel needs; every minute in the garage comes off it. The session
 is read from the game; one it does not recognise is planned as a race.
 
@@ -387,21 +387,20 @@ The two margins are the heart of it:
 - **"one FEWER if 50s earlier"** — how close you came to not needing this lap
   at all. Small number, and you are carrying nearly a lap of dead fuel.
 
-The bar along the bottom of the window plots exactly that. The marker is you,
-carrying the lap count you are expected to run; and it reads as a number line: fewer laps on
-the left, more on the right. It shades from green on the left through yellow to
-red on the right: the further right, the less it takes to send you round again
-(`+1 LAP`). At the far left (`-1 LAP`) a slightly earlier flag saves you a
-lap. There are no zones: nothing changes at any one point. The captions underneath name the count and the
-seconds for each, so there is no sum to do: `◀ 9.8 LAPS IF LEADER 185s EARLIER`
-and `11.8 LAPS IF LEADER 25s LATER ▶`.
+The bar along the bottom of the window says how **likely** each is, and the
+captions underneath give the seconds: `9.8 IF LEADER 185s EARLIER` and
+`11.8 IF LEADER 25s LATER`. The marker is you, carrying the lap count
+you are expected to run. In the middle, in the green, that count is sure. The
+further right, by yellow to red, the likelier an extra lap (`+1 LAP`): a 4%
+chance is a fifth of the way out, 50/50 is in the red. The further left, the
+likelier the race ends a lap sooner (`-1 LAP`), which is grey because it only
+costs spare fuel. There are no zones: nothing changes at any one point.
 
-The shade says where you sit; the **marker's colour says how likely the extra
-lap is**, the same colour as the pill in the title bar and LAPS TO FLAG:
-green when the lap count is sure, yellow when an extra lap is possible. Until
-the lap count can be called the bar is grey and reads `TOO EARLY TO TELL`,
-and the pill says `LAP COUNT ESTIMATED`. When two laps are about as likely
-the pill and the timeline name both: `LAP 27 OR 28`.
+The bar and the words under its middle come from the same odds, so they always
+agree, and the marker has the words' colour, as has LAPS TO FLAG. Until
+the lap count can be called the bar is grey, with `LAP COUNT ESTIMATED` under
+it. When two laps are about as likely
+the words and the timeline name both: `LAP 27 OR 28`.
 
 ## The manual
 

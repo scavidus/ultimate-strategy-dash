@@ -1,7 +1,8 @@
 """Tests for the formatting and the margin bar geometry."""
 import unittest
+from types import SimpleNamespace
 
-from lmufuel.render import clock, laptime, margin_position, ordinal, risk_label
+from lmufuel.render import clock, laptime, odds_position, ordinal, risk_label
 from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
 
 
@@ -129,23 +130,45 @@ class TestFormatting(unittest.TestCase):
         )
 
 
-class TestMarginBar(unittest.TestCase):
-    """The bar must not lie about which risk you are exposed to."""
+class TestOddsBar(unittest.TestCase):
+    """The bar and the words under it say the same thing (the owner, 23 Dec 2026):
+    a 4% chance stood in the red beside EXTRA LAP UNLIKELY."""
 
-    def test_no_buffer_sits_at_the_knife_edge(self):
-        self.assertAlmostEqual(margin_position(0.0, 230.0), 0.0)
+    def plan(self, extra=0.0, fewer=0.0, or_laps=0):
+        return SimpleNamespace(
+            laps_to_flag=20, extra_lap_probability=extra, or_laps=or_laps,
+            distribution_available=True, strategy=None,
+            lap_probabilities={19: fewer, 20: 1 - extra - fewer, 21: extra})
 
-    def test_nearly_a_full_lap_of_buffer_sits_at_the_wasted_end(self):
-        self.assertAlmostEqual(margin_position(225.0, 230.0), 225 / 230)
+    def test_sure_is_the_middle(self):
+        self.assertEqual(odds_position(self.plan()), 0.5)
+        # Under 5% of a lap less the call still says SURE, so the bar does.
+        self.assertEqual(odds_position(self.plan(fewer=0.03)), 0.5)
 
-    def test_a_large_buffer_reads_as_safe_not_as_a_knife_edge(self):
-        # 180s of margin on a 230s lap is comfortable; it belongs on the right.
-        self.assertGreater(margin_position(180.0, 230.0), 0.5)
+    def test_an_unlikely_extra_lap_is_near_the_middle(self):
+        at = odds_position(self.plan(extra=0.036))
+        self.assertTrue(0.55 < at < 0.65, at)
 
-    def test_clamped_and_safe_with_no_lap_time(self):
-        self.assertEqual(margin_position(500.0, 230.0), 1.0)
-        self.assertEqual(margin_position(-5.0, 230.0), 0.0)
-        self.assertEqual(margin_position(10.0, 0.0), 0.0)
+    def test_a_coin_flip_is_in_the_red(self):
+        self.assertGreater(odds_position(self.plan(extra=0.5)), 0.85)
+
+    def test_the_side_is_the_one_the_call_names(self):
+        for extra in (0.0, 0.001, 0.04, 0.2, 0.5):
+            for fewer in (0.0, 0.03, 0.05, 0.3):
+                p = self.plan(extra, fewer)
+                at, word = odds_position(p), risk_label(p)[0]
+                with self.subTest(extra=extra, fewer=fewer, word=word):
+                    self.assertEqual(at > 0.5, word.startswith("EXTRA LAP"))
+                    self.assertEqual(at < 0.5, word == "MAYBE ONE LAP LESS")
+
+    def test_more_likely_is_further_out(self):
+        ats = [odds_position(self.plan(extra=x)) for x in (0, .01, .1, .4, 1)]
+        self.assertEqual(ats, sorted(set(ats)))
+        self.assertEqual(ats[-1], 1.0)
+
+    def test_two_likely_counts_point_at_the_other_one(self):
+        self.assertLess(odds_position(self.plan(.01, .4, or_laps=19)), 0.5)
+        self.assertGreater(odds_position(self.plan(.4, .01, or_laps=21)), 0.5)
 
 
 class TestRiskLabel(unittest.TestCase):

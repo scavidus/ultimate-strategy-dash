@@ -338,9 +338,9 @@ class TestOverlayRenders(unittest.TestCase):
         # Each end gives the lap count you would then run - not "one more",
         # which leaves the sum to you - and the seconds it would take.
         self.assertEqual(self.bar_text("later"),
-                         f"{laps_text(p, n + 1)} LAPS IF LEADER {end.buffer:.0f}s LATER  \u25b6")
+                         f"{laps_text(p, n + 1)} IF LEADER {end.buffer:.0f}s LATER")
         self.assertEqual(self.bar_text("earlier"),
-                         f"\u25c0  {laps_text(p, n - 1)} LAPS IF LEADER "
+                         f"{laps_text(p, n - 1)} IF LEADER "
                          f"{end.save_lap_threshold:.0f}s EARLIER")
         # And the marker carries the expected count, inside its own outline.
         self.assertEqual(self.bar_text("likely"), laps_text(p, n))
@@ -425,20 +425,42 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertGreater(canvas.bbox("all")[2], canvas.winfo_width() - 10)
         self.assertGreater(max(xs), canvas.winfo_width() * 0.85)
 
-    def test_the_bar_shades_from_green_to_red_without_an_edge(self):
-        from lmufuel.ui import ZONE_BAD, ZONE_GOOD, ZONE_MID
+    def test_the_bar_shades_from_sure_to_red_without_an_edge(self):
+        from lmufuel.ui import ZONE_BAD, ZONE_GOOD, ZONE_OFF
         self.app._render(self.live())
         self.settle()
         shade = self.app._shade
         row = [shade.get(x, 2) for x in range(shade.width())]
         rgb = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
-        self.assertEqual((row[0], row[-1]), (rgb(ZONE_GOOD), rgb(ZONE_BAD)))
+        self.assertEqual((row[0], row[-1]), (rgb(ZONE_OFF), rgb(ZONE_BAD)))
         self.assertLessEqual(max(abs(p - q) for p, q in zip(
-            row[len(row) // 2], rgb(ZONE_MID))), 3)
+            row[len(row) // 2], rgb(ZONE_GOOD))), 3)
         step = max(abs(p - q) for a, b in zip(row, row[1:]) for p, q in zip(a, b))
         self.assertLessEqual(step, 3)
         self.app._render(self.live())
         self.assertIs(self.app._shade, shade)       # made once, not per frame
+
+    def test_the_lap_count_is_said_under_the_bar(self):
+        self.app._render(self.live())
+        self.settle()
+        c, call = self.app.canvas, self.app.lbl_risk
+        self.assertNotEqual(call.cget("text"), "")
+        left, right = c.bbox("earlier"), c.bbox("later")
+        self.assertGreater(call.winfo_x(), left[2])
+        self.assertLess(call.winfo_x() + call.winfo_width(), right[0])
+        self.assertGreaterEqual(call.winfo_y(), c.bbox("you")[3] - 1)
+        self.assertLessEqual(call.winfo_y() + call.winfo_height(),
+                             c.winfo_height())
+
+    def test_the_marker_stands_where_the_odds_are(self):
+        from lmufuel.render import odds_position
+        self.app._render(self.live())
+        self.settle()
+        c = self.app.canvas
+        bar, you = c.bbox("shade"), c.bbox("you")
+        self.assertAlmostEqual(
+            ((you[0] + you[2]) / 2 - bar[0]) / (bar[2] - bar[0]),
+            odds_position(self.live().plan), delta=0.01)
 
     def test_one_meaning_per_colour(self):
         """Yellow means risk exists, green means safe - in every place at once."""
@@ -622,6 +644,18 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
                 self.assertLessEqual(app.winfo_reqwidth(), 1024, frac)
                 # A long warning is cut to the line, not run off the edge.
                 self.assertTrue(app.lbl_status.cget("text").endswith("\u2026"))
+
+    def test_the_lower_half_has_air_on_the_dash_screen(self):
+        # the owner, 23 Dec 2026: crowded, under two half-empty panels.
+        with self.window(1024, 600, fullscreen=True) as app:
+            app._set_status("")
+            app._show_live(True)
+            app.update()
+            foot = lambda w: w.winfo_rooty() + w.winfo_height()
+            tiles = app.tile_laps[0].master.master.master
+            for upper, lower in ((app.goal_card, app.burn_card),
+                                 (app.burn_card, tiles), (tiles, app.canvas)):
+                self.assertGreaterEqual(lower.winfo_rooty() - foot(upper), 6)
 
     def test_a_window_that_is_not_fullscreen_keeps_its_text(self):
         from lmufuel.ui import text_boost

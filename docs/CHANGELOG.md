@@ -10,6 +10,34 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 7.0.0 — 2026-12-23
+
+- **A quieter look.** No outlines, no boxes round the four tiles, and thin
+  bars instead of thick ones. Only the goal and the fill have a panel. The
+  green, yellow and red are softer; what they mean has not changed.
+- **More space in the lower half.** The room that came free went round the burn,
+  the tiles and the bar. SAFE and RISKY are now under their number.
+- **How sure the lap count is stands under the bar at the bottom**, not in the
+  top left corner: the bar shows it and the words say it. Only in red is it a
+  solid block.
+- **RAISE FUEL RATIO TO 0.99 is now SET RATIO 0.99, beside THEN FILL TO**: you
+  set both in the pit menu for the same stop.
+- The burn bar has no title any more and is centred, right above the bar at the
+  bottom. The target is a plain number over its middle. BURN TOO HIGH
+  stands under its right, red side, HOLD THE BURN under the target and FUEL TO
+  SPARE under the green side.
+- Your last lap is a white dot on the burn line, with its figure over it in
+  green, yellow or red. The pit stops sit on the timeline.
+- **The bar at the bottom shows how likely another lap count is.** It showed
+  how many seconds away the extra lap was, so the marker could stand in the
+  red beside EXTRA LAP UNLIKELY. Now the middle is a sure lap count, right an
+  extra lap and left a lap less, and it always agrees with the words under it.
+  The seconds are still under it.
+- **That bar is bigger**: thicker, a larger marker, and the words under it about
+  half as big again, to read at a glance. The room came from the burn bar.
+  `27.4 IF LEADER 17s LATER` means 27.4 laps.
+- Everything is where it was, and the dash is as light on the PC as before.
+
 ## 6.3.0 — 2026-12-21
 
 - **RaceRoom works too.** When LMU is not running the dash reads RaceRoom by

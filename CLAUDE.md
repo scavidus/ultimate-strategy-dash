@@ -79,7 +79,7 @@ lmufuel/app.py           Engine: source selection/fallback, readout assembly
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   886 tests. UI tests need a display and skip without one.
+tests/                   893 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -159,7 +159,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     resort - and only from litres the game reports, never ones derived from
     a ratio. No API field for the actual ratio is known; if `discover` ever
     finds one, it goes first. The overlay shows no ratio since 6.0.0,
-    only RAISE FUEL RATIO TO x.xx when there is something to do. The menu
+    only SET RATIO x.xx when there is something to do. The menu
     figure is never shown as the car's: nobody sets the ratio. It stays only
     as the litre-conversion last resort.
 2. **The fuel ratio is measured, never configured.** There is no
@@ -216,7 +216,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    the rect; if it is not exact it falls back to a plain window there.
    Fullscreen, quitting does not save the position (`window_x/y` keep the
    windowed one) and dragging is off. Single display: never fullscreen.
-   At 1024x600 the layout needs 589 px, warning strip included.
+   At 1024x600 the layout needs 587 px, warning strip included.
 8. **Refuel rate:** community baseline 0.4 s per 1% VE, refined by measured
    stops (`RefuelRateLearner`), never replaced outright by one sample. A
    visit with any jump faster than `MAX_RATE_FACTOR` (3x) the baseline is a
@@ -272,23 +272,33 @@ These were each arrived at the hard way. Do not relax them without asking.
    by the advice level: SURE green, MAYBE ONE LAP LESS yellow (5% or more of
    one lap fewer; SURE was said over 30% on 16 Dec 2026),
    EXTRA LAP yellow (red if the tank
-   cannot hold it), LAP COUNT ESTIMATED grey (was TOO EARLY TO TELL). The LAPS TO FLAG tile number likewise.
+   cannot hold it), LAP COUNT ESTIMATED grey (was TOO EARLY TO TELL). It stands under the middle of the margin
+   bar, never in the title bar (the owner, 23 Dec 2026). The LAPS TO FLAG tile number likewise.
    **Bright only** (the owner, 14 Dec 2026): the dash screen is a cheap panel
    on which grey text and dark tints vanish. Text is white or near-white
    (`DIM` is a light grey, `FAINT` = `DIM`), pills are solid colour with
-   dark text (`ON_COLOUR`), gauge zones are saturated (`ZONE_*`) with white
-   text on them. No coloured stripes on card edges - the owner found them
+   dark text (`ON_COLOUR`), nothing is written inside a bar. No coloured stripes on card edges - the owner found them
    confusing; colour goes on the number, never on a border.
-   **The look (3.2.0, approved from mock-ups):** only the cards (goal, fill,
-   burn) and the stops band have an edge (`_card`); tiles are `_soft` (lighter
-   `TILE` fill, no edge - `TILE` must stay light enough to show on the dash
-   panel: #1a2230 washed out). Both are `ui.Box`, a square Frame: round
-   corners were built and taken out, tkinter draws them stepped. Pills are
-   `ui.Pill` and the bars (`zone_bar`) are square too - nothing is rounded
-   but the pit pin, the NOW dot and the bar's marker, which are circles. Type sizes run from `f_goal` to `f_cap`; a unit
-   sits on its number's baseline via `_base`. With no plan `_show_live`
-   swaps everything for `wait_card`. No shadows or animation, and one
-   gradient: the margin bar (`_bar_shade`).
+   **The look: "Quiet" (7.0.0, 23 Dec 2026; the owner chose it from three
+   previews over solid colour blocks and a list layout).** Two panels only,
+   the goal and the fill (`_card`, `PANEL`), and spare height goes mostly to
+   the gaps below them (`main.rowconfigure`; the lower half was crowded); timeline, burn, tiles and bar sit
+   on the window (`BG`), the tiles with a line between them. The burn bar
+   is centred, as long as the margin bar (`_bar_end`), with no BURN title: it
+   pushed the bar off centre (the owner). Its pill stands under the side it is
+   about (`_place_burn`): too much right, to spare left, HOLD THE BURN in
+   the middle. No outlines anywhere, bars are thin (`line_w`, `_gauge_sizes`), and their marker is
+   white or solid on top. Nothing may depend on `PANEL` being visible: dark
+   tints wash out on the dash panel. Numbers are SemiBold, words the regular
+   cut (`f_title`, `f_note`, `f_cap`; `f_pill` for calls). `Pill(quiet=True)`,
+   the lap count, is words only until it is red: solid = asks for
+   something. Everything is square but the pins and the dots: round corners
+   were built and taken out, tkinter draws them stepped. A unit sits on its
+   number's baseline via `_base`. With no plan `_show_live` swaps everything
+   for `wait_card`. No shadows or animation, one gradient: the margin bar
+   (`_bar_shade`). **Keep it light** (the owner): a steady update, draw and paint,
+   is about 6 ms of processor time; a forced re-layout every frame is ~70, so
+   never let a widget change size with a changing number.
    **One case, too: everything on screen is in capitals** (`ui.caps`),
    units excepted (`29s`, `84 L`, `x2`, `s/%`). It is enforced by the
    `Label`/`Canvas` subclasses in `ui.py` - create widgets with those, never
@@ -415,16 +425,22 @@ These were each arrived at the hard way. Do not relax them without asking.
     lap that is, together. A first version named the lap three times and was
     sent back: say a thing once. The fill card (2/5) is the PLANNED stop's
     fill; a stop now is the second tile. No stop count, no extra-lap %, no
-    options. At 1024x600 it needs 589 px with a warning. The bar and the
+    options. At 1024x600 it needs 587 px with a warning. The bar and the
     status strip hold the bottom edge and are packed before `main`, the only
     thing that expands.
     The bar is a number line (the owner, 14 Dec 2026): -1 LAP and EARLIER on
-    the left, +1 LAP and LATER on the right - mirrored from
-    `margin_position`, whose 0 is the +1 end. It shades green (left), yellow,
-    red (right), never in zones: nothing happens at an edge (the owner, 16 Dec 2026).
+    the left, +1 LAP and LATER on the right. **The marker is the ODDS, not the
+    seconds** (`render.odds_position`; the owner, 23 Dec 2026): 17 s of a 109 s lap
+    stood in the red at a 4% chance, beside EXTRA LAP UNLIKELY. Sure is the
+    middle, with a notch; it takes the side `risk_label` names, so the two
+    can never disagree - keep them on one rule. Square root of the chance, or
+    a few per cent would not show. It shades grey (a lap less: no alarm),
+    green, yellow, red, never in zones (the owner, 16 Dec 2026).
     The bar states absolute lap counts, never "one more"/"one fewer": the
-    marker carries the likely count, the captions `n+1 LAPS IF LEADER Xs LATER`
-    and `n-1 LAPS IF LEADER Ys EARLIER`. Those seconds live on the bar only;
+    marker carries the likely count, the captions `n+1 IF LEADER Xs LATER`
+    and `n-1 IF LEADER Ys EARLIER`. That row is big on purpose (`f_foot`,
+    `f_call`; the owner, 23 Dec 2026: "crucial that it's readable at a glance"),
+    which is why the captions do without LAPS and arrows - do not lengthen them. Those seconds live on the bar only;
     the leader-later/earlier tiles were dropped so a figure is shown once.
     There is NO details view: `d`, `_fit_details` and `render.detail_lines`
     were removed 14 Dec 2026 (the owner: "forget the details view") when the
@@ -432,7 +448,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     `--console` (`format_readout`, which gained the no-VE `Tank` line).
     Labels are kept SHORT so the type can be big. Fullscreen
     on a display below BASE size, `text_boost` grows type 15%, floors
-    captions at 12 pt, gaps 0.6 (589/600 px with a warning). The status
+    captions at 12 pt, gaps 0.6 (587/600 px with a warning). The status
     strip is one line, cut with an ellipsis (`_fit_line`).
 
 21. **A target lap, never "save N laps"** (the owner, 16 Dec 2026, after giving up
@@ -477,13 +493,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     kept from the flat-out plan - compare options against `options[0].stops`,
     never `stops_left`). One colour for how sure the lap count is
     (`ui.pill_colour`): pill, LAPS TO FLAG and the bar's marker.
-    The bar is grey (`TOO EARLY TO TELL`) until `distribution_available`.
+    The bar is grey until `distribution_available`.
     **Last stint (stops_left == 0): the gauge line is `limit_per_lap`**,
     the most a lap may burn and still reach the flag (modes "hold" and
     "free"), never the average. The gauge (the owner, 16 Dec 2026):
-    the last lap's figure big over its marker, `TARGET x.xx <unit>` small
-    under the white line, in the limiting unit, yellow and `L FUEL` when fuel
-    limits; no MAX / LIMITS words. The bar never changes size or
+    the last lap's figure big over its marker, the target a bare white number
+    over the line (the owner, 23 Dec 2026), yellow with `L` when fuel limits. Close
+    together, the last lap's figure steps aside, never its dot; no MAX / LIMITS words. The bar never changes size or
     place (`_gauge_sizes`). `render.burn_too_high`
     compares it with `Estimate.limit_recent` - the mean of the last three
     CLEAN laps of this stint (`ConsumptionTracker.recent`, emptied by a pit
@@ -499,7 +515,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     `burn_too_high` are in litres. `render.ratio_advice`: with a stop to
     come and the car burning at least `RATIO_TOLERANCE` (0.5%) more per
     %VE than the menu ratio (less over gets no call - the owner, 14 Dec 2026), the pill
-    reads RAISE FUEL RATIO TO x.xx, x.xx = burn + `RATIO_HEADROOM` rounded up
+    reads SET RATIO x.xx (in the fill panel, 7.0.0), x.xx = burn + `RATIO_HEADROOM` rounded up
     to 0.01; menu unreadable ->
     only once fuel limits. The menu ratio is advice input only - it is
     still never shown as the car's ratio.
