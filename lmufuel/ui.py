@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import colorsys
 import math
+import os
 import re
 import sys
 import tkinter as tk
@@ -25,7 +26,8 @@ from .config import Config
 from .energy import stint_limit
 from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, fill_percent,
-                     fill_beside, fill_unit, fill_view, fuel_laps_text, goal_view,
+                     fill_beside, fill_unit, fill_view, fuel_laps_text,
+                     goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
                      repair_tile, risk_label, to_run_text, with_laps, wrap_width)
@@ -349,6 +351,9 @@ CAR = (
 )
 
 
+# Drawn by tools/icon.py.
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dash.ico")
+
 # What stands at the ends of the bar at the bottom.
 BAR_NAMES = ("\u22121 LAP", "+1 LAP")
 
@@ -568,6 +573,10 @@ class Overlay(tk.Tk):
         self._drag = (0, 0)
 
         self.title(f"Ultimate Strategy Dash {__version__}")
+        try:
+            self.iconbitmap(default=ICON)
+        except tk.TclError:
+            pass                    # not Windows: Tk's own icon will do
         self.configure(bg=BG)
         self.attributes("-topmost", cfg.always_on_top)
         try:
@@ -1375,6 +1384,8 @@ class Overlay(tk.Tk):
         when = ("if you stop now" if p.laps_before_stop <= 1 else
                 f"if you stop lap {lap_number(e, p.laps_before_stop)}")
         level, of = self._with_unit(fill_percent(value), e)
+        if stop_now_is_safe(p, e) and "TANK" not in of:     # that has no room
+            when += " (safe)"
         self._set_tile(self.tile_stay, level, of + when, FG)
 
     # -- the timeline and the burn ---------------------------------------
@@ -1821,11 +1832,23 @@ def cfg_source_is_sim(cfg: Config) -> bool:
     return cfg.source == "sim"
 
 
+def own_taskbar_button() -> None:
+    """Tell Windows this is an application of its own. Without it the taskbar
+    files the dash under Python, with Python's icon."""
+    import ctypes
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "UltimateStrategyDash")
+    except (AttributeError, OSError):
+        pass
+
+
 def run_window(cfg: Config, stop_in: int = 1,
                config_path: Optional[str] = None) -> int:
     # Before any window exists, and before anything asks how big the screen
     # is: both answers are wrong once Tk has started.
     make_process_dpi_aware()
+    own_taskbar_button()
     target = choose_display(displays(), cfg.screen)
     saved_xy = (cfg.window_x, cfg.window_y)
     if target is not None:

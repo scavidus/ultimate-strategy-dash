@@ -45,7 +45,8 @@ This file is about how to work on it without undoing decisions already made.
 ## Run things
 
 ```bat
-run.bat                   the overlay (reads the game)
+make-shortcut.bat         desktop and Start menu shortcuts (pythonw, no terminal)
+run.bat                   the overlay (reads the game); no terminal unless given arguments
 practice.bat              the overlay against a simulated race (--source sim)
 discover.bat              probe the game's APIs, write discover.txt   <- see Open items
 config.bat                show the settings in force and where they came from
@@ -72,14 +73,17 @@ tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
 tools/testscreen.py        puts test and screenshot windows on the AOC above the racing screens
+tools/icon.py              draws lmufuel/dash.ico from ui.CAR; rebuild it when the car changes
+tools/shortcut.py          what make-shortcut.bat runs
 tools/burns.py             made lmufuel/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
 lmufuel/app.py           Engine: source selection/fallback, readout assembly
+lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a crash gets a box
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   906 tests. UI tests need a display and skip without one.
+tests/                   912 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes

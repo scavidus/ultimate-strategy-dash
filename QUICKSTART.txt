@@ -14,6 +14,9 @@ REST API is on localhost, so it cannot watch the game from another machine.
    On the FIRST screen of the installer, tick "Add python.exe to PATH".
    Nothing else to install - the app has no other dependencies.
 
+   Then double-click make-shortcut.bat, once. It puts "Ultimate Strategy Dash"
+   on the desktop and in the Start menu. Start it from there: no terminal.
+
 
 2. CHECK IT CAN SEE THE GAME  (once)
 ------------------------------------
@@ -131,7 +134,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
    Run LMU in WINDOWED or BORDERLESS mode. An always-on-top window cannot
    draw over exclusive fullscreen.
 
-   Start run.bat any time, on the grid is fine. Drag the window where you
+   Start the dash any time, on the grid is fine. Drag the window where you
    want it - the position is remembered.
 
    At a track it knows the burn for, yours from an earlier race or a built-in

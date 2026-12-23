@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.1.0.** What changed in each version:
+**Version 8.2.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -280,7 +280,8 @@ view (`d`) was removed when the overlay moved to the dash screen.
   so it does not change because the window has opened. With more than one stop
   to go the next is a full tank, and the line under it gives the last one:
   `LAST STOP: 62 ON LAP 70`. Too far out to call the lap count it is tagged
-  `ESTIMATE`. What to take if you came in right now is the second tile.
+  `ESTIMATE`. What to take if you came in right now is the second tile:
+  `(SAFE)` means it covers an extra lap too.
 
 The projection is made with the same lap-count rules as the headline, so it
 covers an extra lap whenever there is any chance of one. It assumes your
@@ -414,7 +415,14 @@ Needs **Python 3.10+** on the machine you race on
 to PATH"). There are no other dependencies.
 
 1. Copy this folder anywhere.
-2. Double-click `run.bat`.
+2. Double-click `make-shortcut.bat`, once. It puts **Ultimate Strategy Dash** on
+   the desktop and in the Start menu.
+3. Start it from there. It opens no terminal. `run.bat` does the same, with a
+   terminal that closes again at once.
+
+Run `make-shortcut.bat` again after moving the folder or installing a newer
+Python. If the dash stops on an error it says so in a box, and the details are in
+`%APPDATA%\lmufuel\app.log`.
 
 Optionally `build-exe.bat` produces a standalone `dist\UltimateStrategyDash.exe` via
 PyInstaller, so Python is not needed to run it afterwards.

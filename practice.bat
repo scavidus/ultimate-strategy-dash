@@ -7,6 +7,10 @@ if not defined PYCMD (
     pause
     exit /b 1
 )
+if "%~1"=="" (
+    start "" %PYWCMD% -m lmufuel --source sim
+    exit /b 0
+)
 %PYCMD% -m lmufuel --source sim %*
 if errorlevel 1 pause
 endlocal

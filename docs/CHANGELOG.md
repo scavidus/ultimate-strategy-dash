@@ -10,6 +10,17 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.2.0 — 2026-12-23
+
+- **It starts as an application**: no terminal window any more, and its own icon.
+  `make-shortcut.bat` puts Ultimate Strategy Dash on the desktop and in the Start
+  menu. `run.bat` works too; its terminal closes again at once.
+- **An error is no longer lost with the terminal**: the dash says so in a box, and
+  the details are in `%APPDATA%\lmufuel\app.log`.
+- **The second tile says VE IF YOU STOP NOW (SAFE)**: that number covers an extra
+  lap, as SAFE in the fill panel does. Without (SAFE) it does not: another stop
+  follows, the tank is too small, or the lap count is still an estimate.
+
 ## 8.1.0 — 2026-12-23
 
 - **The fill is as big as the lap count beside it.** The line `% VE - 44 L` under

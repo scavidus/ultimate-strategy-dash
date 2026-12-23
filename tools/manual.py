@@ -177,7 +177,12 @@ def installing(pdf: Pdf) -> None:
     pdf.para("Restart LMU. (Yes, the space before \"Enabled\" is real.)")
 
     pdf.subheading("6. Race with it")
-    pdf.para("run.bat", "F2", 10)
+    pdf.para("Ultimate Strategy Dash", "F2", 10)
+    pdf.para(
+        "That is the shortcut make-shortcut.bat puts on the desktop and in the "
+        "Start menu; run it once, and again after moving the folder. It opens "
+        "no terminal. If the dash stops on an error it says so in a box, and "
+        "the details are in app.log, beside the config file.")
     pdf.para(
         "Start it any time; on the grid is fine. At a track it knows the burn "
         "for, yours from an earlier race or a built-in one, the plan is there "
@@ -314,8 +319,9 @@ def reading_it(pdf: Pdf) -> None:
                "\"9.0 IF EXTRA LAP\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
-    pdf.bullet("85% VE IF YOU STOP NOW - what to fill to if you came in this "
-               "lap instead of on the lap in the goal.")
+    pdf.bullet("85% VE IF YOU STOP NOW (SAFE) - what to fill to if you came "
+               "in this lap instead of on the lap in the goal. SAFE: it "
+               "covers an extra lap too. Without that word it does not.")
     pdf.bullet("9.9 LAPS OF VE (or FUEL) LEFT IN CAR - in its place once there is "
                "no stop left: whichever runs out first, and how "
                "far it takes you from here, counted the same "

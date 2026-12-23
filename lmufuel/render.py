@@ -276,6 +276,20 @@ def fill_beside(level: Optional[float], est) -> str:
     return fill_litres(level, getattr(est, "fuel_ratio", None)) or ""
 
 
+def stop_now_is_safe(plan, est) -> bool:
+    """Whether the fill for a stop made now covers the extra lap, so that it
+    may be called SAFE (the owner, 23 Dec 2026). Not a full tank with another stop
+    after it, not a tank too small for it, not while the count is a guess."""
+    if not plan.distribution_available:
+        return False
+    g = getattr(plan, "strategy", None)
+    if g is not None and g.flat_fill:
+        # Following a save, this is the fill of the plan without it.
+        return (g.flat_stops == 1
+                and g.flat_fill[0] < getattr(est, "limit_capacity", 100.0) - 0.01)
+    return plan.is_last_stop and not plan.recommended_limited
+
+
 def _fill_note(level: Optional[float], est) -> str:
     """What a car on fuel has to say about its fill. On VE the litres stand
     beside the number and there is nothing left to say."""

@@ -700,6 +700,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_a_stop_set_for_later_is_not_called_now(self):
         app = self.show(self.early(laps_before_stop=5), estimate(laps_done=2))
+        # Not (SAFE) either: too early to be the last stop.
         self.assertEqual(app.tile_stay[1].cget("text"), "VE IF YOU STOP LAP 7")
 
     def test_the_last_lap_over_the_target_reads_red_and_up(self):
@@ -1315,6 +1316,23 @@ class TestTheWindowShowsIt(unittest.TestCase):
         for line in (i for i in app.timeline.find_all()
                      if app.timeline.type(i) == "line"):
             self.assertEqual(app.timeline.itemcget(line, "capstyle"), "butt")
+
+    def test_a_stop_now_says_safe_only_when_it_is(self):
+        # the owner, 23 Dec 2026.
+        from dataclasses import replace
+        p = plan(44.3, 2860.0)
+        self.assertTrue(p.is_last_stop and not p.recommended_limited)
+        says = lambda q: self.show(q).tile_stay[1].cget("text")
+        self.assertEqual(says(p), "VE IF YOU STOP NOW (SAFE)")
+        for q in (replace(p, recommended_limited=True),     # the tank is short
+                  replace(p, is_last_stop=False),           # another stop after
+                  replace(p, distribution_available=False)):    # a guess
+            self.assertEqual(says(q), "VE IF YOU STOP NOW")
+        saving = replace(p, strategy=replace(p.strategy, flat_stops=1,
+                                             flat_fill=(80.0, 77.0)))
+        self.assertTrue(says(saving).endswith("(SAFE)"))
+        saving.strategy.flat_fill = (100.0, 100.0)
+        self.assertFalse(says(saving).endswith("(SAFE)"))
 
     def test_a_fill_has_its_unit_and_litres_beside_it(self):
         # the owner, 23 Dec 2026: "% VE" stood under a number that said % already.

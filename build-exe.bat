@@ -10,6 +10,7 @@ if not defined PYCMD (
 %PYCMD% -m pip install --upgrade pyinstaller
 if errorlevel 1 goto :fail
 %PYCMD% -m PyInstaller --noconfirm --onefile --windowed --name UltimateStrategyDash ^
+    --icon lmufuel\dash.ico --add-data "lmufuel\dash.ico;lmufuel" ^
     --collect-submodules lmufuel launcher.py
 if errorlevel 1 goto :fail
 echo.

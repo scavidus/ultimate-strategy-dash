@@ -165,6 +165,12 @@ def cmd_gui(cfg: Config, args) -> int:
 
 
 def main(argv=None) -> int:
+    """`_main`, whether or not there is a terminal to print to."""
+    from .windowless import guarded
+    return guarded(lambda: _main(argv))
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="lmufuel",
         description="Ultimate Strategy Dash: live fuel and pit strategy for timed Le Mans Ultimate races.",
