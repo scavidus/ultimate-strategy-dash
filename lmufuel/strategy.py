@@ -455,6 +455,9 @@ class Strategy:
     # on without needing a stop more than `stops_left`. None with no stop to
     # come, or once it is being made.
     window: Optional[tuple[int, int]] = None
+    # The same for an obligatory stop still to be made, by the game's pit
+    # window alone: what the tank allows is in `window` as well.
+    owed: Optional[tuple[int, int]] = None
     # The last stop if you come in at the stop being planned, when that is
     # sooner than the planned one. Takes over on pit entry: `made_now`.
     if_now: Optional[LastStop] = None
@@ -951,6 +954,30 @@ def _shifted(end: RaceEnd, laps: int, lap_time: float) -> RaceEnd:
                    save_lap_threshold=lap_time - over)
 
 
+# An obligatory stop is planned with this many seconds to spare in its window.
+# The line is not where the stop is: at Zandvoort the lane began 1.5 s before
+# it and the box was 15 s after. Whether the game counts from the lane or the
+# box has not been seen, so both have to be inside.
+WINDOW_EARLY = 10.0
+WINDOW_LATE = 30.0
+# More of it before the pit lap moves back to a later one.
+WINDOW_ROOM = 10.0
+
+
+def window_crossings(opens: float, closes: float, me: CarTiming,
+                     room: float = 0.0) -> tuple[int, int]:
+    """First and last crossing a stop inside the pit window can be made on.
+
+    Seconds from now. Past saving, or a window shorter than a lap, it is the
+    nearest lap there is: late is all that is left then.
+    """
+    def laps(seconds: float) -> float:
+        return seconds / me.lap_time + me.lap_fraction
+
+    last = max(1, math.floor(laps(closes - WINDOW_LATE - room) + 1e-9))
+    return min(last, max(1, math.ceil(laps(opens + WINDOW_EARLY) - 1e-9))), last
+
+
 # The last fill also covers an extra lap this many seconds short of possible.
 # The odds are 1500 draws: a lap they never saw turned up at 0.1% once the stop
 # was made, with the hose out and nothing to be done about it (Watkins Glen,
@@ -983,13 +1010,16 @@ def plan_stop(
     count_shift: int = 0,
     keep_stop: int = 0,
     keep_room: float = 0.0,
+    pit_window: Optional[tuple[float, float]] = None,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
     `count_shift` plans for the flag that many laps from where the timeline
     puts it (the odds say so: `Engine._likely_count`). `keep_stop` is the
     crossing the stop was planned on: a later one only counts as in reach
-    with `keep_room` laps to spare.
+    with `keep_room` laps to spare. `pit_window` is there while an obligatory
+    stop is still to be made: (seconds until it opens, until it closes). That
+    stop is made, fuel or no fuel, and inside the window.
 
     There is a loop here because the answers feed each other - more fuel means
     a longer stop, a longer stop means you cross the line later, and crossing
@@ -1058,12 +1088,14 @@ def plan_stop(
     need_without_stopping = (
         max(0.0, no_stop.my_laps_remaining - me.lap_fraction)
         * settings.fuel_per_lap + settings.finish_reserve)
-    stopping = fuel_now < need_without_stopping - 1e-9
+    owed = (window_crossings(*pit_window, me)
+            if pit_window is not None and no_stop.my_laps_remaining > 1 else None)
+    stopping = owed is not None or fuel_now < need_without_stopping - 1e-9
     # When seconds decide whether a lap is added, the timeline says one thing
     # in one frame and another in the next, and a stop came and went with it.
     # With the tank good for the lap before, the odds of not stopping decide.
     count = no_stop.my_laps_remaining
-    if (by_the_odds and 1 < count <= MC_LAST_STOP_MAX_LAPS
+    if (by_the_odds and owed is None and 1 < count <= MC_LAST_STOP_MAX_LAPS
             and settings.repair_time <= 0
             and fuel_now >= need_without_stopping - settings.fuel_per_lap):
         odds = lap_count_distribution(
@@ -1090,7 +1122,7 @@ def plan_stop(
     # the timeline has to pick the reading that does not call it done.
     # Not with a repair booked: that stop is made, fuel or no fuel, and a long
     # repair can itself take away the lap the fuel was for.
-    phantom = (add <= 0 and settings.repair_time <= 0
+    phantom = (add <= 0 and settings.repair_time <= 0 and owed is None
                and no_stop.my_laps_remaining > laps_to_flag)
     if not stopping or phantom:
         race_end, stopping, pit_loss = no_stop, False, 0.0
@@ -1228,7 +1260,7 @@ def plan_stop(
                 + settings.finish_reserve)
 
     laps_to_reach = laps_to_flag if p_extra <= stay_out_chance else rec_laps
-    reaches = fuel_now >= to_line(laps_to_reach) - 1e-9
+    reaches = owed is None and fuel_now >= to_line(laps_to_reach) - 1e-9
     short_if_extra = reaches and fuel_now < to_line(rec_laps) - 1e-9
     plan_delays = delays if stopping else {}
     if (not stopping and not reaches and distribution_available
@@ -1242,12 +1274,17 @@ def plan_stop(
         return min(level, settings.tank_capacity) if settings.tank_capacity > 0 else level
 
     latest = latest_stop_crossing(fuel_now, me.lap_fraction, settings)
-    if 1 <= keep_stop < latest and keep_stop >= latest_stop_crossing(
-            fuel_now - keep_room * settings.fuel_per_lap, me.lap_fraction,
-            settings):
+    sure = latest_stop_crossing(fuel_now - keep_room * settings.fuel_per_lap,
+                                me.lap_fraction, settings)
+    dry_first = owed is not None and latest < owed[0]
+    if owed is not None:
+        latest = min(latest, owed[1])
+        sure = min(sure, window_crossings(*pit_window, me, WINDOW_ROOM)[1])
+    if (1 <= keep_stop < latest and keep_stop >= sure
+            and (owed is None or keep_stop >= owed[0])):
         latest = keep_stop
     earliest_last = next(
-        (k for k in range(laps_before_stop, latest + 1)
+        (k for k in range(max(laps_before_stop, owed[0] if owed else 1), latest + 1)
          if not _add_for(laps_to_flag, k, _fuel_at_stop(
              fuel_now, me.lap_fraction, k, settings), settings)[2]), None)
 
@@ -1296,6 +1333,9 @@ def plan_stop(
         alerts.append("Tank cannot hold the safety lap - save energy on track.")
     if fuel_at_stop < 0:
         alerts.append("You run dry before reaching the pits at this stop lap.")
+    if dry_first:
+        alerts.append("Fuel runs out before the pit window opens - "
+                      "that stop will not count.")
     notes += alerts
     if not distribution_available:
         notes.append(
@@ -1317,7 +1357,7 @@ def plan_stop(
         rec_laps=rec_laps if plan_delays else laps_to_reach, laps_before_stop=laps_before_stop, latest=latest,
         fill_safe=fill_level(rec_add), fill_exact=fill_level(add),
         this_is_last=bool(plan_delays) and not tank_limited,
-        max_save_laps=max_save_laps, save_cost=save_cost)
+        max_save_laps=max_save_laps, save_cost=save_cost, owed=owed)
     if short_if_extra:
         # Enough, but only just: the burn is one to hold, never "to spare".
         strategy.hold_per_lap = strategy.limit_per_lap
@@ -1414,7 +1454,8 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
               laps_before_stop: int, latest: int, fill_safe: float,
               fill_exact: float, this_is_last: bool,
               max_save_laps: float,
-              save_cost: float = 0.0) -> Strategy:
+              save_cost: float = 0.0,
+              owed: Optional[tuple[int, int]] = None) -> Strategy:
     """How many stops are left, whether saving fuel drops one, the last fill.
 
     One sum answers both questions. With k stops still to make, the fuel
@@ -1458,6 +1499,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         return s.tank_capacity / target - s.tank_capacity / b, target
 
     floor = lowest_burn(s, max_save_laps) - 1e-9
+    fewest = 0 if owed is None else 1       # no saving that one away
 
     # Saving the last stop away also leaves the damage unrepaired. That is
     # not time won: what the damage costs a lap is not known here, so the
@@ -1485,7 +1527,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         # flat out / save 1 lap / save 2 laps, side by side: three ways to
         # choose between at speed, two of them usually no use.
         opts = [SaveOption(0.0, stops_left, b, 0.0)]
-        k = next((k for k in range(stops_left) if need[k][1] >= floor), None)
+        k = next((k for k in range(fewest, stops_left) if need[k][1] >= floor), None)
         if k is not None:
             stretch, target = need[k]
             target = min(target, b)
@@ -1495,7 +1537,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         best = min(range(len(opts)), key=lambda i: (round(opts[i].net_seconds, 3), i))
 
     save = None
-    if stops_left >= 1 and s.tank_capacity > 0:
+    if stops_left > fewest and s.tank_capacity > 0:
         k = stops_left - 1
         kept = {c: delays[c] for c in ordered[:k]}
         laps_k = timeline(kept).my_laps_remaining + margin
@@ -1558,7 +1600,10 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     if stop_laps and stop_laps[0] > me.lap_fraction:
         pit_per_lap = max(b, (fuel_now - s.pit_lane_fuel)
                           / (stop_laps[0] - me.lap_fraction))
-    return Strategy(stops_left=stops_left, spare_laps=spare,
+    window = next_stop_window(laps_to_flag, stops_left, latest, s)
+    if window is not None and owed is not None:
+        window = min(window[1], max(window[0], owed[0])), window[1]
+    return Strategy(stops_left=stops_left, spare_laps=spare, owed=owed,
                     pit_per_lap=pit_per_lap,
                     stop_seconds=sum(delays.values()) - unrepaired,
                     limit_per_lap=limit, hold_per_lap=hold,
@@ -1566,7 +1611,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
                     flag_laps=laps_to_flag, options=options, best=best,
                     if_now=if_now,
-                    window=next_stop_window(laps_to_flag, stops_left, latest, s))
+                    window=window)
 
 
 # While a stop can still be made later, an extra lap up to this likely is no
@@ -1627,7 +1672,8 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
         kwargs.update(stay_out_chance=LATER_CHANCE, by_the_odds=True)
     plan = plan_stop(**kwargs)
     g = plan.strategy
-    if g is not None and allow_save and g.stops_left and g.options:
+    if (g is not None and allow_save and g.stops_left and g.options
+            and g.owed is None):
         none = _without_stopping(
             g, kwargs, lowest_burn(kwargs["settings"], kwargs.get(
                 "max_save_laps", MAX_SAVE_LAPS_PER_STINT)),

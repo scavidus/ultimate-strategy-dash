@@ -9,15 +9,17 @@ from lmufuel.config import Config
 from lmufuel.estimator import Estimate, Estimator
 from lmufuel.model import CarSnapshot, Snapshot
 from lmufuel.render import (Finish, advice, fill_view,
-                            finish_view, risk_label, to_add)
-from lmufuel.strategy import CarTiming, lap_count_distribution
+                            finish_view, goal_view, risk_label, to_add)
+from lmufuel.strategy import (CarTiming, lap_count_distribution,
+                              window_crossings)
 
 LAP = 103.0
 
 
 def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
           unseen=True, must_stop=False, tank=105.0, leader_stops=0,
-          opening=117.0, length=1765.0):
+          opening=117.0, length=1765.0, window=None, served=None, stops=0,
+          in_pits=False, axles=(), tyres_rule=None, menu=None):
     """The field `laps_driven` laps in, the leader a tenth of a lap ahead."""
     cars = []
     for slot, place, ahead, cls in ((3, 1, 0.1, leader_class),
@@ -28,7 +30,7 @@ def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
             slot_id=slot, driver=str(slot), car_class=cls, place_overall=place,
             is_player=slot == 7, laps_completed=laps, lap_distance=(at - laps) * 4909,
             lap_fraction_direct=at - laps, stops_completed=leader_stops
-            if slot == 3 else 0,
+            if slot == 3 else stops, in_pits=in_pits and slot == 7,
             last_lap_time=-1.0 if not laps else opening if laps == 1 else LAP))
     t = laps_driven * LAP
     return Snapshot(
@@ -37,7 +39,10 @@ def frame(laps_driven: float, fuel: float = 60.0, leader_class="DTM 2026",
         session_type="RACE1", green_flag=True, fuel=fuel - 2.6 * laps_driven,
         fuel_is_reported=True, fuel_capacity=tank, fuel_capacity_from="car",
         has_energy=False, cars=cars, source="r3e", others_fuel_unseen=unseen,
-        must_stop=must_stop, menu_adds=True)
+        must_stop=must_stop or window is not None, menu_adds=True,
+        pit_window=window and (window[0] - t, window[1] - t),
+        stop_served=served, stop_tyres=tyres_rule, axles_in_hand=axles,
+        pit_menu_tyres=menu)
 
 
 def drive(until: float, **kw) -> Engine:
@@ -143,6 +148,118 @@ class TestLitresToAdd(unittest.TestCase):
             return fill_view(self.p, self.e, tip).risky_tone
         self.assertEqual(tone(22.0), "safe")
         self.assertEqual(tone(16.0), "risky")
+
+
+class TestThePitWindow(unittest.TestCase):
+    """An obligatory stop, minutes 8 to 23 (Zandvoort, 23 Dec 2026)."""
+
+    WINDOW = (480.0, 1380.0)        # laps of 103 s: 5 to 13
+
+    def plan(self, until=2.3, **kw):
+        return drive(until, **{"window": self.WINDOW, "length": 1800.0,
+                               **kw}).readout()
+
+    def test_a_tank_that_does_the_race_still_stops(self):
+        p = self.plan(fuel=60.0).plan
+        self.assertEqual(p.strategy.stops_left, 1)
+        self.assertFalse(p.finishes_on_this_tank)
+        self.assertEqual(2 + p.strategy.stop_laps[0], 13)
+        self.assertEqual(p.add, 0.0)
+        # The same car without the rule makes none.
+        self.assertEqual(self.plan(fuel=60.0, window=None).plan.strategy.stops_left, 0)
+
+    def test_the_fuel_decides_when_it_is_gone_first(self):
+        p = self.plan(fuel=30.0).plan
+        self.assertEqual(2 + p.strategy.stop_laps[0], 11)
+
+    def test_it_opens_on_the_first_lap_that_counts(self):
+        g = self.plan(fuel=60.0).plan.strategy
+        self.assertEqual([2 + k for k in g.window], [5, 13])
+        self.assertEqual([2 + k for k in g.owed], [5, 13])
+
+    def test_no_saving_it_away(self):
+        g = self.plan(fuel=45.0).plan.strategy
+        self.assertTrue(all(o.stops for o in g.options))
+        self.assertIsNone(g.save)
+
+    def test_the_words(self):
+        r = self.plan(fuel=60.0)
+        goal = goal_view(r.plan, r.estimate)
+        self.assertEqual((goal.title, goal.lap), ("obligatory stop in", "lap 13"))
+        self.assertIn("window opens lap 5", goal.note)
+        r = self.plan(6.3, fuel=60.0)
+        self.assertIn("window open to lap 13", goal_view(r.plan, r.estimate).note)
+        r = self.plan(12.3, fuel=60.0)
+        goal = goal_view(r.plan, r.estimate)
+        self.assertEqual((goal.text, goal.note),
+                         ("pit this lap", "last lap of the pit window"))
+
+    def test_made_it_is_gone(self):
+        for kw in (dict(served=True), dict(stops=1)):
+            with self.subTest(kw):
+                g = self.plan(6.3, fuel=60.0, **kw).plan.strategy
+                self.assertEqual((g.stops_left, g.owed), (0, None))
+
+    def test_one_before_the_window_does_not_count(self):
+        g = self.plan(6.3, fuel=60.0, stops=1, served=False).plan.strategy
+        self.assertEqual(g.stops_left, 1)
+
+    def test_out_of_the_box_it_stays_made(self):
+        """RaceRoom goes back to "open" when you leave the box."""
+        eng = drive(6.3, fuel=60.0, window=self.WINDOW, length=1800.0)
+        self.boxed(eng, ("front",))
+        eng.estimator.update(frame(6.4, fuel=60.0, window=self.WINDOW,
+                                   length=1800.0, served=False))
+        self.assertIsNone(eng.estimator.estimate().pit_window)
+
+    def boxed(self, eng, *steps, **kw):
+        """A stop at 6.35 laps, the crew at `steps` in turn, and out again."""
+        kw = {"fuel": 60.0, "window": self.WINDOW, "length": 1800.0, **kw}
+        for axles in steps:
+            eng.estimator.update(frame(6.35, in_pits=True, axles=axles, **kw))
+        eng._last_snapshot = frame(6.4, stops=1, **kw)
+        eng.estimator.update(eng._last_snapshot)
+        return eng.estimator.obligatory_tyres
+
+    def owed_after(self, *steps, **kw):
+        eng = drive(6.3, **{"fuel": 60.0, "window": self.WINDOW,
+                            "length": 1800.0, **kw})
+        return self.boxed(eng, *steps, **kw)
+
+    def test_fuel_alone_does_not_count(self):
+        self.assertEqual(self.owed_after(()), 2)
+        self.assertIsNone(self.owed_after((), ("rear",)))
+
+    def test_four_when_four_are_asked(self):
+        self.assertEqual(self.owed_after(("front",), tyres_rule=4), 4)
+        self.assertIsNone(self.owed_after(("front",), ("rear",), tyres_rule=4))
+
+    def test_tyres_outside_the_window_do_not_count(self):
+        self.assertEqual(self.owed_after(("front", "rear"),
+                                         window=(900.0, 1380.0)), 2)
+
+    def test_too_few_tyres_on_the_menu_are_said(self):
+        for menu, rule, short in ((0, None, 2), (2, None, 0), (2, 4, 4), (4, 4, 0)):
+            with self.subTest(menu=menu, rule=rule):
+                r = self.plan(6.3, fuel=60.0, menu=menu, tyres_rule=rule)
+                self.assertEqual(r.tyres_short, short)
+
+    def test_before_the_menu_shows_the_tyres_are_planned(self):
+        r = self.plan(6.3, fuel=60.0)
+        self.assertEqual((r.tyre_count, r.tyres_from, r.tyres_short), (2, "owed", 0))
+        r = self.plan(6.3, fuel=60.0, window=None)
+        self.assertEqual((r.tyre_count, r.tyres_from), (0, "unread"))
+
+    def test_dry_before_it_opens_is_said(self):
+        p = self.plan(fuel=11.0).plan
+        self.assertTrue(any("before the pit window opens" in a for a in p.alerts))
+
+    def test_the_laps(self):
+        me = CarTiming(lap_fraction=0.5, lap_time=100.0)
+        self.assertEqual(window_crossings(100.0, 500.0, me), (2, 5))
+        # Too short for a lap, and over: the nearest there is.
+        self.assertEqual(window_crossings(60.0, 100.0, me), (1, 1))
+        self.assertEqual(window_crossings(-900.0, -10.0, me), (1, 1))
 
 
 class TestFinishView(unittest.TestCase):

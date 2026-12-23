@@ -33,6 +33,9 @@ TIME_BASED, LAP_BASED, TIME_AND_LAP = 0, 1, 2
 FRONT_TYRES, REAR_TYRES = 4, 5    # pit_menu_state indices
 FINISHED = 1                  # finish_status
 WINDOW_CLOSED, WINDOW_COMPLETED = 1, 4    # pit_window_status: 0 is no window
+# pitstop_status: two or four tyres still to be changed, served; -1 no such stop
+TYRES_OWED, STOP_SERVED = {0: 2, 1: 4}, 2
+FRONTS_ON, REARS_ON = 16, 32  # pit_action bits
 
 STEAM_DATA = os.path.join(
     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
@@ -117,6 +120,16 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         # 59.6 s once the leader was home (Spa, 21 Dec 2026).
         remaining = 0.0
     duration = float(s.session_time_duration)
+    status, end = int(s.pit_window_status), int(s.pit_window_end)
+    must_stop = WINDOW_CLOSED <= status <= WINDOW_COMPLETED and end > 0
+    window = None
+    if must_stop and fmt != LAP_BASED and duration > 0:
+        # In minutes of the race clock. The simulation time runs from before
+        # the start: 18 s ahead of it at Zandvoort.
+        gone = duration - remaining
+        window = (60.0 * max(0, int(s.pit_window_start)) - gone, 60.0 * end - gone)
+    served = next(int(d.pitstop_status) for d in s.drivers
+                  if d.info.slot_id == mine)
     return Snapshot(
         session_elapsed=float(s.player.game_simulation_time),
         session_end_time=duration if duration > 0 else 0.0,
@@ -125,9 +138,9 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
                    "remaining": round(remaining, 2), "duration": duration,
                    "laps": int(s.number_of_laps),
                    "fuel_use": int(s.fuel_use_active),
-                   # To check `must_stop` against a race that has one.
-                   "window": [int(s.pit_window_status), int(s.pit_window_start),
-                              int(s.pit_window_end)]},
+                   # `served` has not been seen in a race yet: here to check.
+                   "window": [status, int(s.pit_window_start), end],
+                   "served": served, "action": int(s.pit_action)},
         max_laps=(int(s.number_of_laps) if fmt == LAP_BASED
                   and s.number_of_laps > 0 else 0),
         laps_after_clock=1 if fmt == TIME_AND_LAP else 0,
@@ -143,8 +156,15 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
         virtual_energy=energy,
         has_energy=energy is not None,
         pit_menu_tyres=tyres_marked(s.pit_menu_state),
-        must_stop=(WINDOW_CLOSED <= int(s.pit_window_status) <= WINDOW_COMPLETED
-                   and int(s.pit_window_end) > 0),
+        must_stop=must_stop,
+        pit_window=window,
+        # Status 3 is only "stopped": it showed for a stop without tyres.
+        stop_served=(True if served == STOP_SERVED or status == WINDOW_COMPLETED
+                     else False if served >= 0 else None),
+        stop_tyres=TYRES_OWED.get(served) if must_stop else None,
+        axles_in_hand=tuple(name for name, bit in (("front", FRONTS_ON),
+                                                   ("rear", REARS_ON))
+                            if s.pit_action > 0 and s.pit_action & bit),
         others_fuel_unseen=True,
         menu_adds=True,
         cars=cars,

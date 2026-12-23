@@ -230,8 +230,11 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
         return Goal("", text="pit this lap", tone="bad",
                     note="no lap left in the tank after this one")
     crossing = g.stop_laps[0]
+    owed = getattr(g, "owed", None)
     if crossing <= 1:
-        return Goal("", text="pit this lap", tone="bad")
+        return Goal("", text="pit this lap", tone="bad",
+                    note="last lap of the pit window"
+                    if owed is not None and owed[1] <= 1 else "")
     notes = []
     if getattr(est, "burn_from_earlier", False):
         # Nothing to drive to yet: the target would be last time's burn.
@@ -244,11 +247,14 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     elif g.window is not None:
         opens = g.window[0]
         if opens <= 1:
-            notes.append("window open")
+            # The game's own closes, fuel or no fuel.
+            notes.append("window open" if owed is None else
+                         f"window open to lap {lap_number(est, owed[1])}")
         elif opens < crossing:          # else it is the lap already up there
             notes.append(f"window opens lap {lap_number(est, opens)}")
     away = f"{max(0.0, crossing - est.my_fraction):.1f}"
-    return Goal("save fuel - pit in" if g.following_save else "pit in",
+    return Goal("save fuel - pit in" if g.following_save else
+                "obligatory stop in" if owed is not None else "pit in",
                 away, laps_word(away),
                 f"lap {lap_number(est, crossing)}",
                 note="  -  ".join(notes + ([most] if most else [])),

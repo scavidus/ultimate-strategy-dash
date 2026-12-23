@@ -1382,7 +1382,13 @@ class Overlay(tk.Tk):
         a choice only shown when it is on reads the same as one that was
         never made. Set in every state, waiting included.
         """
-        if getattr(r, "tyres_from", "unread") != "menu":
+        short = getattr(r, "tyres_short", 0)
+        if short:
+            # Without them the stop does not count: 90 s, or last.
+            self._set_tile(self.tile_tyres, str(short), "TYRES OR IT WON'T COUNT", BAD)
+        elif getattr(r, "tyres_from", "unread") == "owed":
+            self._set_tile(self.tile_tyres, str(r.tyre_count), "TYRES OBLIGATORY", WARN)
+        elif getattr(r, "tyres_from", "unread") != "menu":
             self._set_tile(self.tile_tyres, "--", "TYRES  >  NOT READ", DIM)
         elif r.tyres:
             count = getattr(r, "tyre_count", 4)
@@ -1401,17 +1407,21 @@ class Overlay(tk.Tk):
         label.config(text=text, fg=ON_COLOUR if text else colour,
                      bg=colour if text else PANEL)
 
-    def _set_ratio(self, e, plan=None) -> None:
+    def _set_ratio(self, e, plan=None, tyres_short: int = 0) -> None:
         """Only when there is something to do about it: the ratio to set at
         the next stop when the menu's is too low for fuel to outlast energy.
         The measured one is in the console."""
         raise_to = ratio_advice(plan, e) if e is not None and plan is not None else None
+        if tyres_short:
+            self._pill(self.lbl_ratio, f"CHANGE {tyres_short} TYRES", BAD)
+            return
         self._pill(self.lbl_ratio, "" if raise_to is None else
                    f"SET RATIO {raise_to:.2f}", WARN)
 
     def _set_lane(self, r: Readout) -> None:
         """The lane time in force, in the title bar, whatever the state."""
-        self._set_ratio(r.estimate, r.plan if r.ok else None)
+        self._set_ratio(r.estimate, r.plan if r.ok else None,
+                        getattr(r, "tyres_short", 0))
         self._set_tyres(r)
         value, caption, damaged = repair_tile(r.snapshot)
         self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)
@@ -1556,6 +1566,8 @@ class Overlay(tk.Tk):
             level = f"+{level}"                 # to add, not to fill to
         if stop_now_is_safe(p, e) and "TANK" not in of:     # that has no room
             when += " (safe)"
+        if g is not None and g.owed is not None and g.owed[0] > 1:
+            when = "stop now is too early"      # it would not count
         self._set_tile(self.tile_stay, level, of + when, FG)
 
     # -- the timeline and the burn ---------------------------------------

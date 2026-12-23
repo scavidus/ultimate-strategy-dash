@@ -131,6 +131,7 @@ class RaceLog:
                 "ld_class": est.leader_class,
                 "ld_stops": est.leader_stops_estimated,
                 "ld_stops_basis": est.leader_stops_basis,
+                "pit_window": est.pit_window,
                 "ld_since_stop": est.leader_laps_since_stop,
                 # What the game says has actually happened, so a prediction
                 # can be checked against the event after the race.

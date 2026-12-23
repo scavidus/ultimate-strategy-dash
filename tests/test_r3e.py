@@ -60,6 +60,48 @@ class TestLayout(unittest.TestCase):
         self.assertTrue(L.layout_problems(s))
 
 
+class TestThePitWindow(unittest.TestCase):
+    def snap(self, status=2, start=8, end=23, served=0, **kw):
+        s = shared(session_time_duration=1800.0, session_time_remaining=1200.0,
+                   pit_window_status=status, pit_window_start=start,
+                   pit_window_end=end, **kw)
+        for d in s.drivers[:2]:
+            d.pitstop_status = served
+        return snapshot_from(s, NAMES)
+
+    def test_minutes_of_the_race_clock(self):
+        # Ten minutes gone, whatever the simulation time says.
+        snap = self.snap()
+        self.assertTrue(snap.must_stop)
+        self.assertEqual(snap.pit_window, (-120.0, 780.0))
+        self.assertFalse(snap.stop_served)
+
+    def test_none(self):
+        for kw in (dict(status=0), dict(status=1, start=-1, end=-1)):
+            with self.subTest(kw):
+                snap = self.snap(**kw)
+                self.assertFalse(snap.must_stop)
+                self.assertIsNone(snap.pit_window)
+
+    def test_served(self):
+        # 3 is only "stopped": it showed for a stop without tyres.
+        self.assertFalse(self.snap(status=3).stop_served)
+        self.assertTrue(self.snap(status=4).stop_served)
+        self.assertTrue(self.snap(served=2).stop_served)
+        self.assertIsNone(self.snap(served=-1).stop_served)
+
+    def test_the_tyres_it_asks_for(self):
+        self.assertEqual(self.snap(served=0).stop_tyres, 2)
+        self.assertEqual(self.snap(served=1).stop_tyres, 4)
+        self.assertIsNone(self.snap(served=-1).stop_tyres)
+
+    def test_the_tyres_being_changed(self):
+        for action, axles in ((-1, ()), (0, ()), (8, ()), (16, ("front",)),
+                              (8 + 16 + 32, ("front", "rear"))):
+            with self.subTest(action):
+                self.assertEqual(self.snap(pit_action=action).axles_in_hand, axles)
+
+
 class TestSnapshot(unittest.TestCase):
     def test_a_race(self):
         snap = snapshot_from(shared(), NAMES)

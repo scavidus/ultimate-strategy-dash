@@ -10,6 +10,25 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.6.0 — 2026-12-23
+
+RaceRoom's obligatory pit window is in the plan:
+
+- **OBLIGATORY STOP IN** while the stop is still to be made, also when the tank
+  would do the whole race. It said NO STOP then.
+- **The pit lap stays inside the window.** It is the last lap that both the tank
+  and the window allow, with 30 seconds to spare before it closes.
+- **Green on the timeline is where the stop counts** and the fuel allows it. The
+  text says WINDOW OPENS LAP 5, then WINDOW OPEN TO LAP 13.
+- **STOP NOW IS TOO EARLY** under the litres until the window opens, and LAST LAP
+  OF THE PIT WINDOW when it is about to close.
+- **A red CHANGE 2 TYRES** (or 4) when the pit menu has too few marked. Fuel
+  alone does not count as the obligatory stop. RaceRoom adds 90 seconds after
+  the finish for that.
+- **The stop only counts once it is valid:** when the game says so, or with
+  enough tyres changed inside the window. Until then the dash keeps asking for it.
+- Saving fuel is never offered as a way out of the obligatory stop.
+
 ## 8.5.1 — 2026-12-23
 
 After a RaceRoom race with an obligatory stop:

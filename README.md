@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.5.1.** What changed in each version:
+**Version 8.6.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -510,6 +510,16 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 - **Enter those litres, not the game's Safe, Normal or Risky.** They are other
   things than `SAFE` and `RISKY` here, and the game does not say what they come
   to. Normal left 2.4 laps of fuel at the flag in one race and 3.5 in another.
+- **An obligatory stop** is planned inside the game's pit window, also when the
+  tank would do the whole race: `OBLIGATORY STOP IN`. The pit lap is the last one
+  that both the tank and the window allow, with 30 s to spare before it closes.
+  Green on the timeline is where the stop counts and the fuel allows it. Before
+  that the litres say `STOP NOW IS TOO EARLY`. When the fuel runs out before the
+  window opens you are warned, but the extra stop that takes is not planned.
+  It has to change two tyres, or four when the game asks for four: a red
+  `CHANGE 2 TYRES` says when the pit menu has fewer marked. That menu can only
+  be read once you have asked for the pits. The stop is done when the game says
+  so, or when enough tyres were changed inside the window.
 - **The leader's stops:** other cars' fuel is not served. When a tank does
   the whole race for a car like yours (same class, 85% of a tank at most),
   the leader is taken not to stop, with a 5% chance that they do. An
@@ -974,7 +984,7 @@ leader's next crossing` on the top line while it does.
 ## Limits worth knowing
 
 - RaceRoom has been through two races with a stop. A tyre change is unchecked,
-  and the pit lap is not held to the window of an obligatory stop. The
+  and with it how the dash sees that an obligatory stop counted. The
   lane and tyre times it starts from are LMU's. See [RaceRoom](#raceroom).
 - The lane loss is still worked out from the lane's length, not measured.
   On the one stop there is data for, the model charged ~47s where the in-lap

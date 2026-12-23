@@ -128,7 +128,9 @@ def installing(pdf: Pdf) -> None:
              "for races against the clock, \"time + 1 lap\" included. The "
              "fill is then in litres to ADD, as RaceRoom's pit menu asks, and "
              "those are what to enter: the game's own Safe, Normal and Risky "
-             "are other things, and Normal takes laps too much.")
+             "are other things, and Normal takes laps too much. "
+             "With an obligatory stop the pit lap stays inside the game's pit "
+             "window, also when the tank would do the whole race.")
 
     pdf.subheading("3. Fuel ratio (nothing to do)")
     pdf.para(

@@ -55,6 +55,8 @@ class Readout:
     tyre_text: str = ""
     tyre_count: int = 0
     tyres_from: str = "unread"
+    # The tyres an obligatory stop has to change, when the menu has fewer on.
+    tyres_short: int = 0
     # True from pit entry to pit exit, when the plan shown is the one made on
     # the way in - held, so the number you are filling to cannot move under
     # you - and `pit_level` is what is in the tank right now.
@@ -499,8 +501,15 @@ class Engine:
         snap = self._last_snapshot
         menu = snap.pit_menu_tyres if snap is not None else None
         if menu is None:
-            return 0, "unread"
+            # RaceRoom's menu is only there once you ask for the pits. Before
+            # that an obligatory stop is planned with the tyres it needs.
+            owed = self.tyres_owed()
+            return (owed, "owed") if owed else (0, "unread")
         return max(0, min(4, int(menu))), "menu"
+
+    def tyres_owed(self) -> int:
+        """Tyres an obligatory stop still to be made has to change, or 0."""
+        return self.estimator.obligatory_tyres or 0
 
     def tyre_time_for(self, count: int) -> tuple[float, str]:
         """Seconds changing `count` tyres adds to a stop, and the source."""
@@ -533,6 +542,8 @@ class Engine:
         r = self._hold_in_the_pits(live)
         count, basis = self.tyre_plan()
         r.tyres, r.tyre_count, r.tyres_from = count > 0, count, basis
+        owed = self.tyres_owed()
+        r.tyres_short = owed if basis == "menu" and count < owed else 0
         r.tyre_text = (self.tyre_time_for(count)[1] if count
                        else self.tyre_time()[1])
         r.box_state, r.box_seconds = self._time_the_stop(r, count)
@@ -1036,6 +1047,7 @@ class Engine:
                 # A burn off part of a lap wanders by two laps of reach: a
                 # later pit lap waits for a whole one.
                 keep_room=math.inf if est.energy_provisional else self.STOP_ROOM,
+                pit_window=None if timed else est.pit_window,
                 max_save_laps=cfg.fuel_save_max_laps,
                 save_cost=cfg.fuel_save_cost,
             )

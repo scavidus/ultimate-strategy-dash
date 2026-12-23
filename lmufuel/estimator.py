@@ -614,6 +614,9 @@ class Estimate:
     classes: int = 1
     # The pit menu wants the litres to ADD (RaceRoom), not the level.
     menu_adds: bool = False
+    # Seconds until the pit window opens and closes, while an obligatory stop
+    # is still to be made.
+    pit_window: Optional[tuple[float, float]] = None
     # What actually limits this car's stint, and in what unit everything is
     # therefore planned. Hypercar and LMGT3 run to virtual energy; LMP2 and
     # LMP3 have none, and the fuel tank is the limit - so for those the whole
@@ -925,6 +928,9 @@ class Estimator:
         self.refuel = RefuelRateLearner(default_rate=default_refuel_rate)
         self.service = ServiceLearner()
         self.lane = LaneLossLearner()
+        self._stop_served = False           # the obligatory stop, once made
+        self._stop_watched = False          # ...or seen not to be made yet
+        self._axles: set[str] = set()       # tyres changed at the stop under way
         self.clock = ClockMonitor()
         self._laps_at_zero: dict[int, int] = {}
         self._zero_at: Optional[float] = None
@@ -985,6 +991,37 @@ class Estimator:
         self.refuel.new_session()
         self.service.new_session()
         self.lane.new_session()
+        self._stop_served = self._stop_watched = False
+        self._axles.clear()
+
+    @property
+    def obligatory_tyres(self) -> Optional[int]:
+        snap = self.last
+        if snap is None or snap.pit_window is None or self._stop_served:
+            return None
+        return snap.stop_tyres or 2
+
+    def _note_obligatory_stop(self, snap: Snapshot) -> None:
+        """Has the stop been made that the race obliges you to?
+
+        The game's word, or a stop seen inside the window with the tyres it
+        asks for: fuel alone did not count at Zandvoort (23 Dec 2026), where
+        the car went from P23 to last once the flag had fallen. Two tyres
+        when the number is not said. Started after a stop, with the game
+        silent, that stop is taken to have counted.
+        """
+        me = snap.player
+        if me is None or snap.pit_window is None:
+            return
+        if not me.in_pits:
+            self._axles.clear()
+        elif snap.pit_window[0] <= 0 <= snap.pit_window[1]:
+            self._axles.update(snap.axles_in_hand)
+        if (snap.stop_served or 2 * len(self._axles) >= (snap.stop_tyres or 2)
+                or (snap.stop_served is None and not self._stop_watched
+                    and me.stops_completed > 0)):
+            self._stop_served = True
+        self._stop_watched = True
 
     def update(self, snap: Snapshot) -> None:
         # The session clock running backwards, and nothing less: a lap count
@@ -994,6 +1031,7 @@ class Estimator:
                 snap.session_elapsed + NEW_SESSION_REWIND < previous.session_elapsed):
             self._new_session()
         self.last = snap
+        self._note_obligatory_stop(snap)
         for car in snap.cars:
             # A reading of exactly nothing is no reading. The REST API gives
             # an LMP2 a veFraction of 0.0 and, for other cars, often no fuel
@@ -1302,6 +1340,7 @@ class Estimator:
             my_class=me.car_class,
             pace_laps=min(len(t.clean_laps) for t in (my_tr, ld_tr)),
             menu_adds=snap.menu_adds and self._litres_only,
+            pit_window=None if self._stop_served else snap.pit_window,
         )
         # Off the opening lap alone the count is a guess: at Imola it said
         # lap 16 of a race that went 18 (23 Dec 2026).

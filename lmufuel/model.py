@@ -133,6 +133,14 @@ class Snapshot:
     pit_menu_tyres: Optional[int] = None
     # The race obliges everybody to stop once (RaceRoom's pit window).
     must_stop: bool = False
+    # Seconds from now until that window opens and closes; None without one.
+    pit_window: Optional[tuple[float, float]] = None
+    # Has the player made that stop? None when the source does not say.
+    stop_served: Optional[bool] = None
+    # The tyres that stop has to change, 2 or 4; None when not said.
+    stop_tyres: Optional[int] = None
+    # Whose tyres are being changed right now: "front", "rear".
+    axles_in_hand: tuple[str, ...] = ()
     # Nobody else's fuel is served, though every car's stops are (RaceRoom).
     others_fuel_unseen: bool = False
     # The pit menu asks for the litres to ADD, not the level to fill to.
