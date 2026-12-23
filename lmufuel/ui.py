@@ -310,7 +310,7 @@ ON_COLOUR = "#05080c"   # text on a solid coloured pill
 #   yellow = risk exists  the RISKY load; the chance cell above 0%; HOLD
 #   red    = danger       the tank cannot hold the safe load
 #   blue   = strategy     a stop you can save by saving fuel
-#   violet = a figure     in a line of words, about another lap count: the
+#   violet = a figure     in a line of words, about a lap count: the
 #                         seconds under the bar, 27.4 IF EXTRA LAP (the owner,
 #                         23 Dec 2026)
 #   neutral               prose, and states with no lap count to judge
@@ -538,7 +538,7 @@ class Pill(tk.Canvas):
 
 
 class Caption(Canvas):
-    """The words under a tile's number, on one line. A Label but for one
+    """The words under a number, on one line. A Label but for one
     thing: `lit`, the figure in them that is drawn in LIT to stand out."""
 
     EDGE = 3        # what a Label keeps round its text, as the number has
@@ -1009,6 +1009,8 @@ class Overlay(tk.Tk):
             names.pack(side="bottom", anchor="w")
             tag = self._label(names, "", self.f_note, colour, anchor="w")
             tag.pack(side="left")
+            laps = Caption(names, "", self.f_note)      # its figure is lit
+            laps.pack(side="left")
             row = tk.Frame(col, bg=PANEL)
             row.pack(side="bottom", anchor="w", expand=True,
                      pady=self._row_pads())
@@ -1024,9 +1026,9 @@ class Overlay(tk.Tk):
             unit = self._label(units, "%", self.f_note, colour, anchor="w",
                                bd=0, pady=0)
             unit.pack(side="bottom", anchor="w")
-            return col, tag, num, unit, litres
+            return col, tag, laps, num, unit, litres
 
-        (self.col_safe, self.lbl_tag, self.lbl_add,
+        (self.col_safe, self.lbl_tag, self.lbl_fill_laps, self.lbl_add,
          self.lbl_unit, self.lbl_litres) = column(SAFE)
         # What there is to add to one fill, beside its name. Two have no room.
         self.lbl_fill_note = self._label(self.lbl_tag.master, "", self.f_note,
@@ -1034,8 +1036,8 @@ class Overlay(tk.Tk):
         self.lbl_fill_note.pack(side="left")
         self.col_safe.pack(side="left", fill="both", expand=True)
         # Only when the odds of an extra lap are low enough to gamble on.
-        (self.col_risky, self.lbl_tag_risky, self.lbl_add_risky,
-         self.lbl_unit_risky, self.lbl_litres_risky) = column(RISKY)
+        (self.col_risky, self.lbl_tag_risky, self.lbl_laps_risky,
+         self.lbl_add_risky, self.lbl_unit_risky, self.lbl_litres_risky) = column(RISKY)
         self._split_shown = False
 
     def _set_fill(self, fill, e) -> None:
@@ -1048,10 +1050,15 @@ class Overlay(tk.Tk):
             self.lbl_ratio.config(text=ratio.replace("SET ", ""))
         colour = {"risky": RISKY, "bad": BAD, "plain": FG}.get(fill.tone, SAFE)
         self.lbl_tag.config(text=fill.tag, fg=colour)
-        if fill.tag:
-            self.lbl_tag.pack(side="left", before=self.lbl_fill_note)
-        else:
-            self.lbl_tag.pack_forget()      # empty, it still pushed the note
+        for label, words, after in (
+                (self.lbl_fill_laps, fill.laps, self.lbl_fill_note),
+                (self.lbl_tag, fill.tag, self.lbl_fill_laps if fill.laps
+                 else self.lbl_fill_note)):
+            if words:
+                label.pack(side="left", before=after)
+            else:
+                label.pack_forget()         # empty, it still pushed the note
+        self.lbl_fill_laps.say(fill.laps, fill.laps.partition(" ")[0])
         self.lbl_add.config(text=fill_percent(fill.value), fg=colour)
         self.lbl_unit.config(fg=colour)
         split = fill.risky is not None
@@ -1075,10 +1082,18 @@ class Overlay(tk.Tk):
         self._show_split(split)
         if split:
             self.lbl_tag_risky.config(text=fill.risky_tag)
+            self.lbl_laps_risky.say(fill.risky_laps,
+                                    fill.risky_laps.partition(" ")[0])
             self.lbl_add_risky.config(text=fill_percent(fill.risky))
         note = "" if split else fill.note
         self.lbl_fill_note.config(
-            text=f" -  {note}" if fill.tag and note else note)
+            text=f" -  {note}" if (fill.tag or fill.laps) and note else note)
+        # Left out rather than cut off: the console and the title row have it.
+        beside = sum(l.winfo_reqwidth() for l, words in (
+            (self.lbl_tag, fill.tag), (self.lbl_fill_laps, fill.laps),
+            (self.lbl_fill_note, note)) if words)
+        if fill.laps and note and beside > 0.4 * self._window_width() - self._pad(28):
+            self.lbl_fill_note.config(text="")
 
     def _build_tiles(self) -> None:
         """Four things worth a glance, in a row under the timeline: the laps to
@@ -1315,6 +1330,7 @@ class Overlay(tk.Tk):
         self.lbl_tag.config(text="")               # no plan, no fill to name
         self.lbl_add.config(text="--", fg=DIM)
         self.lbl_fill_note.config(text="")
+        self.lbl_fill_laps.say("")
         self.lbl_litres.config(text="")
         self._pill(self.lbl_risk, "", DIM)
         self._set_waiting(status)

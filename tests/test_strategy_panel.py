@@ -17,7 +17,7 @@ from lmufuel.estimator import Estimate, LaneLossLearner
 from lmufuel.learned import KEEP, LearnedStore
 from lmufuel.render import strategy_view
 from lmufuel.strategy import (MAX_SAVE_LAPS_PER_STINT, CarTiming, FuelSettings,
-                              plan_fastest, plan_stop)
+                              _laps_of_fuel_needed, plan_fastest, plan_stop)
 
 SETTINGS = FuelSettings(
     fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0, refuel_rate=2.45,
@@ -1338,6 +1338,61 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertTrue(says(saving).endswith("(SAFE)"))
         saving.strategy.flat_fill = (100.0, 100.0)
         self.assertFalse(says(saving).endswith("(SAFE)"))
+
+    def test_each_fill_says_how_many_laps_it_gives(self):
+        # The owner, 23 Dec 2026: all of them from here, not from the stop on.
+        # RISKY is the likely flag, as the tile has it, and SAFE a lap more.
+        from lmufuel.render import laps_likely_text, laps_text
+        from lmufuel.strategy import laps_on_fill
+        p = next(q for q in (plan(44.3, 2860.0, frac=f / 100)
+                             for f in range(30, 96, 3))
+                 if 0.0 < q.extra_lap_probability <= 0.05)
+        app = self.show(p, estimate())
+        self.assertTrue(app.col_risky.winfo_manager())
+        self.assertEqual(app.lbl_laps_risky.cget("text"),
+                         f"{laps_likely_text(p)} LAPS")
+        self.assertEqual(app.lbl_fill_laps.cget("text"),
+                         f"{laps_text(p, p.laps_to_flag + 1)} LAPS")
+        # The figures stand out, the word does not.
+        from lmufuel.ui import LIT
+        for c, n in ((app.lbl_laps_risky, laps_likely_text(p)),
+                     (app.lbl_fill_laps, laps_text(p, p.laps_to_flag + 1))):
+            self.assertEqual([c.itemcget(i, "text") for i in c.find_all()
+                              if c.itemcget(i, "fill") == LIT], [n])
+        # In from the fill to the laps, the way the fill was worked out.
+        need = lambda n, at: _laps_of_fuel_needed(at + n, at, SETTINGS)
+        for n in (1, 2, 13, 30):
+            level = (need(n, 5) * SETTINGS.fuel_per_lap + SETTINGS.reserve)
+            self.assertEqual(laps_on_fill(level, 5, SETTINGS), n)
+            self.assertEqual(laps_on_fill(level - 0.01, 5, SETTINGS), n - 1)
+        self.assertEqual(laps_on_fill(0.0, 5, SETTINGS), 0)
+        # No plan, no laps.
+        app._blank("waiting")
+        self.assertEqual(app.lbl_fill_laps.cget("text"), "")
+
+    def test_the_laps_of_a_fill_stay_inside_its_column(self):
+        from lmufuel.render import Fill
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        app._set_fill(Fill("then fill to", "safe", 100.0, "safe", "risky", 97.0,
+                           laps="188.4 laps", risky_laps="187.4 laps"),
+                      estimate(last=3.0))
+        app.update()
+        for label, col in ((app.lbl_fill_laps, app.col_safe),
+                           (app.lbl_laps_risky, app.col_risky)):
+            self.assertGreaterEqual(label.winfo_width(), label.winfo_reqwidth())
+            self.assertLessEqual(label.winfo_rootx() + label.winfo_width(),
+                                 col.winfo_rootx() + col.winfo_width())
+
+    def test_a_note_too_long_beside_the_laps_is_left_out(self):
+        from lmufuel.render import Fill
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for note, there in (("100% of tank", True),
+                            ("set tank_capacity for litres", False)):
+            app._set_fill(Fill("then fill to", "estimate", 45.0, "plain",
+                               note=note, laps="102.4 laps"), estimate(last=3.0))
+            app.update()
+            self.assertEqual(bool(app.lbl_fill_note.cget("text")), there, note)
+            self.assertIn("102.4", app.lbl_fill_laps.cget("text"))
 
     def test_a_fill_has_its_unit_and_litres_beside_it(self):
         # The owner, 23 Dec 2026: "% VE" stood under a number that said % already.

@@ -376,6 +376,9 @@ class StopPlan:
     # The notes to act on. The rest only say again what the cards show.
     alerts: list[str] = field(default_factory=list)
     strategy: Optional[Strategy] = None
+    # The laps `fill_to` and `fill_to_exact` give, from the stop on.
+    fill_laps: int = 0
+    fill_laps_exact: int = 0
 
 
 @dataclass
@@ -405,6 +408,8 @@ class LastStop:
     fill_to_exact: float       # RISKY: the expected lap count
     is_next: bool              # it is the stop being planned now
     projected: bool            # worked out from further away: will move
+    laps: int = 0              # what each fill gives, from the stop on
+    laps_exact: int = 0
 
 
 @dataclass(frozen=True)
@@ -637,6 +642,18 @@ def _add_for(laps_to_flag: int, laps_before_stop: int, fuel_at_stop: float,
         if add > room + 1e-9:
             add, limited = room, True
     return add, needed, limited
+
+
+def laps_on_fill(level: float, crossing: int, s: FuelSettings) -> int:
+    """How many laps a fill to `level` gives, from the line after the stop at
+    `crossing`: whole laps, with the reserve in hand. 14 for a stop on lap 63
+    that reaches a flag on lap 77."""
+    if s.fuel_per_lap <= 0:
+        return 0
+    # What the stop costs before its first lap: out of the lane to the line.
+    first = _laps_of_fuel_needed(crossing + 1, crossing, s)
+    return max(0, math.floor((level - s.reserve) / s.fuel_per_lap - first
+                             + 1 + 1e-6))
 
 
 # Enough stops for a 24-hour race; a loop guard, not a strategy.
@@ -1308,8 +1325,18 @@ def plan_stop(
                 setattr(strategy, name, replace(
                     it, fill_to=covering(it.crossing, it.fill_to)))
 
+    for name in ("last_stop", "if_now"):
+        it = getattr(strategy, name)
+        if it is not None:
+            setattr(strategy, name, replace(
+                it, laps=laps_on_fill(it.fill_to, it.crossing, settings),
+                laps_exact=laps_on_fill(it.fill_to_exact, it.crossing,
+                                        settings)))
+
     return StopPlan(
         strategy=strategy,
+        fill_laps=laps_on_fill(fill_safe, laps_before_stop, settings),
+        fill_laps_exact=laps_on_fill(fill_level(add), laps_before_stop, settings),
         race_end=race_end,
         laps_to_flag=laps_to_flag,
         laps_before_stop=laps_before_stop,
@@ -1615,5 +1642,6 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
     saving.strategy = replace(sg, options=g.options, best=g.best,
                               now_per_lap=g.now_per_lap, save=g.save,
                               following_save=True, flat_stops=g.stops_left,
-                              flat_fill=(plan.fill_to, plan.fill_to_exact))
+                              flat_fill=(plan.fill_to, plan.fill_to_exact,
+                                         plan.fill_laps))
     return saving

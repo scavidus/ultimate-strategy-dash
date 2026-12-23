@@ -240,6 +240,7 @@ def reading_it(pdf: Pdf) -> None:
 
     pdf.subheading("SAFE and RISKY")
     pdf.para(
+        "Beside each stands how many laps from now it gets you. "
         "SAFE covers one more lap than expected. RISKY covers exactly the "
         "expected count and nothing more. Both are shown only while the chance "
         "of that extra lap is 5% or less, which is when the gamble is a real "

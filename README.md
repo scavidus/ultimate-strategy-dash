@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.3.2.** What changed in each version:
+**Version 8.4.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -313,6 +313,8 @@ trades one for the other on your behalf.
 At low odds the gamble is a legitimate call, though, so **up to a 5% chance
 the overlay shows both levels side by side**: `SAFE` 79 (covers
 the extra lap) and `RISKY` 72 (exact - runs dry if it happens).
+Beside each stands how many laps from now it gets you, the laps up to that
+stop included.
 The safe one is the recommendation; the risky one is there so you can take it
 with your eyes open. Above 5% only the safe level is shown. `split_threshold`
 in the config moves the cut-off.

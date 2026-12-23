@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.4.0 — 2026-12-23
+
+- **SAFE and RISKY say how many laps they get you**: SAFE 27.4 LAPS, RISKY 26.4
+  LAPS. The figures are violet. Counted from now, like the laps to the flag in the tile under it: RISKY is
+  just enough and SAFE has the extra lap in it.
+
 ## 8.3.2 — 2026-12-23
 
 - **SET RATIO stands in the middle of its box**, and the box level with THEN FILL TO:

@@ -81,7 +81,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   915 tests. UI tests need a display and skip without one.
+tests/                   918 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -272,8 +272,8 @@ These were each arrived at the hard way. Do not relax them without asking.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, blue = strategy (a goal that
    depends on saving fuel), neutral = a plain goal or prose. Blue is never used for anything else.
-   Violet (`LIT`) is a figure in a line of words about another lap count: the
-   seconds under the bar, 27.4 IF EXTRA LAP in a tile (`Caption`; the owner, 23 Dec 2026).
+   Violet (`LIT`) is a figure in a line of words about a lap count: the
+   seconds under the bar, 27.4 IF EXTRA LAP in a tile, the laps SAFE and RISKY get you (`Caption`; the owner, 23 Dec 2026).
    The lap-count pill is coloured by its own word (`ui.pill_colour`), never
    by the advice level: SURE green, MAYBE ONE LAP LESS yellow (5% or more of
    one lap fewer; SURE was said over 30% on 16 Dec 2026),
@@ -447,7 +447,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     lap that is, together. A first version named the lap three times and was
     sent back: say a thing once. The fill card (2/5) is the PLANNED stop's
     fill, as big as the goal's number and on its lines, unit and litres small
-    beside each number (the owner, 23 Dec 2026: never a unit twice); a stop now is the second tile. No stop count, no extra-lap %, no
+    beside each number (the owner, 23 Dec 2026: never a unit twice), and beside SAFE and RISKY the laps each
+    gets you FROM NOW, not from the stop (`_fill_laps`; worked out from the level by
+    `laps_on_fill`, so it can never promise more than the fill); a stop now is the second tile. No stop count, no extra-lap %, no
     options. At 1024x600 it needs 539 px. The bar
     holds the bottom edge and is packed before `main`, the only
     thing that expands.

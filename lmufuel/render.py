@@ -266,6 +266,17 @@ class Fill:
     risky_tag: str = ""
     risky: Optional[float] = None
     note: str = ""
+    # How far each fill gets you, beside its name: the laps from here, those
+    # up to the stop included (the owner, 23 Dec 2026), so that it compares
+    # with the laps to the flag.
+    laps: str = ""
+    risky_laps: str = ""
+
+
+def _fill_laps(plan, crossing: int, after: int) -> str:
+    """The laps from here on a fill that gives `after` of them after a stop at
+    `crossing`."""
+    return with_laps(laps_text(plan, crossing + after)) if after > 0 else ""
 
 
 def fill_beside(level: Optional[float], est) -> str:
@@ -295,7 +306,8 @@ def _fill_note(level: Optional[float], est) -> str:
     beside the number and there is nothing left to say."""
     if getattr(est, "uses_energy", True):
         return ""
-    return fill_second_line(level, est) or ""
+    # Short: the laps stand on the same line.
+    return (fill_second_line(level, est) or "").replace("of the tank", "of tank")
 
 
 def fill_view(plan, est, tip, in_pits: bool = False,
@@ -304,7 +316,9 @@ def fill_view(plan, est, tip, in_pits: bool = False,
     if tip.to_finish and not in_pits:
         if g is not None and g.only_if_saving and g.flat_fill:
             return Fill("if you stop anyway", "safe", g.flat_fill[0],
-                        note=_fill_note(g.flat_fill[0], est))
+                        note=_fill_note(g.flat_fill[0], est),
+                        laps=_fill_laps(plan, plan.laps_before_stop,
+                                        sum(g.flat_fill[2:])))
         return Fill("need to finish", "likely" if tip.split else "",
                     tip.take, "safe", "if extra lap" if tip.split else "",
                     tip.risky if tip.split else None,
@@ -321,22 +335,30 @@ def fill_view(plan, est, tip, in_pits: bool = False,
         split = tip.split and not in_pits
         return Fill("fill to", tag, value, tone, "risky" if split else "",
                     tip.risky if split else None,
-                    _fill_note(value, est))
+                    _fill_note(value, est),
+                    _fill_laps(plan, plan.laps_before_stop, plan.fill_laps),
+                    _fill_laps(plan, plan.laps_before_stop,
+                               plan.fill_laps_exact) if split else "")
     if g.stops_left > 1:
         # The next stop is a full tank; the one that decides is the last.
         return Fill("then fill to", "", plan.fill_to, "safe",
                     note=f"last stop: {fill_percent(last.fill_to)} "
                          f"on lap {lap_number(est, last.crossing)}")
     note = _fill_note(last.fill_to, est)
+    laps = _fill_laps(plan, last.crossing, last.laps)
     if not plan.distribution_available:
-        return Fill("then fill to", "estimate", last.fill_to, "plain", note=note)
+        return Fill("then fill to", "estimate", last.fill_to, "plain", note=note,
+                    laps=laps)
     if plan.recommended_limited and not plan.waiting_covers:
-        return Fill("then fill to", "max", last.fill_to, "bad", note=note)
+        return Fill("then fill to", "max", last.fill_to, "bad", note=note,
+                    laps=laps)
     split = (0.0 < plan.extra_lap_probability <= split_threshold + 1e-9
              and fill_percent(last.fill_to) != fill_percent(last.fill_to_exact))
     return Fill("then fill to", "safe", last.fill_to, "safe",
                 "risky" if split else "",
-                last.fill_to_exact if split else None, note)
+                last.fill_to_exact if split else None, note, laps,
+                _fill_laps(plan, last.crossing, last.laps_exact)
+                if split else "")
 
 
 def save_title(g) -> str:
