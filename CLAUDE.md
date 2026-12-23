@@ -81,7 +81,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                   914 tests. UI tests need a display and skip without one.
+tests/                   915 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -299,7 +299,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    everywhere"): the same gap from a bar to what stands at either end, the same
    margin outside, one inset in all panels. Measure the pixels of a screenshot,
    not the paddings: type and marks bring blanks of their own. The same up and down: words in a box
-   are centred by their capitals (`caps_drop`), not by their line. The burn is a
+   are centred by their capitals (`caps_top`), not by their line. The burn is a
    small gauge in the goal's top right corner, level with the title, so titles
    stay short enough to end before it (`_draw_gauge`, 8.0.0): last lap, difference
    and a short line; its target is the goal's note. Its state pills are gone

@@ -467,11 +467,11 @@ class Box(tk.Frame):
         super().__init__(master, bg=fill, highlightthickness=0, **kw)
 
 
-def caps_drop(f) -> float:
-    """How far capitals and digits sit under the middle of their line of
-    type, which is blanker above than below. Take it off to centre them."""
-    return (f.metrics("ascent") - Overlay._cap_height(f) / 2
-            - f.metrics("linespace") / 2)
+def caps_top(f, mid: float) -> int:
+    """Where a line of type starts (anchor "n") for its capitals and digits to
+    have their middle on `mid`. A whole pixel, worked out here: left to Tk, the
+    halves were rounded down and words stood a pixel low in their box."""
+    return round(mid + Overlay._cap_height(f) / 2) - f.metrics("ascent")
 
 
 class Pill(tk.Canvas):
@@ -519,20 +519,22 @@ class Pill(tk.Canvas):
     def _draw(self) -> None:
         self.delete("all")
         h = self._font.metrics("linespace") + 2 * self._pady
+        # As much over the capitals as under them, to the pixel.
+        h += (h - Overlay._cap_height(self._font)) % 2
         if not self._text:
             super().configure(width=1, height=h)
             return
         w = self._font.measure(self._text) + 2 * self._padx
-        y = h / 2 - caps_drop(self._font)
+        y = caps_top(self._font, h / 2)
         if self._quiet and self._bg != BAD:
             super().configure(width=w, height=h)
             self.create_text(w / 2, y, text=self._text, font=self._font,
-                             fill=self._bg)
+                             fill=self._bg, anchor="n")
             return
         super().configure(width=w, height=h)
         self.create_rectangle(0, 0, w, h, fill=self._bg, outline="")
         self.create_text(w / 2, y, text=self._text, font=self._font,
-                         fill=self._fg)
+                         fill=self._fg, anchor="n")
 
 
 class Caption(Canvas):
@@ -656,6 +658,10 @@ class Overlay(tk.Tk):
         self.f_mark = font(num, 21)           # "26.4 LAPS" on the bar's marker
         self.f_pill = font(num, 16)
         self.f_pin = font(num, 18)            # PIT in a pit pin
+        if self._cap_height(self.f_pin) % 2:
+            # Its box is an even number of pixels high: so is the word, or it
+            # could not stand in the middle.
+            self.f_pin.config(size=self.f_pin.cget("size") + 1)
         self.f_small = font(txt, 12)          # a warning: a sentence
 
         self._build()
@@ -983,10 +989,15 @@ class Overlay(tk.Tk):
         self.lbl_context.pack(side="top", anchor="w")
         # The ratio to set, beside the fill: both are set in the pit menu for
         # that stop (the owner, 23 Dec 2026; it was in the title bar).
-        self.lbl_ratio = Pill(body, "", FG, self.f_pill, under=PANEL)
-        self.lbl_ratio.place(relx=1.0, x=self._pad(8) - self._pad(20),
-                             y=self.lbl_context.winfo_reqheight() // 2,
-                             anchor="e")
+        # On the panel, not in `body`, which would cut off its top.
+        self.lbl_ratio = Pill(self.fill_card, "", FG, self.f_pill, under=PANEL)
+        # Its middle on the middle of the title's capitals.
+        f = self.f_title
+        middle = (self._pad(14) + self.lbl_context.winfo_reqheight()
+                  - f.metrics("descent") - self._cap_height(f) / 2)
+        self.lbl_ratio.place(relx=1.0, x=-self._pad(20),
+                             y=math.floor(middle - self.lbl_ratio.winfo_reqheight() / 2),
+                             anchor="ne")
         cols = tk.Frame(body, bg=PANEL)
         cols.pack(side="bottom", fill="both", expand=True)
 
@@ -1595,8 +1606,10 @@ class Overlay(tk.Tk):
             c.create_rectangle(x - rx, mid - r, x + rx, mid + r, fill=colour,
                                outline=BG, width=max(2, int(3 * s)),
                                tags="pin")
-            c.create_text(x, mid - caps_drop(self.f_pin), text="PIT", fill=ON_COLOUR,
-                          font=self.f_pin, tags="pin_text")
+            # A P has a blank before it and a T has none after it.
+            c.create_text(x - 0.1 * self._cap_height(self.f_pin),
+                          caps_top(self.f_pin, mid), text="PIT", fill=ON_COLOUR,
+                          font=self.f_pin, anchor="n", tags="pin_text")
             write_lap(name_at[i], str(lap_number(e, k)),
                       # The window's last lap, in the window's colour.
                       SAFE if window is not None and k == window[1]
@@ -1771,8 +1784,8 @@ class Overlay(tk.Tk):
         # The laps you are expected to run, on the marker itself. The
         # words under the bar's ends give the seconds only: -1 LAP and +1 LAP
         # stand over them (the owner, 23 Dec 2026).
-        c.create_text(x, mid - caps_drop(self.f_mark), text=here, fill=BG,
-                      font=self.f_mark,
+        c.create_text(x, caps_top(self.f_mark, mid), text=here, fill=BG,
+                      font=self.f_mark, anchor="n",
                       tags="likely")
         y = self._bar_foot()
         # Practice and qualifying have no leader: it is your own pace, over

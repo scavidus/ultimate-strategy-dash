@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.3.2 — 2026-12-23
+
+- **SET RATIO stands in the middle of its box**, and the box level with THEN FILL TO:
+  the words were a pixel low and the box two. The same for PIT on the timeline.
+
 ## 8.3.1 — 2026-12-23
 
 - **MIT licence**: anyone may use, change and share the dash.

@@ -967,11 +967,16 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # Beside the fill, clear of its title, on one line with it.
         app.update()
         pill, title = app.lbl_ratio, app.lbl_context
-        self.assertGreater(pill.winfo_x(), title.winfo_x() + title.winfo_width())
-        self.assertGreaterEqual(pill.winfo_y(), -2)
-        self.assertAlmostEqual(pill.winfo_y() + pill.winfo_height() / 2,
-                               title.winfo_y() + title.winfo_height() / 2,
-                               delta=3)
+        self.assertGreater(pill.winfo_rootx(),
+                           title.winfo_rootx() + title.winfo_width())
+        # Whole: a pixel of its top was cut off once.
+        self.assertGreaterEqual(pill.winfo_y(), 0)
+        # The box's middle is the middle of the title's capitals.
+        f = app.f_title
+        capitals = (title.winfo_rooty() + title.winfo_height()
+                    - f.metrics("descent") - app._cap_height(f) / 2)
+        self.assertAlmostEqual(pill.winfo_rooty() + pill.winfo_height() / 2,
+                               capitals, delta=1)
         e = both(menu=1.00, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
         app = self.show(p, e)
         self.assertEqual(app.lbl_ratio.cget("text"), "")
@@ -1400,7 +1405,17 @@ class TestTheWindowShowsIt(unittest.TestCase):
             base = pill.bbox(word)[1] + f.metrics("ascent")
             over = base - app._cap_height(f)
             under = int(pill.cget("height")) - base
-            self.assertAlmostEqual(over, under, delta=2, msg=text)
+            # To the pixel: SET RATIO 0.99 stood one low and it showed.
+            self.assertEqual(over, under, msg=text)
+
+    def test_the_words_on_the_two_bars_stand_in_the_middle_of_their_box(self):
+        app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
+        for c, tag, box, f in ((app.timeline, "pin_text", "pin", app.f_pin),
+                               (app.canvas, "likely", "you", app.f_mark)):
+            top, bottom = c.coords(box)[1::2]
+            base = c.bbox(tag)[1] + f.metrics("ascent")
+            self.assertAlmostEqual(base - app._cap_height(f) - top,
+                                   bottom - base, delta=1, msg=tag)
 
     def test_a_pill_is_drawn_and_still_answers_like_a_label(self):
         from lmufuel.ui import ON_COLOUR, STRAT, Pill
