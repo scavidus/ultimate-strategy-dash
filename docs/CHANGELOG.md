@@ -10,6 +10,29 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.12.0 — 2026-12-24
+
+- **On the last stint the burn says what to aim for**, so that you do not carry
+  fuel over the line that you could have used: AIM FOR 3.21 A LAP. While an extra
+  lap could still come, there is enough left for it. Once the lap count is
+  certain (no extra lap even if you get 4% quicker) it takes you to the line with
+  1% left. Not in the wet, and with far more than you can burn it still says
+  FUEL TO SPARE. In simulated races 3.9 %VE was left at the line instead of 5.5.
+- **The last fill looks at your class too.** It is for your hardest five laps
+  plus 4%, or for what the thirstiest tenth of your class burns if that is more.
+  On burn alone, your own laps were not enough in 20 of 3,066 real last stints;
+  with the class it is 2, both stints of three laps or fewer. It costs about
+  0.1 s a race. RaceRoom does not give the others' fuel, so there it stays
+  with your own laps.
+- Checked against more real races, now with cars without virtual energy (LMP2,
+  LMP3, GTE) as well.
+- **One name everywhere.** The command is `python -m usd`, the settings folder
+  `%APPDATA%\usd` and the race logs `usd-*.jsonl`. Run `make-shortcut.bat` once
+  more for the new shortcuts, and copy settings from an earlier version over.
+- **Le Mans Ultimate and RaceRoom are equals in the README, the quick start and
+  the manual**, side by side with what each game does and does not give.
+- **discover.bat checks RaceRoom too.** It only looked for Le Mans Ultimate.
+
 ## 8.11.0 — 2026-12-24
 
 How to drive each stint, on the timeline:
@@ -197,7 +220,7 @@ After the first RaceRoom race with a stop:
   display, and after that where they left it. It used to fill the smallest display,
   which on two ordinary monitors covered one of them.
 - **A separate dash screen is now a setting**: `"screen": "smallest"` in
-  `%APPDATA%\lmufuel\config.json`. That was the default before.
+  `%APPDATA%\usd\config.json`. That was the default before.
 - **A window left on a monitor that is gone** comes back to the main one.
 
 ## 8.2.0 — 2026-12-23
@@ -206,7 +229,7 @@ After the first RaceRoom race with a stop:
   `make-shortcut.bat` puts Ultimate Strategy Dash on the desktop and in the Start
   menu. `run.bat` works too; its terminal closes again at once.
 - **An error is no longer lost with the terminal**: the dash says so in a box, and
-  the details are in `%APPDATA%\lmufuel\app.log`.
+  the details are in `%APPDATA%\usd\app.log`.
 - **The second tile says VE IF YOU STOP NOW (SAFE)**: that number covers an extra
   lap, as SAFE in the fill panel does. Without (SAFE) it does not: another stop
   follows, the tank is too small, or the lap count is still an estimate.
@@ -731,10 +754,8 @@ From going over the whole screen as a solo endurance driver:
 A new name and a tidier look. Nothing shown has changed meaning, and the
 big numbers are the size they were.
 
-- The project is now **Ultimate Strategy Dash** (it was LMU Fuel): window
-  title, manual, changelog and their PDF file names. The command
-  (`python -m lmufuel`) and the settings folder (`%APPDATA%\lmufuel`) keep
-  their names, so settings, learned pit times and race logs carry over.
+- The project is now **Ultimate Strategy Dash**: window title, manual,
+  changelog and their PDF file names.
 
 - Fewer boxes: only the two big cards keep a border. The tiles, the advice
   band and EXTRA LAP are a lighter fill - light enough to show on the dash
@@ -792,7 +813,7 @@ From a logic sweep of the display: every part of it now tells the same story.
   the pill, LAPS TO FLAG and the bar's marker.
 - With no stop left the three strategy cells are hidden; a save that takes
   no stop away is greyed, so the real choice stands out.
-- The title bar no longer says LMU FUEL: the lap-count pill takes the
+- The title bar no longer says the app's name: the lap-count pill takes the
   corner. The window title still names the app and version.
 - The burn gauge no longer prints UNDER and OVER: green left of the line is
   under, red right of it is over.

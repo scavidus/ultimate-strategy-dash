@@ -9,9 +9,9 @@ if not defined PYCMD (
     exit /b 1
 )
 if "%~1"=="" (
-    start "" %PYWCMD% -m lmufuel
+    start "" %PYWCMD% -m usd
     exit /b 0
 )
-%PYCMD% -m lmufuel %*
+%PYCMD% -m usd %*
 if errorlevel 1 pause
 endlocal

@@ -8,16 +8,17 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from dataclasses import replace
 from types import SimpleNamespace
 
 from tools.testscreen import corner
-from lmufuel.app import Engine, Readout, resolve_pit_lane
-from lmufuel.config import Config
-from lmufuel.estimator import Estimate, LaneLossLearner
-from lmufuel.learned import KEEP, LearnedStore
-from lmufuel.render import strategy_view
-from lmufuel.strategy import (MAX_SAVE_LAPS_PER_STINT, CarTiming, FuelSettings,
+from usd.app import Engine, Readout, resolve_pit_lane
+from usd.config import Config
+from usd.estimator import Estimate, LaneLossLearner
+from usd.learned import KEEP, LearnedStore
+from usd.render import strategy_view
+from usd.strategy import (MAX_SAVE_LAPS_PER_STINT, CarTiming, FuelSettings,
                               _laps_of_fuel_needed, plan_fastest, plan_stop)
 
 SETTINGS = FuelSettings(
@@ -502,7 +503,7 @@ class TestPlanHeldInThePits(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "needs a display")
 class TestTheWindowShowsIt(unittest.TestCase):
     def setUp(self):
-        from lmufuel.ui import Overlay
+        from usd.ui import Overlay
         self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
         self.app.geometry("1280x720" + corner())
         self.app.update()
@@ -535,7 +536,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 if c.type(i) == "text"]
 
     def test_a_save_is_lit_in_blue_and_names_the_lap(self):
-        from lmufuel.ui import STRAT
+        from usd.ui import STRAT
         p = fastest(96.0, 7100.0)
         app = self.show(p, estimate(laps_done=4, burn_ratio=0.97, menu_ratio=0.99))
         k = p.strategy.stop_laps[0]
@@ -613,9 +614,9 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_nothing_is_cut_off_on_the_dash(self):
         from tkinter import font as tkfont
-        from lmufuel.config import Config
-        from lmufuel.render import Fill, Goal
-        from lmufuel.ui import Overlay
+        from usd.config import Config
+        from usd.render import Fill, Goal
+        from usd.ui import Overlay
         self.app.destroy()
         cfg = Config(log_races=False)
         cfg.window_w, cfg.window_h = 1024, 600
@@ -669,8 +670,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 pit_lane_fuel=0.3), **kw)
 
     def test_an_open_window_does_not_move_the_planned_stop(self):
-        from lmufuel.render import fill_percent
-        from lmufuel.ui import RISKY
+        from usd.render import fill_percent
+        from usd.ui import RISKY
         p = self.window()
         self.assertTrue(p.is_last_stop)
         k = p.latest_possible_stop
@@ -692,14 +693,14 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertFalse([n for n in p.notes if "safety lap" in n])
 
     def test_the_last_lap_of_the_window_is_the_stop(self):
-        from lmufuel.render import goal_view
+        from usd.render import goal_view
         p = self.window(energy=4.5, frac=0.2, remaining=1900.0)
         self.assertEqual(p.latest_possible_stop, 1)
         self.assertTrue(p.strategy.last_stop.is_next)
         self.assertEqual(goal_view(p, estimate()).text, "pit this lap")
 
     def test_a_lap_you_set_yourself_is_the_planned_one(self):
-        from lmufuel.render import goal_view
+        from usd.render import goal_view
         p = self.window(laps_before_stop=4)
         self.assertEqual(p.strategy.stop_laps, (4,))
         self.assertEqual(goal_view(p, estimate(laps_done=16)).lap, "lap 20")
@@ -740,7 +741,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.tile_stay[1].cget("text"), "VE IF YOU STOP LAP 7")
 
     def test_the_last_lap_over_the_target_reads_red_and_up(self):
-        from lmufuel.ui import BAD, UP
+        from usd.ui import BAD, UP
         p = plan(96.0, 7100.0)
         target = p.strategy.save.target_per_lap
         app = self.show(p, estimate(last=target + 0.08))
@@ -751,7 +752,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.gauge.itemcget(figure, "fill"), BAD)
 
     def test_the_last_lap_under_the_target_reads_green_and_down(self):
-        from lmufuel.ui import DOWN, GOOD
+        from usd.ui import DOWN, GOOD
         p = plan(96.0, 7100.0)
         target = p.strategy.save.target_per_lap
         app = self.show(p, estimate(last=target - 0.05))
@@ -770,7 +771,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_over_the_plan_with_a_stop_to_fill_is_only_a_warning(self):
         # Over the burn the plan assumes costs fuel at the stop, not a stop.
-        from lmufuel.ui import RISKY
+        from usd.ui import RISKY
         p = plan(96.0, 7600.0)
         self.assertEqual(p.strategy.target_per_lap[1], "plan")
         app = self.show(p, estimate(last=3.3))
@@ -799,8 +800,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertLessEqual(c.bbox(item)[2], c.winfo_width())
 
     def test_the_stop_being_made_shows_its_own_fill(self):
-        from lmufuel.render import fill_percent
-        from lmufuel.ui import SAFE
+        from usd.render import fill_percent
+        from usd.ui import SAFE
         p = plan(44.3, 2860.0, frac=0.6).made_now()
         app = self.show(p)
         self.assertEqual(app.lbl_context.cget("text"), "FILL TO")
@@ -808,7 +809,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_add.cget("fg"), SAFE)
 
     def test_with_more_stops_the_last_one_is_in_the_note(self):
-        from lmufuel.render import fill_percent
+        from usd.render import fill_percent
         p = plan(36.7, 6400.0, frac=0.5)
         app = self.show(p)
         last = p.strategy.last_stop
@@ -829,7 +830,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertFalse(app.col_risky.winfo_manager())
 
     def test_no_stop_left_says_what_there_is_to_spare(self):
-        from lmufuel.ui import SAFE
+        from usd.ui import SAFE
         app = self.show(plan(60.0, 1800.0))
         self.assertEqual(app.lbl_goal.cget("text"), "NO STOP - TO THE FLAG")
         self.assertEqual(app.lbl_goal_num.cget("fg"), SAFE)
@@ -854,7 +855,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertFalse(c.find_withtag("later"))
 
     def test_the_bar_marker_takes_the_pill_colour(self):
-        from lmufuel.ui import pill_colour
+        from usd.ui import pill_colour
         p = plan(44.3, 2860.0, frac=0.6)
         self.assertTrue(p.distribution_available)
         app = self.show(p)
@@ -863,8 +864,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.canvas.itemcget(you[0], "fill"), pill_colour(p))
 
     def test_a_save_that_removes_the_last_stop_is_blue_and_conditional(self):
-        from lmufuel.render import fill_percent
-        from lmufuel.ui import STRAT
+        from usd.render import fill_percent
+        from usd.ui import STRAT
         flat, p = plan(60.0, 2080.0), fastest(60.0, 2080.0)
         app = self.show(p)
         self.assertEqual(app.lbl_goal.cget("text"), "NO STOP IF YOU SAVE")
@@ -876,7 +877,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_the_last_stint_gauge_marks_the_most_the_finish_allows(self):
         # It was grey, around your own average: nothing to drive to. Now
         # the line is the limit, so the zones mean something again.
-        from lmufuel.ui import ZONE_BAD, ZONE_GOOD
+        from usd.ui import ZONE_BAD, ZONE_GOOD
         p = plan(96.0, 1500.0)
         g = p.strategy
         self.assertEqual(g.stops_left, 0)
@@ -897,8 +898,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_goal_note.cget("text"), "FUEL TO SPARE")
 
     def test_burning_too_much_to_finish_is_called_out_in_red(self):
-        from lmufuel.render import burn_too_high
-        from lmufuel.ui import BAD
+        from usd.render import burn_too_high
+        from usd.ui import BAD
         p = plan(96.0, 1500.0)
         limit = p.strategy.limit_per_lap
         e = estimate(laps_done=20, last=limit * 1.1)
@@ -944,7 +945,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_the_small_gauge_is_level_with_the_title(self):
         # The owner, 23 Dec 2026: in the top right, and every title ends before it.
-        from lmufuel.render import Goal
+        from usd.render import Goal
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for title in ("save fuel to the flag", "no stop - to the flag",
                       "no stop if you save", "in the pits - stop takes",
@@ -957,7 +958,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
             self.assertLess(abs(t.winfo_rooty() - g.winfo_rooty()), 12)
 
     def test_the_small_gauge_covers_nothing_in_the_goal(self):
-        from lmufuel.render import Goal
+        from usd.render import Goal
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for goal in (Goal("SAVE FUEL TO THE FLAG", number="102.4",
                           unit="LAPS", lap="LAP 812", note="X"),
@@ -994,7 +995,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                          f"\u25b2 {3.2 - target * ratio:.2f}")
 
     def test_the_ratio_pill_says_what_to_raise_it_to(self):
-        from lmufuel.ui import FG, WARN
+        from usd.ui import FG, WARN
         p = plan(96.0, 7100.0)
         e = both(menu=0.95, e_lap=3.1, f_lap=3.1 * 0.984, burn_ratio=0.98)
         app = self.show(p, e)
@@ -1142,7 +1143,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                     a, b = c.bbox("likely"), c.bbox("you")
                     self.assertGreater(a[0], b[0])
                     self.assertLess(a[2], b[2])
-        from lmufuel.render import with_laps
+        from usd.render import with_laps
         self.assertEqual([with_laps(n) for n in ("1.0", "0.9", "11.0")],
                          ["1.0 lap", "0.9 laps", "11.0 laps"])
 
@@ -1178,7 +1179,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         return c, green, [c.itemcget(i, "text") for i in c.find_withtag("window_lap")]
 
     def test_the_pit_window_is_green_with_its_laps(self):
-        from lmufuel.ui import SAFE
+        from usd.ui import SAFE
         p = plan(60.0, 4000.0)
         first, last = p.strategy.window
         c, green, opens = self.window_on(p)
@@ -1225,7 +1226,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_the_tint_is_on_the_cards_and_tiles_and_nothing_has_an_edge(self):
         """The Quiet look (the owner, 23 Dec 2026): the goal, the fill and the
         four tiles are panels; the bars sit on the window."""
-        from lmufuel.ui import BG, PANEL
+        from usd.ui import BG, PANEL
         app = self.show(plan(96.0, 7100.0), estimate(laps_done=4))
         tiles = [t[0].master.master for t in (app.tile_laps, app.tile_stay,
                                               app.tile_tyres, app.tile_repair)]
@@ -1274,8 +1275,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_the_bars_never_move_whatever_stands_round_them(self):
         # The owner, 23 Dec 2026. A warning pushed them up by 31 px, a number in
         # smaller type by 3, and the flag's lap moved the timeline's end by 48.
-        from lmufuel.render import Goal
-        from lmufuel.ui import BAD, GOOD, RISKY, WARN
+        from usd.render import Goal
+        from usd.ui import BAD, GOOD, RISKY, WARN
         first = None
         two = plan(44.3, 2860.0)
         two.or_laps = two.laps_to_flag + 1
@@ -1311,7 +1312,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_the_lap_count_is_words_until_it_is_red(self):
         """Only the words, not a solid pill - but red asks for something."""
-        from lmufuel.ui import BAD, RISKY
+        from usd.ui import BAD, RISKY
         app = self.show(plan(96.0, 7100.0))
         pill = app.lbl_risk
         for colour, solid in ((RISKY, 0), (BAD, 1)):
@@ -1342,7 +1343,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_now_is_a_car_as_high_as_the_flag(self):
         # The owner, 23 Dec 2026: a bit wider than the chequer, the same height.
-        from lmufuel.ui import CAR
+        from usd.ui import CAR
         self.assertEqual({len(row) for row in CAR}, {len(CAR[0])})
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         app.update()
@@ -1378,8 +1379,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
     def test_each_fill_says_how_many_laps_it_gives(self):
         # The owner, 23 Dec 2026: all of them from here, not from the stop on.
         # RISKY is the likely flag, as the tile has it, and SAFE a lap more.
-        from lmufuel.render import laps_likely_text, laps_text
-        from lmufuel.strategy import laps_on_fill
+        from usd.render import laps_likely_text, laps_text
+        from usd.strategy import laps_on_fill
         p = next(q for q in (plan(44.3, 2860.0, frac=f / 100)
                              for f in range(30, 96, 3))
                  if 0.0 < q.extra_lap_probability <= 0.05)
@@ -1390,7 +1391,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_fill_laps.cget("text"),
                          f"{laps_text(p, p.laps_to_flag + 1)} LAPS")
         # The figures stand out, the word does not.
-        from lmufuel.ui import LIT
+        from usd.ui import LIT
         for c, n in ((app.lbl_laps_risky, laps_likely_text(p)),
                      (app.lbl_fill_laps, laps_text(p, p.laps_to_flag + 1))):
             self.assertEqual([c.itemcget(i, "text") for i in c.find_all()
@@ -1407,7 +1408,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(app.lbl_fill_laps.cget("text"), "")
 
     def test_the_laps_of_a_fill_stay_inside_its_column(self):
-        from lmufuel.render import Fill
+        from usd.render import Fill
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         app._set_fill(Fill("then fill to", "safe", 100.0, "safe", "risky", 97.0,
                            laps="188.4 laps", risky_laps="187.4 laps"),
@@ -1420,7 +1421,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                                  col.winfo_rootx() + col.winfo_width())
 
     def test_a_note_too_long_beside_the_laps_is_left_out(self):
-        from lmufuel.render import Fill
+        from usd.render import Fill
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for note, there in (("100% of tank", True),
                             ("set tank_capacity for litres", False)):
@@ -1432,7 +1433,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_a_fill_has_its_unit_and_litres_beside_it(self):
         # The owner, 23 Dec 2026: "% VE" stood under a number that said % already.
-        from lmufuel.render import Fill
+        from usd.render import Fill
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         e = estimate(last=3.0)
         for value, risky in ((45.0, 42.0), (100.0, 97.0), (100.0, None)):
@@ -1485,7 +1486,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
 
     def test_words_stand_in_the_middle_of_their_box(self):
         # The owner, 23 Dec 2026: EXTRA LAP POSSIBLE looked low in its box.
-        from lmufuel.ui import BAD, RISKY
+        from usd.ui import BAD, RISKY
         app = self.show(plan(44.3, 2860.0), estimate(last=3.0))
         for pill, text, colour in ((app.lbl_risk, "EXTRA LAP POSSIBLE", BAD),
                                    (app.lbl_ratio, "SET RATIO 0.99", RISKY)):
@@ -1509,7 +1510,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                                    bottom - base, delta=1, msg=tag)
 
     def test_a_pill_is_drawn_and_still_answers_like_a_label(self):
-        from lmufuel.ui import ON_COLOUR, STRAT, Pill
+        from usd.ui import ON_COLOUR, STRAT, Pill
         app = self.show(fastest(96.0, 7100.0), estimate(laps_done=4))
         pill = app.lbl_ratio
         app._pill(pill, "A STATE", STRAT)
@@ -1550,29 +1551,29 @@ class TestActualRatio(unittest.TestCase):
     """The ratio the car runs at, never the pit menu's when there is better."""
 
     def test_the_api_figures_come_first(self):
-        from lmufuel.energy import actual_ratio
+        from usd.energy import actual_ratio
         self.assertEqual(actual_ratio(0.98, 3.0, 3.1, 0.83), (0.98, "api"))
 
     def test_then_what_was_burnt_lap_by_lap(self):
-        from lmufuel.energy import actual_ratio
+        from usd.energy import actual_ratio
         r, src = actual_ratio(None, 3.0, 3.1, 0.83)
         self.assertEqual(src, "burn")
         self.assertAlmostEqual(r, 3.0 / 3.1)
 
     def test_the_menu_only_as_a_last_resort(self):
-        from lmufuel.energy import actual_ratio
+        from usd.energy import actual_ratio
         self.assertEqual(actual_ratio(None, None, None, 0.83), (0.83, "menu"))
         self.assertEqual(actual_ratio(None, None, None, None), (None, "unset"))
 
     def test_nonsense_is_not_a_ratio(self):
-        from lmufuel.energy import actual_ratio
+        from usd.energy import actual_ratio
         self.assertEqual(actual_ratio(5.0, 30.0, 3.0, 0.83), (0.83, "menu"))
 
     def test_it_reaches_the_estimate_from_the_game(self):
         # Litres and VE reported live, the menu saying something else: the
         # car's own figure wins, and the menu's is kept to compare.
-        from lmufuel.estimator import Estimator
-        from lmufuel.sources.sim import SimSource
+        from usd.estimator import Estimator
+        from usd.sources.sim import SimSource
         src = SimSource(fuel_ratio=0.83)
         est = Estimator()
         for _ in range(40):
@@ -1585,7 +1586,7 @@ class TestActualRatio(unittest.TestCase):
         self.assertEqual(e.menu_ratio, 0.95)
 
     def test_the_screen_shows_the_measured_ratio_only(self):
-        from lmufuel.render import ratio_view
+        from usd.render import ratio_view
         self.assertEqual(ratio_view(estimate(burn_ratio=0.97, menu_ratio=0.83)),
                          ("0.97", "API"))
         self.assertEqual(ratio_view(estimate(burn_ratio=0.96, burn_from="burn")),
@@ -1632,7 +1633,7 @@ class TestLastLapBurn(unittest.TestCase):
         return SimpleNamespace(laps_completed=laps, in_pits=in_pits)
 
     def test_it_is_the_lap_just_completed(self):
-        from lmufuel.estimator import ConsumptionTracker
+        from usd.estimator import ConsumptionTracker
         t = ConsumptionTracker()
         t.update(self.car(1), 90.0)       # joined mid-lap: baseline only
         t.update(self.car(2), 87.0)       # first crossing: baseline
@@ -1643,7 +1644,7 @@ class TestLastLapBurn(unittest.TestCase):
         self.assertAlmostEqual(t.last_burn, 3.5)
 
     def test_a_lap_through_the_pits_has_none(self):
-        from lmufuel.estimator import ConsumptionTracker
+        from usd.estimator import ConsumptionTracker
         t = ConsumptionTracker()
         for lap, level in ((1, 90.0), (2, 87.0), (3, 84.0)):
             t.update(self.car(lap), level)
@@ -1686,7 +1687,7 @@ class TestSaveOptions(unittest.TestCase):
         self.assertEqual(g.options[-1].stops, g.stops_left)
 
     def test_the_console_names_them(self):
-        from lmufuel.render import options_line
+        from usd.render import options_line
         g = plan(96.0, 7100.0).strategy
         self.assertEqual(options_line(g.options[0]), "as now 2 stops")
         self.assertTrue(options_line(g.options[-1]).startswith("saving 1 stop ("))
@@ -1710,7 +1711,7 @@ class TestFastestOption(unittest.TestCase):
         self.assertGreater(g.options[-1].net_seconds, 0.0)
         self.assertFalse(g.saving_is_fastest)
         self.assertNotEqual(g.target_per_lap[1], "save")
-        from lmufuel.render import fastest_title
+        from usd.render import fastest_title
         self.assertEqual(fastest_title(g), "NOT SAVING IS FASTEST")
 
     def test_with_nothing_to_gain_flat_out_is_called(self):
@@ -1728,7 +1729,7 @@ class TestFastestOption(unittest.TestCase):
 
 
 def fastest(fuel, remaining, frac=0.3, **kw):
-    from lmufuel.strategy import plan_fastest
+    from usd.strategy import plan_fastest
     return plan_fastest(now=0.0, time_remaining=remaining,
                         leader=CarTiming(0.4, 94.5, 1, 34.0),
                         me=CarTiming(frac, 109.5), fuel_now=fuel,
@@ -1768,7 +1769,7 @@ class TestTheDisplayFollowsTheFastestPlan(unittest.TestCase):
     def test_the_pill_names_the_save_the_plan_follows(self):
         g = fastest(96.0, 7100.0).strategy
         self.assertEqual(g.stops_left, 1)
-        from lmufuel.render import fastest_title
+        from usd.render import fastest_title
         self.assertTrue(fastest_title(g).startswith("FASTEST: SAVING"))
 
 
@@ -1787,7 +1788,7 @@ class TestFuelOrEnergy(unittest.TestCase):
     (the owner, 14 Dec 2026: running out of fuel ends the race)."""
 
     def test_energy_limits_when_the_fuel_outlasts_it(self):
-        from lmufuel.energy import stint_limit
+        from usd.energy import stint_limit
         by = stint_limit(both(energy=60.0, fuel=62.0))
         self.assertFalse(by.by_fuel)
         self.assertAlmostEqual(by.laps_energy, 60.0 / 3.1)
@@ -1795,7 +1796,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertAlmostEqual(by.usable_energy, 60.0)
 
     def test_fuel_limits_when_it_is_gone_first(self):
-        from lmufuel.energy import stint_limit
+        from usd.energy import stint_limit
         by = stint_limit(both(energy=60.0, fuel=50.0))
         self.assertTrue(by.by_fuel)
         # As energy, what can be burnt is what the fuel lasts for.
@@ -1803,7 +1804,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertLess(by.usable_energy, 60.0)
 
     def test_level_pegging_is_not_called_fuel(self):
-        from lmufuel.energy import stint_limit
+        from usd.energy import stint_limit
         # A twentieth of a lap short: the plan takes it, the label does not.
         by = stint_limit(both(energy=60.0, fuel=60.0 / 3.1 * 3.05 - 0.15))
         self.assertLess(by.laps_fuel, by.laps_energy)
@@ -1811,7 +1812,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertLess(by.usable_energy, 60.0)
 
     def test_it_is_not_judged_on_litres_nobody_measured(self):
-        from lmufuel.energy import stint_limit
+        from usd.energy import stint_limit
         e = both()
         e.fuel_reported = False                      # derived from a ratio
         self.assertIsNone(stint_limit(e))
@@ -1823,7 +1824,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertIsNone(stint_limit(estimate()))   # no fuel burn measured
 
     def test_the_ratio_to_set_sits_just_above_the_burn(self):
-        from lmufuel.energy import stint_limit
+        from usd.energy import stint_limit
         # Burning 0.984 L per %VE: 0.99 leaves headroom, 0.98 would not.
         by = stint_limit(both(e_lap=3.1, f_lap=3.1 * 0.984))
         self.assertAlmostEqual(by.ratio_needed, 0.99)
@@ -1833,7 +1834,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertGreater(by.ratio_needed, by.burn_ratio)
 
     def test_raising_the_ratio_is_advised_only_when_needed(self):
-        from lmufuel.render import limit_warnings, ratio_advice
+        from usd.render import limit_warnings, ratio_advice
         p = plan(96.0, 7100.0)                       # stops to come
         burn = dict(e_lap=3.1, f_lap=3.1 * 0.984)
         # The menu is below the burn: raise it, and say to what.
@@ -1864,7 +1865,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertIsNone(ratio_advice(plan(96.0, 1500.0), both(menu=0.95, **burn)))
 
     def test_the_tile_names_what_runs_out_first(self):
-        from lmufuel.render import limit_name
+        from usd.render import limit_name
         self.assertEqual(limit_name(both(energy=60.0, fuel=62.0)), "VE")
         self.assertEqual(limit_name(both(energy=60.0, fuel=50.0)), "FUEL")
         self.assertEqual(limit_name(estimate()), "VE")     # litres not measured
@@ -1892,7 +1893,7 @@ class TestFuelOrEnergy(unittest.TestCase):
         self.assertIn("fuel runs out before energy", short.warnings[0])
 
     def test_a_fuel_limited_burn_is_judged_in_litres(self):
-        from lmufuel.render import burn_too_high
+        from usd.render import burn_too_high
         p = plan(96.0, 1500.0)
         limit = p.strategy.limit_per_lap
         e = both(energy=60.0, fuel=40.0)
@@ -1916,7 +1917,7 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         return e
 
     def test_it_says_how_much_and_over_how_many_laps(self):
-        from lmufuel.render import burn_too_high
+        from usd.render import burn_too_high
         p = plan(96.0, 1500.0)
         limit = p.strategy.limit_per_lap
         text = burn_too_high(p, self.est((limit + 0.5, 3)))
@@ -1926,7 +1927,7 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         self.assertIn("last lap ", burn_too_high(p, self.est((limit + 0.5, 1))))
 
     def test_not_when_the_burn_reaches_the_flag(self):
-        from lmufuel.render import burn_too_high
+        from usd.render import burn_too_high
         p = plan(96.0, 1500.0)
         limit = p.strategy.limit_per_lap
         self.assertIsNone(burn_too_high(p, self.est((limit * 0.98, 3))))
@@ -1936,7 +1937,7 @@ class TestBurnTooHighToFinish(unittest.TestCase):
     def test_a_short_tank_is_never_green_for_want_of_a_clean_lap(self):
         # Found 23 Dec 2026: a stop would cost just the time of the last lap,
         # so none is planned, and the tank is most of a lap short without it.
-        from lmufuel.render import burn_too_high, goal_view
+        from usd.render import burn_too_high, goal_view
         s = FuelSettings(
             fuel_per_lap=7.0544, tank_capacity=75.0, reserve=1.0,
             refuel_rate=2.4, refuel_overhead=3.0, pit_lane_loss=30.0,
@@ -1966,14 +1967,14 @@ class TestBurnTooHighToFinish(unittest.TestCase):
 
     def test_not_with_a_stop_still_to_come(self):
         # There, burning more costs fuel at the stop, not the race.
-        from lmufuel.render import burn_too_high
+        from usd.render import burn_too_high
         p = plan(96.0, 7100.0)
         self.assertGreater(p.strategy.stops_left, 0)
         self.assertIsNone(burn_too_high(p, self.est((99.0, 3))))
 
     def test_a_followed_save_is_judged_against_the_saving_burn(self):
         # No stop ONLY if you save: burning what you burnt before is too much.
-        from lmufuel.render import burn_too_high
+        from usd.render import burn_too_high
         p = fastest(60.0, 2080.0)
         g = p.strategy
         self.assertTrue(g.only_if_saving)
@@ -1981,8 +1982,8 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         self.assertIsNone(burn_too_high(p, self.est((g.limit_per_lap * 0.99, 3))))
 
     def test_the_three_lap_average_is_this_stints_clean_laps(self):
-        from lmufuel.estimator import ConsumptionTracker
-        from lmufuel.model import CarSnapshot
+        from usd.estimator import ConsumptionTracker
+        from usd.model import CarSnapshot
 
         def car(laps, pits=False):
             return CarSnapshot(slot_id=1, is_player=True, laps_completed=laps,
@@ -2008,7 +2009,7 @@ class TestASaveIsNeverStatedAsFact(unittest.TestCase):
 
     # 60% aboard, ~35 minutes: one stop flat out, none if 8% is saved.
     def test_no_stop_is_said_as_a_condition(self):
-        from lmufuel.render import advice
+        from usd.render import advice
         flat, p = plan(60.0, 2080.0), fastest(60.0, 2080.0)
         g = p.strategy
         self.assertEqual(flat.strategy.stops_left, 1)
@@ -2038,7 +2039,7 @@ class TestASaveIsNeverStatedAsFact(unittest.TestCase):
         self.assertEqual([o.save_laps for o in g.options], [0])
 
     def test_the_console_says_what_the_screen_says(self):
-        from lmufuel.render import strategy_view
+        from usd.render import strategy_view
         v = strategy_view(fastest(96.0, 7100.0), estimate(laps_done=4))
         self.assertEqual(v.save_state, "save")
         self.assertTrue(v.save_title.startswith("FASTEST: SAVING"))
@@ -2053,7 +2054,7 @@ class TestHowToDriveTheStint(unittest.TestCase):
                                now_per_lap=3.0, next_limit=None, **kw)
 
     def test_push_only_when_the_plan_holds_driven_hard(self):
-        from lmufuel.strategy import stint_calls
+        from usd.strategy import stint_calls
         self.assertEqual(stint_calls(self.strategy(3.21)), ("push", "push"))
         self.assertEqual(stint_calls(self.strategy(3.19)), ("hold", "hold"))
         self.assertEqual(stint_calls(self.strategy(3.3, stops=0)), ("push", None))
@@ -2071,6 +2072,61 @@ class TestHowToDriveTheStint(unittest.TestCase):
         self.assertEqual(eng._steady_calls(40.0, push)[0], "hold")
         self.assertEqual(eng._steady_calls(80.0, push)[0], "hold")
         self.assertEqual(eng._steady_calls(101.0, push)[0], "push")
+
+
+class TestUsingUpWhatIsLeft(unittest.TestCase):
+    """Last stint, lap count certain: aim to cross the line with 1% left."""
+
+    def plan(self, certain=True, **kw):
+        from usd.strategy import aim_burn
+        p = replace(fastest(35.0, 900.0), lap_certain=certain, **kw)
+        self.assertEqual(p.strategy.stops_left, 0)
+        p.strategy.aim_per_lap = aim_burn(p, SETTINGS)
+        return p
+
+    def test_the_aim_leaves_one_percent(self):
+        p = self.plan()
+        aim, mode = p.strategy.target_per_lap
+        self.assertEqual(mode, "aim")
+        self.assertAlmostEqual(35.0 - aim * p.laps_of_driving_left, 1.0, 3)
+        self.assertLess(aim, p.strategy.limit_per_lap)
+
+    def test_the_lap_that_could_still_come_stays_covered(self):
+        from usd.strategy import aim_burn
+        p = self.plan(certain=False)
+        p.strategy.now_per_lap = 1.0
+        most = max(p.laps_to_flag + 1, p.recommended_laps, *p.lap_probabilities)
+        aim = aim_burn(p, SETTINGS)
+        self.assertAlmostEqual(35.0 - aim * (
+            p.laps_of_driving_left + most - p.laps_to_flag), 1.0, 3)
+
+    def test_nobody_saves_for_a_lap_that_is_not_expected(self):
+        p = self.plan(certain=False)
+        p.strategy.now_per_lap = p.strategy.limit_per_lap
+        from usd.strategy import aim_burn
+        self.assertIsNone(aim_burn(p, SETTINGS))
+
+    def test_the_goal_says_what_to_aim_for(self):
+        from usd.render import goal_view
+        p = self.plan()
+        p.strategy.now_per_lap = p.strategy.aim_per_lap * 0.95
+        e = estimate(laps_done=40)
+        self.assertEqual(goal_view(p, e).note,
+                         f"aim for {p.strategy.aim_per_lap:.2f} a lap")
+        p.strategy.now_per_lap = p.strategy.aim_per_lap * 0.5
+        self.assertEqual(goal_view(p, e).note, "fuel to spare")
+
+    def test_certain_is_more_than_sure(self):
+        # The flag a few seconds before your crossing: no extra lap in the
+        # odds, but one comes when you quicken.
+        from usd import strategy as S
+        p = fastest(35.0, 900.0)
+        with unittest.mock.patch.object(S, "SURE_PACE", 1.0):
+            self.assertFalse(fastest(35.0, 900.0).lap_certain)
+        with unittest.mock.patch.object(S, "SURE_PACE", -1.0):
+            self.assertEqual(fastest(35.0, 900.0).lap_certain,
+                             p.distribution_available
+                             and p.extra_lap_probability <= 0.0)
 
 
 if __name__ == "__main__":

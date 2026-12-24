@@ -1,9 +1,9 @@
 """Tests for turning a live telemetry stream into planning numbers."""
 import unittest
 
-from lmufuel.estimator import (ConsumptionTracker, Estimator, PaceTracker,
+from usd.estimator import (ConsumptionTracker, Estimator, PaceTracker,
                                estimate_remaining_stops)
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.model import CarSnapshot, Snapshot
 
 TRACK = 5000.0
 
@@ -128,7 +128,7 @@ class TestLapFraction(unittest.TestCase):
                            lap_distance=dist)
 
     def test_it_is_time_into_the_lap_over_the_cars_pace(self):
-        from lmufuel.estimator import lap_fraction_of
+        from usd.estimator import lap_fraction_of
         self.assertAlmostEqual(lap_fraction_of(self.car(103.2), 7000.0, 123.78),
                                103.2 / 123.78, places=6)
 
@@ -136,24 +136,24 @@ class TestLapFraction(unittest.TestCase):
         # The real numbers: 103.2s into a lap on a 123.78s pace is five
         # sixths round, not finished. Over the previous lap's 121.2s the old
         # way gave 0.85 and kept climbing to 1.0 with 20s still to run.
-        from lmufuel.estimator import lap_fraction_of
+        from usd.estimator import lap_fraction_of
         frac = lap_fraction_of(self.car(103.2, last=121.2), 7000.0, 123.78)
         self.assertLess(frac, 0.85)
         remaining = (1 - frac) * 123.78
         self.assertGreater(remaining, 15.0)      # the 16s that cost the race
 
     def test_a_car_genuinely_overdue_still_reads_as_imminent(self):
-        from lmufuel.estimator import lap_fraction_of
+        from usd.estimator import lap_fraction_of
         self.assertEqual(lap_fraction_of(self.car(200.0), 7000.0, 123.78), 1.0)
 
     def test_without_a_pace_it_falls_back_to_distance(self):
-        from lmufuel.estimator import lap_fraction_of
+        from usd.estimator import lap_fraction_of
         self.assertAlmostEqual(
             lap_fraction_of(self.car(-1.0, dist=3500.0), 7000.0, None),
             0.5, places=6)
 
     def test_without_either_it_is_zero_rather_than_a_guess(self):
-        from lmufuel.estimator import lap_fraction_of
+        from usd.estimator import lap_fraction_of
         self.assertEqual(lap_fraction_of(self.car(-1.0), 0.0, None), 0.0)
 
 
@@ -166,8 +166,8 @@ class TestTheRaceThatRanDry(unittest.TestCase):
     """
 
     def plan_from(self, leader_into_lap):
-        from lmufuel.estimator import lap_fraction_of
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.estimator import lap_fraction_of
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         me = CarSnapshot(slot_id=9, time_into_lap=126.2)
         leader = CarSnapshot(slot_id=1, time_into_lap=leader_into_lap)
         return plan_stop(
@@ -186,7 +186,7 @@ class TestTheRaceThatRanDry(unittest.TestCase):
     def test_the_old_saturated_fraction_is_what_said_one(self):
         # 0.9481 was what the app had: time into lap over a 108.9s "last
         # lap". Feeding that same number straight in reproduces the miss.
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         p = plan_stop(
             now=1799.2, time_remaining=0.8,
             leader=CarTiming(0.9481, 123.78), me=CarTiming(0.9119, 141.20),

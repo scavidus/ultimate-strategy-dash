@@ -1,8 +1,8 @@
 ULTIMATE STRATEGY DASH - QUICK START
 ====================================
 
-Everything here runs on the PC you play on. Shared memory is local and the
-REST API is on localhost, so it cannot watch the game from another machine.
+For Le Mans Ultimate and RaceRoom. Everything here runs on the PC you play
+on: it cannot watch the game from another machine.
 
    The long version, with screenshots and the reasoning behind the
    numbers, is in  docs\Ultimate-Strategy-Dash-Manual.pdf
@@ -12,7 +12,7 @@ REST API is on localhost, so it cannot watch the game from another machine.
 -------------------------
    https://www.python.org/downloads/windows/
    On the FIRST screen of the installer, tick "Add python.exe to PATH".
-   Nothing else to install - the app has no other dependencies.
+   Nothing else to install - not for the app, and not in either game.
 
    Then double-click make-shortcut.bat, once. It puts "Ultimate Strategy Dash"
    on the desktop and in the Start menu. Start it from there: no terminal.
@@ -20,101 +20,77 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
 2. CHECK IT CAN SEE THE GAME  (once)
 ------------------------------------
-   Start LMU and get into a RACE session - on track, engine running.
+   Start your game and get into a RACE session - on track, engine running.
    Alt-tab out, then double-click:      discover.bat
 
-   It writes discover.txt. Open it and look for:
+   It writes discover.txt. Open it and look for the part of your game:
 
-     == LMU REST API ==        "reachable": true, and a list of endpoints
-     == Shared memory ==       "validation: PASS"   (only if you installed
-                               the plugin - it is optional, see step 5)
+     LE MANS ULTIMATE
+     == LMU REST API ==        reachable : True, and a list of endpoints
+     == LMU shared memory ==   only if you installed the plugin (optional,
+                               step 5): validation: PASS
 
-   At least ONE of those must work. If neither does, the app has nothing to
-   read and step 4 will just say so.
+     RACEROOM
+     == RaceRoom shared memory ==   validation: PASS, with your track,
+                                    fuel and the number of cars
+
+   The game you are not running reads as not available. That is fine: the
+   dash finds whichever one is running by itself.
 
 
-   RACEROOM: nothing to install. With LMU not running the app finds
-   RaceRoom by itself. It plans in litres, for races against the clock
-   (also "time + 1 lap"); a race over a number of laps it does not plan.
-   The fill is in litres to ADD: enter those, not Safe, Normal or Risky.
+3. WHAT TO ENTER IN THE PIT MENU
+--------------------------------
+   LE MANS ULTIMATE: the level to fill TO, not the amount added.
+     Hypercar and LMGT3   in % of virtual energy (VE)
+     LMP2 and LMP3        in litres
 
+   RACEROOM: the litres to ADD. Enter those, not the game's own Safe, Normal
+   or Risky: they are other things than SAFE and RISKY on the dash.
+     A car with virtual energy is planned in %.
 
-3. FUEL RATIO  (nothing to do - and nothing at all in an LMP2)
---------------------------------------------------------------
-   LMP2 and LMP3 have no virtual energy: the tank is the limit and the pit
-   menu asks for litres. The app spots those classes and plans the whole
-   race in litres - the big number is then a level in LITRES, with how full
-   that leaves the tank underneath. There is no fuel ratio involved, so the rest
-   of this step does not apply to you, and there is usually nothing to
-   configure: the app knows these tanks from the class name.
-
-     LMP2         63 L   confirmed - the car itself reported it
-     LMP2_ELMS    75 L   believed, not measured
-     LMP3        100 L   believed, not measured
-
-   "The LMP2 tank" is NOT one number - the two types differ by 12 litres,
-   a fifth of a tank. Check the console (run.bat --console), whose Tank
-   line says which tank the plan actually used:
-
-     tank 63 L (LMP2 spec)   the figure for that class above. Good.
-     tank 63 L (car)         the game itself reported it. Better.
-     tank 63 L (LMP2)        your own tank_capacities entry.
-     tank 63 L (config)      nothing knew this car - see below.
-
-   Only a class the app has never heard of needs a figure from you. Give it
-   one per class, keyed by any part of the class name, and it beats anything
-   the app thinks it knows:
-
-     "tank_capacities": {"LMP2 Pro": 70.0}
-
-   Read the real number off the car's garage/setup screen. Without one the
-   app plans in PERCENT OF THE TANK instead, labelled "% TANK", which tells
-   you everything except the number to type into the pit menu.
-
-   For Hypercar and LMGT3:
-
-   The app reads the Fuel Ratio from the car, continuously, because you can
-   change it mid-race. There is no setting for it and you should not write it
-   down anywhere.
-
-   The overlay shows where it got the fuel ratio from, bottom right:
-     fuel ratio 0.840 telemetry   the car told us. Good.
-     fuel ratio 0.840 observed    worked out exactly from VE and litres. Good.
-     fuel ratio 0.840 inferred    guessed from the tank size. Litres approximate.
-     fuel ratio unknown           no fuel ratio. %VE still correct, litres not shown.
-
-   The fuel ratio is ONLY used to turn the amount to add into litres. The current
-   tank level is read straight from the game, not calculated:
-
-     energy 26.7 %  = 22.4 L     the game reported 22.4 L
-     energy 26.7 %  ~ 22.4 L     no fuel reading; worked out from VE x fuel ratio
-
-   The %VE number - the one you type into the pit menu - is never affected by
-   the fuel ratio at all, even when it is unknown.
-
-   Worth setting in the config once you know them:
-     run.bat --write-config
-     "pit_lane_loss"       seconds lost driving the pit lane vs staying out
-     "other_service_time"  tyre/driver change time, if you do them
+   Whole numbers, always rounded UP.
 
 
 4. REHEARSE  (before you need it)
 ---------------------------------
    practice.bat
 
-   The window is marked PRACTICE in red while it runs, so it
-   cannot be mistaken for a live session. Practice settings are never written
-   to your config: run.bat afterwards goes back to reading the game.
+   No game required. The window is marked PRACTICE in red while it runs, and
+   practice settings are never written to your config.
 
-   Runs a simulated 6-hour Le Mans at 120x, joining ~30 minutes from the end
-   with about five laps of energy left. Watch the ADD figure move as the
-   leader circulates. No game required. Close the window when done.
+   Runs a simulated 6-hour race at Le Mans at 120x, joining ~30 minutes from
+   the end with about five laps of energy left. It is in %, as a Hypercar or
+   LMGT3 is; in RaceRoom the same calls are in litres. Watch the fill move as
+   the leader circulates. Close the window when done.
 
 
-5. OPTIONAL: THE SHARED MEMORY PLUGIN
--------------------------------------
-   Only needed if the REST API does not report your energy (step 2 will have
-   told you). Copy rFactor2SharedMemoryMapPlugin64.dll into:
+5. PER GAME
+-----------
+   LE MANS ULTIMATE
+
+   Tank size, LMP2 and LMP3 only. The game does not give it, so the app goes
+   by the class name:
+
+     LMP2         63 L   confirmed - the car itself reported it
+     LMP2_ELMS    75 L   believed, not measured
+     LMP3        100 L   believed, not measured
+
+   Check the Tank line of the console (run.bat --console). If it is wrong, or
+   the app does not know your class, read the figure off the car's garage
+   screen and put it in the config, keyed by any part of the class name:
+
+     "tank_capacities": {"LMP2 Pro": 70.0}
+
+   Without a size the app plans in PERCENT OF THE TANK, labelled "% TANK".
+
+   Fuel ratio, Hypercar and LMGT3 only. Nothing to do: the app measures it.
+   SET RATIO 0.99 on the dash means: raise it to that in the pit menu, or
+   the fuel runs out before the energy. The % you type into the pit menu
+   never depends on it.
+
+   The shared memory plugin is optional, and only needed if the REST API does
+   not report your energy (step 2 will have told you). Copy
+   rFactor2SharedMemoryMapPlugin64.dll into:
 
      ...\steamapps\common\Le Mans Ultimate\Plugins\
 
@@ -129,24 +105,42 @@ REST API is on localhost, so it cannot watch the game from another machine.
 
    Restart LMU. (Yes, the space before "Enabled" is real.)
 
+   RACEROOM
+
+   Before the race, on its setup screen, the dash says START WITH and the
+   litres. It needs an earlier race at that track in that class, or four
+   laps of practice.
+
+   Obligatory stop: the pit lap stays inside the game's pit window. SET 2
+   TYRES stays on the dash until they are marked in the pit menu; without
+   them the stop does not count. That menu can only be read once you have
+   asked for the pits.
+
+   Minimum stop time: in the pits the dash counts down PIT EXIT OPENS IN.
+   Be at the end of the pit lane when it says LEAVE NOW.
+
+   Only races against the clock are planned, "time + 1 lap" included. A race
+   over a number of laps is not, in either game.
+
 
 6. RACE WITH IT
 ---------------
-   Run LMU in WINDOWED or BORDERLESS mode. An always-on-top window cannot
-   draw over exclusive fullscreen.
+   Run the game in WINDOWED or BORDERLESS mode if the dash is on the same
+   screen. An always-on-top window cannot draw over exclusive fullscreen.
 
    Start the dash any time, on the grid is fine. It opens in the middle of
    your main display. Drag the window where you want it - the position is
    remembered.
 
    A separate dash screen? Put "screen": "smallest" in
-   %APPDATA%\lmufuel\config.json and the dash fills your smallest display.
+   %APPDATA%\usd\config.json and the dash fills your smallest display.
 
-   At a track it knows the burn for, yours from an earlier race or a built-in
-   one, the plan is there at once, marked FROM EARLIER RACES. Your own laps
-   take over from the first full one to the sixth. At any other track it takes
-   the burn the game expects, marked GAME'S ESTIMATE. Without that either it
-   has to see about a lap and a half, and says what it is waiting for.
+   At a track where you raced before in that class the plan is there on the
+   grid, marked FROM EARLIER RACES. Your own laps take over from the first
+   full one to the sixth. In Le Mans Ultimate many tracks also have a
+   built-in burn, and elsewhere it takes the burn the game expects, marked
+   GAME'S ESTIMATE. Without any of these it says what it is waiting for:
+   about a lap and a half.
 
    Keys:
      +  /  -     plan for a stop one lap later / earlier
@@ -155,49 +149,46 @@ REST API is on localhost, so it cannot watch the game from another machine.
      q  or Esc   quit
 
    About "l": whether the leader stops again decides a whole lap of yours.
-   The app works it out from their own energy - it watches the top five
-   cars' usage over their last five laps - and the console says which:
+   In Le Mans Ultimate the app works it out from their energy. RaceRoom does
+   not give the others' fuel, so there it goes by your own tank: if one does
+   the whole race for you, it does for them. The console says which:
 
-     stops 0 energy (+2.4 laps)    measured: they reach the flag on this
-     stops 1 energy (-2.8 laps)    measured: they cannot, one more stop
-     stops 0? energy (+0.3 laps)   too close to call - coin flip
-     stops 0? guess (L to set)     the game is not reporting their energy
+     stops 0 energy (+2.4 laps)    LMU: they reach the flag on this
+     stops 1 energy (-2.8 laps)    LMU: they cannot, one more stop
+     stops 0? energy (+0.3 laps)   LMU: too close to call - coin flip
+     stops 0 tank                  RaceRoom: a tank does the race
+     stops 1 obliged               RaceRoom: their obligatory stop is to come
+     stops 0? guess (L to set)     not known
 
-   Only the last two cost you anything: the odds then carry one more stop
-   for them, and RISKY is rarely offered. If you can see the answer with
-   your own eyes, press l until it reads "stops N set".
+   If you can see the answer with your own eyes, press l until it reads
+   "stops N set".
 
    What you see: HOW MANY LAPS UNTIL YOU PIT AND WHICH LAP THAT IS (huge),
-   with your last lap's burn against the target in its corner and what to
-   fill to at that stop beside it; the timeline of your stops; four tiles
-   (laps to the flag / fill to if you stop now / tyres / damage); and the
-   margin bar.
+   with your last lap's burn against the target in its corner and the fill
+   for that stop beside it; the timeline of your stops, with PUSH, HOLD or
+   SAVE for this stint and the next; four tiles (laps to the flag / the fill
+   if you stop now / tyres / damage); and the bar.
+
+   PUSH: no need to save. HOLD: fine as you drive now, but pushing harder
+   could cost a stop. SAVE: save fuel, to the burn under the goal.
 
    The lap it names may take some fuel saving: it is then blue, with the
-   burn to stay under. Never more than the game's Save Target at +3.
+   burn to stay under.
 
    26.4 LAPS TO FLAG is the distance left to the flag, to a tenth, the rest of
-   this lap included. L is always litres. It is the likely count; when an
-   extra lap is possible it says "9.0 IF EXTRA LAP" underneath. With no stop left
-   that row shows what is in the tank, how many laps that is
-   (9.9 LAPS OF VE, or FUEL), and what will be left at the flag.
+   this lap included. When an extra lap is possible it says "9.0 IF EXTRA
+   LAP" underneath. With no stop left that row shows what is in the tank and
+   what will be left at the flag.
 
    "LAP 27 OR 28": the flag is about as likely to fall on either. The fill
    covers the longer one.
 
-   Top right of the title bar is the pit lane time being used, e.g.
-   "PITLANE 36s". If it turns yellow and says "unknown track", the app fell back to the generic figure from your config -
-   see the pit lane section of README.md.
+   Top right is the pit lane time being used, e.g. "PITLANE 36s". In yellow,
+   with UNKNOWN TRACK, it is a general figure until your first stop there.
 
-   Near the end, once the tank can reach the line, the fill changes
-   to "NEED TO FINISH": the %VE the rest of the race costs, not a level
-   to set in the pit menu. IF EXTRA LAP beside it is what one more lap
-   would need.
-
-   The fill is the % VE to FILL TO - the level you
-   leave the pit stall with, which is exactly what LMU's pit menu asks for.
-   It is not the amount added. Litres beside it are what will be in the
-   tank, as a sanity check against the garage.
+   Once the tank can reach the line, the fill changes to NEED TO FINISH: what
+   the rest of the race costs, not something to set in the pit menu. If there
+   is more aboard than that, AIM FOR 3.40 A LAP says how much you can burn.
 
 
 THE COLOURS
@@ -210,51 +201,34 @@ THE COLOURS
              above that, SAFE only.
      BLUE    strategy.   A goal that depends on saving fuel.
      RED     danger.   The tank cannot hold enough for the extra lap. The
-             single level is then tagged MAX: take it and save energy.
+             single level is then tagged MAX: take it and save fuel.
 
    White is a plain goal: you reach it as you are driving now.
 
 
-WHAT THE TWO MARGINS MEAN
--------------------------
-   "extra lap if the leader is 184s later"
-        Your cushion. If their flag slips by more than that, you are sent
-        out again and need one more lap of energy.
+THE BAR AT THE BOTTOM
+---------------------
+   IF LEADER 184s LATER     your cushion. If their flag slips by more than
+                            that, you need one more lap of fuel.
+   IF LEADER 46s EARLIER    how close you are to not needing this lap at all.
 
-   "one fewer if 46s earlier"
-        How close you were to not needing this lap at all. A small number
-        means you are carrying nearly a lap of energy you barely need.
-
-   Both are written under the bar. The bar itself shows how LIKELY they are:
-   in the MIDDLE, green, the lap count is sure. The further RIGHT, by yellow
-   to red, the likelier an extra lap; the further LEFT, one lap less.
-
-
-IF run.bat SHOWS A SIMULATED RACE
----------------------------------
-   The overlay marks practice runs PRACTICE in red. If you
-   see that from run.bat, your config file has a stale "source": "sim" in it,
-   left by an early version of practice.bat.
-
-   Recent versions ignore it automatically and say so on startup. To clear it
-   for good, run config.bat to find the file and either delete it or set:
-
-     "source": "auto"
-
-
-IF IT SAYS "NOT TRUSTING THE RACE CLOCK"
-----------------------------------------
-   The app checks that the game's time remaining counts down at one second
-   per second before it will plan anything - a wrong clock doubles the lap
-   count while looking perfectly plausible. A paused game reads GAME PAUSED
-   instead. If it happens during green running, run discover.bat and send
-   discover.txt: it lists the session fields the game is serving.
+   The bar itself shows how LIKELY they are: in the MIDDLE, green, the lap
+   count is sure. The further RIGHT, by yellow to red, the likelier an extra
+   lap; the further LEFT, one lap less.
 
 
 IF SOMETHING LOOKS WRONG
 ------------------------
    config.bat     shows which settings are in force and where they came from
+   discover.bat   shows what the game is serving; read discover.txt
 
-   Run discover.bat again during a session and read discover.txt.
-   The app refuses to show a number it cannot stand behind, so "waiting
-   for..." means it genuinely has not got the data - not that it is stuck.
+   "waiting for ..." means the app has not got the data - not that it is
+   stuck. It refuses to show a number it cannot stand behind.
+
+   "not trusting the race clock": the game's time remaining has to count down
+   at one second per second, because a wrong clock doubles the lap count
+   while looking plausible. A paused game reads GAME PAUSED instead. If it
+   happens during green running, run discover.bat and send discover.txt.
+
+   PRACTICE in red when you started run.bat: your config has "source": "sim"
+   in it. Run config.bat to find the file and set "source": "auto".

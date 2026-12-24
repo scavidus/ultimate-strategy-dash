@@ -245,7 +245,7 @@ class TestTheChangelog(unittest.TestCase):
         # The rule: every change that reaches the app bumps __version__ and
         # adds its entry in the same commit. This is what catches one half.
         sys.path.insert(0, ROOT)
-        from lmufuel import __version__
+        from usd import __version__
         self.assertEqual(self.versions()[0][0], __version__)
 
     def test_versions_run_newest_first_without_repeats(self):

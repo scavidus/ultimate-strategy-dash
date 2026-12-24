@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from minipdf import Pdf                                           # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lmufuel import __version__                                   # noqa: E402
+from usd import __version__                                   # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
@@ -42,19 +42,20 @@ def shot(pdf: Pdf, name: str, caption: str, width: float = SHOT_WIDTH) -> None:
 
 
 def cover(pdf: Pdf) -> None:
-    pdf.space(60)
+    pdf.space(10)
     pdf.line("ULTIMATE STRATEGY DASH", "F2", 28, INK)
     pdf.space(6)
-    pdf.line("How much energy to take at the next stop", "F1", 14, QUIET)
+    pdf.line("When to pit, and how much fuel to take", "F1", 14, QUIET)
     pdf.space(4)
     pdf.line("A manual, and the reasoning behind the numbers", "F1", 14, QUIET)
     pdf.space(24)
-    shot(pdf, "manual-split.png", "", width=pdf.text_width)
-    pdf.space(10)
+    shot(pdf, "overlay.png", "Le Mans Ultimate: a level to fill to.", width=400)
+    shot(pdf, "raceroom.png", "RaceRoom: litres to add.", width=400)
+    pdf.space(4)
     pdf.rule()
-    pdf.para("For timed, multi-class endurance racing in Le Mans Ultimate. "
-             "Reads the game, does the arithmetic, and tells you the one "
-             "number the pit menu asks for.", "F1", 11)
+    pdf.para("For timed races in Le Mans Ultimate and RaceRoom. Reads the "
+             "game, does the arithmetic, and tells you the lap to pit on and "
+             "the number the pit menu asks for.", "F1", 11)
     pdf.para(f"Version {__version__}, built {time.strftime('%d %B %Y')}. "
              "What changed in each version: Ultimate-Strategy-Dash-Changelog.pdf, beside "
              "this manual.", "F3", 9, QUIET)
@@ -67,7 +68,8 @@ def what_it_does(pdf: Pdf) -> None:
         "A timed race does not end when the clock reaches zero. It ends when "
         "the OVERALL leader next crosses the start/finish line after that "
         "moment, and every other car is shown the flag at its own next "
-        "crossing. So the only quantity that decides your fuel load is:")
+        "crossing. In a RaceRoom race of \"time + 1 lap\" the leader has one more "
+        "lap to go after that. So the only quantity that decides your fuel load is:")
     pdf.space(2)
     pdf.line("how many more times will I cross the line?", "F2", 12,
              (0.12, 0.22, 0.34), indent=14)
@@ -78,13 +80,19 @@ def what_it_does(pdf: Pdf) -> None:
         "take it two seconds after you crossed, you have a whole extra lap to "
         "cover - and if you did not fuel for it, you will not finish it.")
     pdf.para(
-        "This app works that integer out from live telemetry, every quarter "
-        "second, and turns it into the level to fill to. It also tells you how "
+        "This app works that integer out from live telemetry, twice a "
+        "second, and turns it into the fuel to take at the stop. It also tells you how "
         "close to the knife edge you are, because at the last stop that "
         "matters more than the number itself.")
 
+    pdf.subheading("The two games")
+    pdf.para("The dash finds whichever game is running by itself. The strategy "
+             "is the same for both; what differs is what each game tells, and "
+             "what its pit menu asks for.")
+    games(pdf)
+
     pdf.subheading("What it does not do")
-    pdf.bullet("It does not touch the game. Setting the energy in the pit "
+    pdf.bullet("It does not touch the game. Setting the fuel in the pit "
                "menu is still yours to do.")
     pdf.bullet("It does not drive. Lift-and-coast, saving, and when to come "
                "in are your calls; it tells you what they cost.")
@@ -92,13 +100,47 @@ def what_it_does(pdf: Pdf) -> None:
                "it is waiting for, and shows nothing else.")
 
 
+GAMES = [
+    ("", "Le Mans Ultimate", "RaceRoom"),
+    ("Read through", "its REST API", "its shared memory"),
+    ("To install", "nothing", "nothing"),
+    ("Planned in", "%VE; litres for LMP2 and LMP3", "litres; %VE for a car that has it"),
+    ("The fill is", "the level to fill TO", "the litres to ADD"),
+    ("\"Time + 1 lap\"", "-", "yes"),
+    ("Obligatory stop", "not read", "pit window, tyres, minimum time"),
+    ("Fuel at the start", "no", "START WITH, on the setup screen"),
+    ("The leader's stops", "from their own energy", "reasoned from your tank"),
+    ("Tyres to change", "from the pit menu", "from the pit menu, once you ask for the pits"),
+    ("Repair time", "yes", "not given by the game"),
+    ("Rain", "yes", "not given by the game"),
+]
+
+
+def games(pdf: Pdf) -> None:
+    """The two games side by side."""
+    from minipdf import wrap
+    for n, row in enumerate(GAMES):
+        cells = [wrap(text, "F2" if not n or not i else "F1", 9.5, 175)
+                 for i, text in enumerate(row)]
+        pdf.need(12.5 * max(map(len, cells)) + 4)
+        top, low = pdf.y, pdf.y
+        for i, lines in enumerate(cells):
+            pdf.y = top
+            for text in lines:
+                pdf.line(text, "F2" if not n or not i else "F1", 9.5,
+                         INK if not n or not i else (0, 0, 0),
+                         indent=(0, 110, 295)[i])
+            low = min(low, pdf.y)
+        pdf.y = low
+        pdf.space(2)
+
+
 def installing(pdf: Pdf) -> None:
     pdf.page_break()
     pdf.heading("Installing it", 18, top=0)
     pdf.para(
-        "Everything runs on the PC you play on. Shared memory is local and the "
-        "REST API is on localhost, so it cannot watch the game from another "
-        "machine.")
+        "Everything runs on the PC you play on: it cannot watch the game from "
+        "another machine. There is nothing to install in either game.")
 
     pdf.subheading("1. Install Python (once)")
     pdf.para("https://www.python.org/downloads/windows/", "F2", 10)
@@ -107,84 +149,32 @@ def installing(pdf: Pdf) -> None:
              "dependencies.")
 
     pdf.subheading("2. Check it can see the game (once)")
-    pdf.para("Start LMU and get into a RACE session - on track, engine "
+    pdf.para("Start your game and get into a RACE session - on track, engine "
              "running. Alt-tab out, then double-click:")
     pdf.para("discover.bat", "F2", 10, indent=14)
-    pdf.para("It writes discover.txt. Open it and look for:")
-    pdf.bullet("== LMU REST API ==  \"reachable\": true, and a list of "
-               "endpoints.")
-    pdf.bullet("== Shared memory ==  \"validation: PASS\" - only if you "
-               "installed the plugin, which is optional (step 5).")
-    pdf.para("At least ONE of those must work. If neither does, the app has "
-             "nothing to read and will say so.")
-    pdf.para("Worth checking while you are there: cars_reporting_energy. If "
-             "that reads \"36 of 36\", the app can measure whether the leader "
-             "has to stop again rather than guessing - which is worth a whole "
-             "lap of yours. See \"Whether the leader has to stop again\".",
-             "F1", 10, QUIET)
+    pdf.para("It writes discover.txt. Open it and look for the part of your "
+             "game:")
+    pdf.bullet("Le Mans Ultimate: == LMU REST API ==, with \"reachable : True\" "
+               "and a list of endpoints. Under == LMU shared memory == it says "
+               "\"validation: PASS\" only if you installed the plugin, which is "
+               "optional.")
+    pdf.bullet("RaceRoom: == RaceRoom shared memory ==, with \"validation: "
+               "PASS\" and your track, fuel and the number of cars.")
+    pdf.para("The game you are not running reads as not available. That is "
+             "fine.")
 
-    pdf.para("RaceRoom: nothing to install. With LMU not running the app "
-             "finds RaceRoom by itself. It plans in litres, as for an LMP2, "
-             "for races against the clock, \"time + 1 lap\" included. The "
-             "fill is then in litres to ADD, as RaceRoom's pit menu asks, and "
-             "those are what to enter: the game's own Safe, Normal and Risky "
-             "are other things, and Normal takes laps too much. "
-             "With an obligatory stop the pit lap stays inside the game's pit "
-             "window, also when the tank would do the whole race. SET 2 TYRES "
-             "stays on the fill card until they are marked in the pit menu: "
-             "without them the stop does not count. On the race's setup "
-             "screen it says START WITH and the litres, once you have raced "
-             "there or driven four laps of practice. When the race sets a "
-             "minimum pit stop time, PIT EXIT OPENS IN counts it down: be at "
-             "the end of the pit lane when it says LEAVE NOW.")
-
-    pdf.subheading("3. Fuel ratio (nothing to do)")
-    pdf.para(
-        "The fuel ratio is not something you set. It is the result of how "
-        "much fuel the car burns for each % of virtual energy, and that "
-        "depends on your throttle use and driving style, so it moves as you "
-        "drive. The app measures it continuously, and there is no setting "
-        "for it. Every litre figure on the overlay uses the measured one. The "
-        "overlay itself only tells you when to act on it: SET RATIO "
-        "0.99, when the next stint would run out of fuel before energy. The "
-        "console (run.bat --console) says where the energy model's fuel ratio "
-        "came from:")
-    pdf.bullet("fuel ratio 0.840 telemetry - the car told us. Good.")
-    pdf.bullet("fuel ratio 0.840 observed - worked out exactly from VE and litres "
-               "seen together. Good.")
-    pdf.bullet("fuel ratio 0.840 inferred - guessed from the tank size. Litres "
-               "approximate.")
-    pdf.bullet("fuel ratio unknown - no fuel ratio. %VE still correct, litres not "
-               "shown.")
-    pdf.para("The %VE number, the one you type into the pit menu, is never "
-             "affected by the fuel ratio at all, even when it is unknown.")
-
-    pdf.subheading("4. Rehearse (before you need it)")
+    pdf.subheading("3. Rehearse (before you need it)")
     pdf.para("practice.bat", "F2", 10)
     pdf.para(
-        "Runs a simulated 6-hour Le Mans at 120x, joining about 30 minutes "
+        "Runs a simulated 6-hour race at Le Mans at 120x, joining about 30 minutes "
         "from the end with roughly five laps of energy left, so the last stop "
         "is a live decision from the first frame. No game required. The window "
         "is marked PRACTICE in red while it runs, so it "
         "cannot be mistaken for a live session, and practice settings are "
-        "never written to your config.")
+        "never written to your config. It is in %VE, as a Hypercar or LMGT3 is; "
+        "in RaceRoom the same calls are in litres.")
 
-    pdf.subheading("5. Optional: the shared memory plugin")
-    pdf.para(
-        "Only needed if the REST API does not report your energy - step 2 will "
-        "have told you. Copy rFactor2SharedMemoryMapPlugin64.dll into:")
-    pdf.para("...\\steamapps\\common\\Le Mans Ultimate\\Plugins\\", "F2", 9.5,
-             indent=14)
-    pdf.para("A known-good copy ships with CrewChief under CrewChiefV4\\"
-             "plugins\\rFactor 2\\Bin64\\Plugins\\, or from "
-             "github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin")
-    pdf.para("Then in ...\\Le Mans Ultimate\\UserData\\player\\"
-             "CustomPluginVariables.JSON:")
-    pdf.para("\"rFactor2SharedMemoryMapPlugin64.dll\": { \" Enabled\": 1, "
-             "\"EnableDirectMemoryAccess\": 1 }", "F2", 9, indent=14)
-    pdf.para("Restart LMU. (Yes, the space before \"Enabled\" is real.)")
-
-    pdf.subheading("6. Race with it")
+    pdf.subheading("4. Race with it")
     pdf.para("Ultimate Strategy Dash", "F2", 10)
     pdf.para(
         "That is the shortcut make-shortcut.bat puts on the desktop and in the "
@@ -192,16 +182,19 @@ def installing(pdf: Pdf) -> None:
         "no terminal. If the dash stops on an error it says so in a box, and "
         "the details are in app.log, beside the config file.")
     pdf.para(
-        "Start it any time; on the grid is fine. At a track it knows the burn "
-        "for, yours from an earlier race or a built-in one, the plan is there "
-        "at once. It says BURN FROM EARLIER RACES until your own first full lap "
-        "has been measured. Your own laps then take over step by step, "
-        "completely by the sixth, or at once when you are saving:")
+        "Start it any time; on the grid is fine. At a track where you raced "
+        "before in that class the plan is there at once; in Le Mans Ultimate "
+        "many tracks also have a built-in burn. It says BURN FROM EARLIER RACES "
+        "until your own first full lap has been measured. Your own laps then "
+        "take over step by step, completely by the sixth, or at once when you "
+        "are saving:")
     shot(pdf, "manual-grid.png",
-         "On the grid at Spa, 65 minutes to go, nothing driven yet.")
+         "On the grid at Spa in Le Mans Ultimate, 65 minutes to go, nothing "
+         "driven yet.")
     pdf.para(
-        "At any other track it takes the burn the game itself expects of your "
-        "car, and says GAME'S ESTIMATE. If the game does not give one either, "
+        "At any other track Le Mans Ultimate says what it expects your car to "
+        "burn, and the dash takes that: GAME'S ESTIMATE. Without any of these, "
+        "as at a new track in RaceRoom, "
         "the dash has to see about a lap and a half, and says what it is "
         "waiting for:")
     shot(pdf, "manual-waiting.png",
@@ -218,9 +211,137 @@ def installing(pdf: Pdf) -> None:
         "cannot draw over exclusive fullscreen.")
 
 
+def lemans(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("In Le Mans Ultimate", 18, top=0)
+    pdf.space(6)
+    shot(pdf, "overlay.png",
+         "The last stop of a race in an LMGT3: fill to a level, in %VE.")
+    pdf.bullet("The fill is the level to fill TO, as the pit menu asks: in %VE "
+               "for Hypercar and LMGT3, in litres for LMP2 and LMP3.")
+    pdf.bullet("The leader's stops are worked out from their own energy, which "
+               "the game gives for every car.")
+    pdf.bullet("The last fill also allows for what the thirstiest tenth of your "
+               "class burns, if that is more than your own.")
+    pdf.bullet("Tyres and repairs are read from the pit menu at any time, and "
+               "the repair takes the time the game says.")
+    pdf.bullet("Rain is in the plan: wet and dry laps are kept apart, lap time "
+               "and burn both. On a drying track the rest is planned dry, so "
+               "the fill is enough for dry laps. In a race that has been mostly "
+               "dry, rain is planned to last half an hour. When to change tyres "
+               "is up to you.")
+    pdf.bullet("An obligatory stop, its window or a minimum stop time is not "
+               "read. Watch those yourself.")
+
+    pdf.subheading("The fuel ratio")
+    pdf.para(
+        "It is not something you set the plan with. It is the fuel the car "
+        "burns for each % of virtual energy, and it follows your throttle use "
+        "and driving style. The app measures it all the time, and every litre "
+        "figure uses that. The dash only tells you when to act: SET RATIO "
+        "0.99, when the next stint would run out of fuel before energy. The "
+        "console (run.bat --console) says where the figure came from: "
+        "telemetry and observed are good, inferred is a guess from the tank "
+        "size. The %VE you type into the pit menu never depends on it.")
+
+    pdf.need(320)
+    pdf.subheading("LMP2 and LMP3")
+    pdf.para(
+        "They have no virtual energy, so the whole race is planned in litres: "
+        "same maths, same rules, different unit.")
+    shot(pdf, "manual-litres.png",
+         "Fill to 26 litres, which is 34% of a 75 litre tank.")
+    pdf.para("The game does not give the tank size, so it goes by the class "
+             "name:")
+    pdf.para("LMP2  63 L (confirmed)    LMP2_ELMS  75 L    LMP3  100 L",
+             "F2", 9.5, indent=14)
+    pdf.para(
+        "The last two are believed rather than measured: check the Tank line "
+        "of the console before trusting a stint. If one is wrong, or the app "
+        "does not know your class, read the figure off the car's garage screen "
+        "and put it in the config, keyed by any part of the class name:")
+    pdf.para('"tank_capacities": {"LMP2 Pro": 70.0}', "F2", 9, indent=14)
+    pdf.para("Without a size it plans in PERCENT OF THE TANK, labelled % TANK "
+             "and never L.")
+
+    pdf.subheading("Optional: the shared memory plugin")
+    pdf.para(
+        "Only needed if the REST API does not report your energy; discover.bat "
+        "will have told you. Copy rFactor2SharedMemoryMapPlugin64.dll into:")
+    pdf.para("...\\steamapps\\common\\Le Mans Ultimate\\Plugins\\", "F2", 9.5,
+             indent=14)
+    pdf.para("A known-good copy ships with CrewChief under CrewChiefV4\\"
+             "plugins\\rFactor 2\\Bin64\\Plugins\\, or from "
+             "github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin")
+    pdf.para("Then in ...\\Le Mans Ultimate\\UserData\\player\\"
+             "CustomPluginVariables.JSON:")
+    pdf.para("\"rFactor2SharedMemoryMapPlugin64.dll\": { \" Enabled\": 1, "
+             "\"EnableDirectMemoryAccess\": 1 }", "F2", 9, indent=14)
+    pdf.para("Restart the game. (Yes, the space before \"Enabled\" is real.)")
+
+
+def raceroom(pdf: Pdf) -> None:
+    pdf.page_break()
+    pdf.heading("In RaceRoom", 18, top=0)
+    pdf.space(6)
+    shot(pdf, "raceroom.png",
+         "The only stop of a race: litres to ADD, as RaceRoom's pit menu asks.")
+    pdf.bullet("The fill is the litres to ADD. Enter those, not the game's own "
+               "Safe, Normal or Risky: they are other things than SAFE and "
+               "RISKY here, and Normal left 2.4 laps of fuel at the flag in one "
+               "race and 3.5 in another. In the pits the dash shows the level, "
+               "as that is what you see rising.")
+    pdf.bullet("Most cars are planned in litres, with the tank size the car "
+               "itself reports. A car with virtual energy is planned in %VE.")
+    pdf.bullet("Races against the clock, \"time + 1 lap\" included. A race over a "
+               "number of laps is not planned, and the dash says so.")
+    pdf.bullet("The game does not give the others' fuel. When a tank does the "
+               "whole race for a car like yours, the leader is taken not to "
+               "stop, with a 5% chance that they do. Otherwise one more stop "
+               "is a coin flip in the odds.")
+    pdf.bullet("Rain and the time a repair takes are not given either, so they "
+               "are not in the plan.")
+
+    pdf.need(300)
+    pdf.subheading("Before the start")
+    pdf.space(4)
+    shot(pdf, "manual-start.png",
+         "START WITH, on the race's setup screen.")
+    pdf.para(
+        "The fuel for the whole race and an extra lap that may come, or a full "
+        "tank when the race takes more: starting heavier beats refuelling. It "
+        "uses your burn and lap times from earlier races at that track in that "
+        "class. Before your first race there, four laps of practice do. On "
+        "the grid the plan is there too, from those same races.")
+
+    pdf.need(300)
+    pdf.subheading("An obligatory stop")
+    pdf.space(4)
+    shot(pdf, "manual-window.png",
+         "The pit window in green on the timeline, and the tyres still to be "
+         "marked.")
+    pdf.para(
+        "The pit lap stays inside the game's pit window, with 30 seconds to "
+        "spare, also when the tank would do the whole race. The stop only "
+        "counts with two tyres changed, or four when the game asks for four: "
+        "SET 2 TYRES stays on the fill card until they are marked in the pit "
+        "menu, and turns red on the lap to pit. That menu can only be read once "
+        "you have asked for the pits. When the tank already does the race it "
+        "says CHANGE 2 TYRES, NO FUEL TO ADD.")
+    pdf.para(
+        "When the race sets a minimum pit stop time, PIT EXIT OPENS IN counts it "
+        "down. The crew lets you go before it is over: be at the end of the "
+        "pit lane when it says LEAVE NOW.")
+    pdf.para(
+        "Everybody has to make that stop, so the ones still to come are "
+        "counted as certain. The flag goes to whoever leads once all have "
+        "stopped.")
+
+
 def reading_it(pdf: Pdf) -> None:
     pdf.page_break()
     pdf.heading("Reading the display", 18, top=0)
+    pdf.space(6)
     shot(pdf, "manual-split.png", "")
     pdf.para(
         "The number to read is the big one: how many laps until you pit, with "
@@ -229,12 +350,12 @@ def reading_it(pdf: Pdf) -> None:
         "now; blue, SAVE FUEL - PIT IN, one that takes some saving. On the "
         "lap itself it reads PIT THIS LAP.")
     pdf.para(
-        "Beside it is the % VE to FILL TO at that stop: the level you "
-        "leave the pit stall with, which is exactly what the pit "
-        "menu asks for. It is NOT the amount to add. Litres beside it are "
-        "what will be in the tank, as a sanity check against the garage.")
+        "Beside it is what to take at that stop, exactly as your pit menu asks "
+        "for it. In Le Mans Ultimate THEN FILL TO: the level you leave the "
+        "pit stall with, in %VE or litres, and NOT the amount to add. In "
+        "RaceRoom THEN ADD: the litres to put in.")
     pdf.para(
-        "Whole numbers, always rounded UP. The menu takes whole percents, and "
+        "Whole numbers, always rounded UP. The menu takes whole numbers, and "
         "a level rounded to nearest would hand back 81 on 81.4 - a fill that "
         "is short by design.")
 
@@ -288,23 +409,19 @@ def reading_it(pdf: Pdf) -> None:
                "It has to win 15 seconds even if saving costs a quarter "
                "more, and leave no more than three stops: further from the "
                "flag, just drive.")
-    pdf.bullet("Never more than the game's own Save Target at +3 "
-               "(fuel_save_max_laps): three laps on what a tank normally "
+    pdf.bullet("Never more than three laps extra out of a tank "
+               "(fuel_save_max_laps), as LMU's own Save Target does at +3: laps on what a tank normally "
                "lasts. Counted from the burn of the moment, as it once was, "
                "every lap you saved moved the target further away.")
     pdf.bullet("What you normally burn is worked out by the dash: the "
                "highest steady burn of each earlier session at that track in "
                "that class. Until it has three, the figure built in for the "
-               "track counts as one more - there is one for 27 combinations of "
-               "track and class, from your own laps. Events at double or triple "
+               "track counts as one more: in Le Mans Ultimate there is one for "
+               "27 combinations of track and class. Events at double or triple "
                "fuel use are told apart by what you are burning. On a track "
-               "neither knows, LMU's own expected burn is used; without that "
-               "no saving is asked for until you have driven a session there.")
-    pdf.bullet("Rain (LMU): wet and dry laps are kept apart, lap time and burn "
-               "both. On a drying track the rest is planned dry, so the fill "
-               "is enough for dry laps. In a race that has been mostly dry, "
-               "rain is planned to last half an hour. When to change tyres is "
-               "up to you.")
+               "neither knows, LMU's own expected burn is used; without "
+               "that no saving is asked for until you have driven a session "
+               "there.")
     pdf.bullet("The burn gauge - small, in the goal's top right corner. "
                "On the left your last clean lap, on the right "
                "how far that is off the target. On the line under them the "
@@ -313,6 +430,11 @@ def reading_it(pdf: Pdf) -> None:
                "The target's figure is in the same panel: BURN 2.96 OR LESS, "
                "with what a save wins: SAVES A STOP, 50 S. On PUSH the figure "
                "is left out until you come within 2% of it.")
+    pdf.bullet("On the last stint, with more aboard than you need, the figure is "
+               "what to aim for: AIM FOR 3.40 A LAP. While an extra lap could "
+               "still come, that lap stays covered. Once the lap count is certain "
+               "- no extra lap even if you get 4% quicker - it takes you to the "
+               "line with 1% left. Not in the wet. With more left than you can burn it says FUEL TO SPARE.")
     pdf.bullet("With a stop to come, the target is the most you can burn and "
                "still make the lap in the goal. "
                "On the last stint the line is the most you can burn a lap "
@@ -321,10 +443,9 @@ def reading_it(pdf: Pdf) -> None:
                "reads SAVE FUEL TO THE FLAG, and "
                "the line at the top gives both figures. "
                "The gauge is in the unit of what runs out first this stint: "
-               "a bare 3.10 is %VE, 3.05 L is fuel. With fuel the "
-               "limit, the gauge and its warning are in litres and the plan "
-               "is worked out on the fuel. Running out of energy is a pit "
-               "stop; running out of fuel ends the race. When the pit "
+               "a bare 3.10 is %VE, 3.05 L is fuel. A car planned in litres always "
+               "has the L. In a car with virtual energy an L means the fuel "
+               "goes first. When the pit "
                "menu's fuel ratio is below what the car burns per 1% of "
                "energy by 0.5% or more, a yellow pill in "
                "the fill panel reads SET RATIO, with the lowest "
@@ -347,7 +468,7 @@ def reading_it(pdf: Pdf) -> None:
                "\"9.0 IF EXTRA LAP\". "
                "Every lap count is the distance left, to a tenth; lap "
                "numbers, as in LAP 43, are whole.")
-    pdf.bullet("85% VE IF YOU STOP NOW (SAFE) - what to fill to if you came "
+    pdf.bullet("IF YOU STOP NOW (SAFE) - what to take if you came "
                "in this lap instead of on the lap in the goal. SAFE: it "
                "covers an extra lap too. Without that word it does not.")
     pdf.bullet("9.9 LAPS OF VE (or FUEL) LEFT IN CAR - in its place once there is "
@@ -363,13 +484,15 @@ def reading_it(pdf: Pdf) -> None:
                "is possible and you would not make that, red when you do not "
                "make the flag. The figure for the extra lap is under it.")
     pdf.bullet("+13s 4 TYRES (or +5s 2 TYRES) or NO TYRE CHANGE - whether the stop is planned "
-               "with a tyre change, and what that adds to it. Read "
+               "with a tyre change, and what that adds to it: two tyres take 5 s "
+               "in Le Mans Ultimate and 15 s in RaceRoom. Read "
                "from the game's pit menu, so set tyres there as usual. TYRES "
                "> NOT READ means the menu could not be read, and no tyres "
                "are planned.")
     pdf.bullet("+113s REPAIR ALL, +30s REPAIR BODY or NO DAMAGE - what the "
                "repair adds to the next stop, in yellow. NO REPAIR > CAR "
-               "DAMAGED means the pit menu is set to leave the damage.")
+               "DAMAGED means the pit menu is set to leave the damage. "
+               "RaceRoom does not give repair times: DAMAGE > NOT READ.")
 
     pdf.subheading("The bar along the bottom")
     pdf.para(
@@ -430,7 +553,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "Once what is in the tank reaches the line, the question stops being "
         "\"what do I fill to\" and becomes \"does what I have get me there\". "
-        "The headline changes with it, to the %VE the rest of the race costs, "
+        "The headline changes with it, to what the rest of the race costs, "
         "for the likely lap count. While an extra lap is possible, IF EXTRA "
         "LAP beside it says what that one would need.")
     pdf.para(
@@ -448,7 +571,7 @@ def reading_it(pdf: Pdf) -> None:
         "reaches that lap for less than the likely stop costs, it is asked for "
         "early and kept up.")
     shot(pdf, "manual-finish.png",
-         "NEED TO FINISH: the energy the run to the line costs, not a level "
+         "NEED TO FINISH: what the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")
     pdf.para(
         "The last lap or two are run on a clock reading zero, which is normal "
@@ -459,45 +582,6 @@ def reading_it(pdf: Pdf) -> None:
     shot(pdf, "manual-flag.png",
          "Your place, with a gold, silver or bronze cup for the podium. With "
          "more than one class it is the place in yours.")
-
-    pdf.subheading("Cars with no virtual energy")
-    pdf.para(
-        "LMP2 and LMP3 have none: the fuel tank is what limits the stint, and "
-        "their pit menu asks for litres. The app works that out from the car "
-        "class and plans the whole race in litres instead - same maths, same "
-        "rules, different unit. The headline is then a level in LITRES, the "
-        "line under it says how full that leaves the tank, and there is no "
-        "fuel ratio anywhere because there is nothing to convert.")
-    shot(pdf, "manual-litres.png",
-         "Fill to 35 litres, which is 47% of a 75 litre tank.")
-    pdf.para(
-        "There is usually nothing to configure - the app knows these tanks "
-        "from the class name the game reports:")
-    pdf.para("LMP2  63 L (confirmed)    LMP2_ELMS  75 L    LMP3  100 L",
-             "F2", 9.5, indent=14)
-    pdf.para(
-        "\"The LMP2 tank\" is not one number: the two types differ by 12 "
-        "litres, a fifth of a tank, and only the 63 has been confirmed by the "
-        "game itself. The other two are believed rather than measured, so "
-        "check the console (run.bat --console) before trusting a stint.")
-    pdf.para(
-        "The console's Tank line says which tank the plan was built on: \"(LMP2 spec)\" "
-        "is the figure for that class, \"(car)\" came from the game itself "
-        "and is the one to trust, \"(LMP2)\" matched an entry of your own, and "
-        "\"(config)\" means nothing could size this car - the app warns you "
-        "rather than quietly planning on whatever the single tank_capacity "
-        "happens to be. It also warns if the tank appears to change size "
-        "once you are racing, which it cannot really do.")
-    pdf.para(
-        "Only a class the app has never heard of needs a figure from you. One "
-        "per class, keyed by any part of the class name the game reports, and "
-        "it beats anything the app thinks it knows:")
-    pdf.para('"tank_capacities": {"LMP2 Pro": 70.0}', "F2", 9, indent=14)
-    pdf.para(
-        "Read the real figure off the car's garage screen. Without one the "
-        "app plans in PERCENT OF THE TANK instead, labelled % TANK and never "
-        "L, which tells you everything except the number to type into the pit "
-        "menu.")
 
     pdf.subheading("Everything behind the numbers")
     pdf.para("The overlay keeps its labels short so the type can be big. "
@@ -538,16 +622,15 @@ def choices(pdf: Pdf) -> None:
 
     pdf.subheading("It plans in whatever limits the stint")
     pdf.para(
-        "For Hypercar and LMGT3 that is virtual energy, so every calculation "
-        "is in %VE against a 100% tank, whatever the car. Litres are display "
+        "For most RaceRoom cars, and for LMP2 and LMP3 in Le Mans Ultimate, "
+        "the tank is the limit and the whole plan is in litres. For a car with "
+        "virtual energy - Hypercar and LMGT3 - every calculation is in %VE against a 100% tank, whatever the car. Litres are display "
         "only, worked out afterwards from the fuel ratio. This is why the headline "
         "number is never wrong when the fuel ratio is unknown - the fuel ratio does not "
         "enter into it.")
     pdf.para(
-        "For LMP2 and LMP3, which carry no virtual energy, the tank is the "
-        "limit and the whole plan is in litres. The maths is identical: it "
-        "never knew which unit it was in, only that everything fed to it was "
-        "in the same one. What changes is what comes out, and it comes out in "
+        "The maths is identical: it never knew which unit it was in, only that "
+        "everything fed to it was in the same one. What comes out is in "
         "whatever that car's pit menu asks for.")
 
     pdf.subheading("The fuel ratio is measured, never configured")
@@ -560,16 +643,17 @@ def choices(pdf: Pdf) -> None:
 
     pdf.subheading("The tank level is read from the game, not computed")
     pdf.para(
-        "The fuel ratio only ever converts an AMOUNT of energy into litres. What is "
-        "in the tank right now is measured. In the console, \"=\" means "
+        "The fuel ratio only ever converts an AMOUNT of energy into litres. In "
+        "both games what is in the tank right now is measured. In the console, \"=\" means "
         "the game reported the litres and \"~\" means they had to be derived.")
 
-    pdf.subheading("The headline is a level to fill TO, not an amount to add")
+    pdf.subheading("The fill is worked out as a level, whatever the menu asks")
     pdf.para(
-        "Because that is what LMU's pit menu asks for. Arrival level plus the "
-        "add, capped at 100%. It also means the number self-corrects: if you "
-        "stay out an extra lap and arrive lower, filling to the same level "
-        "still leaves you with what you need.")
+        "LMU's pit menu takes that level. RaceRoom's takes the litres to add, so "
+        "there the dash takes off what you will arrive with. A level corrects "
+        "itself: stay out a lap longer and arrive lower, and it still leaves "
+        "you with what you need. In RaceRoom the litres to add go up with that "
+        "lap, so look again before you enter them.")
 
     pdf.subheading("A fill covers any chance of an extra lap above 0%")
     pdf.para(
@@ -589,7 +673,7 @@ def choices(pdf: Pdf) -> None:
 
     pdf.subheading("It refuses to show a number it cannot stand behind")
     pdf.para(
-        "\"Waiting for energy per lap\" is a feature. So is refusing to plan "
+        "\"Waiting for ...\" is a feature. So is refusing to plan "
         "on a race clock that is not counting down at one second per second - "
         "a wrong clock doubles the lap count while looking perfectly "
         "plausible, and that has happened.")
@@ -654,7 +738,7 @@ def assumptions(pdf: Pdf) -> None:
     pdf.subheading("Whether the leader has to stop again")
     pdf.para(
         "This decides a whole lap of yours, so it is measured wherever the "
-        "game allows. The app keeps an energy history for the five cars at the "
+        "game allows. Le Mans Ultimate gives every car's energy. The app keeps an energy history for the five cars at the "
         "front - the flag goes to whoever is P1 at the END, which need not be "
         "whoever leads now - and works their burn out over their last five "
         "laps. Their tank against the run to the flag gives the answer with a "
@@ -662,9 +746,15 @@ def assumptions(pdf: Pdf) -> None:
     pdf.bullet("stops 0 energy (+2.4 laps) - they reach the flag on this tank.")
     pdf.bullet("stops 1 energy (-2.8 laps) - they cannot; one more stop.")
     pdf.bullet("stops 0? energy (+0.3 laps) - too close to call.")
-    pdf.bullet("stops 0? guess - the game is not reporting their energy.")
+    pdf.bullet("stops 0? guess - nothing to go by.")
     pdf.para(
-        "Only the last two cost you anything: the odds then carry one more "
+        "RaceRoom does not give the others' fuel, so there it is reasoned:")
+    pdf.bullet("stops 0 tank - a tank does the whole race for a car like yours, "
+               "so the leader is taken not to stop, with a 5% chance of one.")
+    pdf.bullet("stops 1 obliged - an obligatory stop they have yet to make. "
+               "Certain.")
+    pdf.para(
+        "Only too close to call and a guess cost you anything: the odds then carry one more "
         "stop for the leader as a coin flip, which is a quarter of a lap, and "
         "RISKY is rarely offered. Press l if you can see the answer yourself.")
 
@@ -680,12 +770,13 @@ def assumptions(pdf: Pdf) -> None:
     pdf.bullet("The leader's stop count, when it is in doubt: half the "
                "simulated races take the other answer.")
     pdf.bullet("The leader's tyres, which nobody can see: changed in half "
-               "the simulated races. The rest of their stop is worked out "
-               "from the energy they still need.")
+               "the simulated races, but always at an obligatory stop. The rest of their stop is worked out "
+               "from the fuel they still need.")
     pdf.bullet("Who leads at the end: the front five, and you, are run to the "
                "flag with the stops each still has to make.")
     pdf.para(
-        "What it does NOT model: safety cars, traffic, weather, a driver "
+        "What it does NOT model: safety cars, traffic, rain that has not come "
+        "yet, a driver "
         "starting to save, or anyone crashing. For a stop that is not the "
         "last, it waits until about 25 laps from the flag before putting odds "
         "on the lap count, because nothing earlier changes that stop. The "
@@ -695,18 +786,20 @@ def assumptions(pdf: Pdf) -> None:
 
     pdf.subheading("The refuel rate")
     pdf.para(
-        "A community baseline of 0.4 seconds per 1% of VE, refined by your own "
+        "It starts from 0.4 seconds per 1% of VE, or 2 litres a second for a car "
+        "planned in litres, refined by your own "
         "measured stops and never replaced outright by a single sample. It "
         "only affects how long the stop takes, which in turn nudges where you "
-        "rejoin - it does not change how much energy you need. The garage "
+        "rejoin - it does not change how much fuel you need. The garage "
         "handing the car back full is not a stop: a jump faster than three "
         "times the baseline throws the whole visit out.")
 
     pdf.subheading("Tyres")
     pdf.para(
-        "In LMU the crew refuels first and changes the tyres after, so a "
-        "tyre stop lasts the fuelling plus the tyre change: about 13 s for "
-        "all four, 5 s for two. Whether tyres are changed is read from the "
+        "In both games the crew refuels first and changes the tyres after, so a "
+        "tyre stop lasts the fuelling plus the tyre change. In Le Mans Ultimate "
+        "that is about 13 s for all four and 5 s for two; in RaceRoom about "
+        "15 s for two, and four have not been timed yet. Whether tyres are changed is read from the "
         "game's pit menu, so set them there as you normally would: the third "
         "tile follows - +13s 4 TYRES, or +5s 2 TYRES - "
         "and the stop is charged the tyre change on top of its fuelling. The "
@@ -719,7 +812,8 @@ def assumptions(pdf: Pdf) -> None:
 
     pdf.subheading("Damage repairs")
     pdf.para(
-        "The fourth tile says what the next stop does about damage: +113s "
+        "In Le Mans Ultimate the fourth tile says what the next stop does about "
+        "damage: +113s "
         "REPAIR ALL, +30s REPAIR BODY, or NO REPAIR > CAR DAMAGED when the "
         "pit menu says to leave it. The "
         "seconds are the game's own estimate. They are charged once, at the "
@@ -728,7 +822,8 @@ def assumptions(pdf: Pdf) -> None:
         "but SAFE still covers the lap you would owe if you call it off, "
         "when the tank has room. Whether it is worth repairing is your "
         "call: the app does not know what the damage costs you a lap. Stops "
-        "with repairs are never learned as tyre changes.")
+        "with repairs are never learned as tyre changes. RaceRoom does not say "
+        "how long a repair takes, so there none is planned.")
 
     pdf.subheading("Every stop is counted")
     pdf.para(
@@ -741,32 +836,36 @@ def assumptions(pdf: Pdf) -> None:
     pdf.para(
         "The first lap out of the pits is short: you rejoin partway round, and "
         "the plan assumes 5% of a lap by default (pit_exit_fraction). Getting "
-        "this wrong is worth a few percent of one lap's energy.")
+        "this wrong is worth a few percent of one lap's fuel.")
 
 
 def limits(pdf: Pdf) -> None:
     pdf.heading("Limits worth knowing", 18)
-    pdf.bullet("The pit lane loss is calculated from the lane's length, not "
-               "measured from your stops. It is the largest known error, and "
-               "it errs towards predicting fewer laps.")
+    pdf.bullet("The pit lane time comes from your own stops once you have made "
+               "one at a track. Before that it is worked out from the lane's "
+               "length, or a general figure on a track the app does not know.")
     pdf.bullet("If the leader retires or is passed, the app follows whoever "
                "is P1 now - and it has already been watching the top five, so "
-               "the new leader arrives with an energy history.")
+               "the new leader arrives with an energy history in Le Mans "
+               "Ultimate.")
     pdf.bullet("Litres are only as right as the fuel ratio. The %VE is not "
                "affected either way.")
     pdf.bullet("It reads telemetry and does arithmetic. It does not know "
                "what damage costs you a lap, or about penalties, or a driver "
-               "change you have not told it about (other_service_time). Tyres "
-               "and repairs come from the pit menu; NOT READ on a tile means "
-               "it cannot read them, and none are planned.")
-    pdf.bullet("Lap-limited races are not the target: everything here assumes "
-               "a timed race ending on the leader's crossing.")
+               "change you have not told it about (other_service_time). NOT "
+               "READ on a tile means the game does not say, and none are "
+               "planned.")
+    pdf.bullet("RaceRoom has been through five races with a stop, all in one "
+               "class.")
+    pdf.bullet("Races over a number of laps are not planned, in either game: "
+               "everything here assumes a race against the clock.")
 
     pdf.heading("If something looks wrong")
     pdf.subheading("It says \"waiting for ...\"")
     pdf.para("It genuinely has not got that data yet - it is not stuck. Give "
              "it a lap and a half from a standing start. It happens only at a "
-             "track neither you nor the game has a burn for.")
+             "track neither you nor the game has a burn for, or before the "
+             "first lap in RaceRoom.")
     pdf.subheading("It says \"not trusting the race clock\"")
     pdf.para(
         "The app checks the game's time remaining against wall time before it "
@@ -785,7 +884,7 @@ def limits(pdf: Pdf) -> None:
     pdf.subheading("The race log")
     pdf.para(
         "Every session writes one JSON line every two seconds to "
-        "%APPDATA%\\lmufuel\\logs, with what each plan was built from - "
+        "%APPDATA%\\usd\\logs, with what each plan was built from - "
         "positions, paces, the stop count assumed for the leader, the lane "
         "time, the odds - and an extra line the moment you enter or leave the "
         "pits. After each stop it also notes what the stop and the lane "
@@ -805,6 +904,8 @@ def main() -> int:
     what_it_does(pdf)
     installing(pdf)
     reading_it(pdf)
+    lemans(pdf)
+    raceroom(pdf)
     keys(pdf)
     choices(pdf)
     assumptions(pdf)

@@ -5,15 +5,15 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from lmufuel.app import Engine, Readout
-from lmufuel.config import Config
-from lmufuel.energy import ServiceLearner
-from lmufuel.estimator import Estimate, LaneLossLearner
-from lmufuel.learned import LearnedStore
-from lmufuel.render import advice, fill_view, lap_number
-from lmufuel.sources.rest import USAGE_PATH, parse_expected_usage
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-from lmufuel.ui import BAD, pill_colour
+from usd.app import Engine, Readout
+from usd.config import Config
+from usd.energy import ServiceLearner
+from usd.estimator import Estimate, LaneLossLearner
+from usd.learned import LearnedStore
+from usd.render import advice, fill_view, lap_number
+from usd.sources.rest import USAGE_PATH, parse_expected_usage
+from usd.strategy import CarTiming, FuelSettings, plan_stop
+from usd.ui import BAD, pill_colour
 from tests.test_sources import SESSION, FakeRest
 
 SPA = dict(tank_capacity=100.0, reserve=1.0, refuel_rate=2.5,

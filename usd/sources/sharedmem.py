@@ -331,7 +331,7 @@ class LmuSharedMemorySource(TelemetrySource):
                          for p, l in LAYOUTS.items()}
                 raise LayoutMismatch(
                     f"scoring buffer is {scoring_size} bytes; expected one of "
-                    f"{sizes}. Your plugin build differs - run 'lmufuel discover "
+                    f"{sizes}. Your plugin build differs - run 'usd discover "
                     f"--source sharedmem --dump DIR' and it can be corrected."
                 )
             self.telemetry_ok = (
@@ -381,7 +381,7 @@ class LmuSharedMemorySource(TelemetrySource):
             )
             raise LayoutMismatch(
                 f"the scoring buffer does not match any known layout ({detail}). "
-                f"Run 'lmufuel discover --source sharedmem --dump DIR' and send "
+                f"Run 'usd discover --source sharedmem --dump DIR' and send "
                 f"the dump so the layout can be corrected."
             )
         self.layout, self.pack = best_layout, best_pack

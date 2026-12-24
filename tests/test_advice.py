@@ -5,8 +5,8 @@ energy will be needed must be stated outright, with what covering it costs.
 """
 import unittest
 
-from lmufuel.render import advice, fill_percent
-from lmufuel.strategy import CarTiming, FuelSettings, StopPlan, plan_stop
+from usd.render import advice, fill_percent
+from usd.strategy import CarTiming, FuelSettings, StopPlan, plan_stop
 
 S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
                  refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
@@ -313,7 +313,7 @@ class TestChanceCell(unittest.TestCase):
         self.assertEqual(advice(early).chance_text, "--")
 
     def test_labels_round_sensibly(self):
-        from lmufuel.render import chance_label
+        from usd.render import chance_label
         self.assertEqual(chance_label(None), "--")
         self.assertEqual(chance_label(0.0), "0%")
         self.assertEqual(chance_label(0.004), "<1%")

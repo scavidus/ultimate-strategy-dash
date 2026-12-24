@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from lmufuel import windowless
+from usd import windowless
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -70,7 +70,7 @@ class TestWithoutATerminal(unittest.TestCase):
 
 class TestTheIcon(unittest.TestCase):
     def test_it_holds_every_size_windows_asks_for(self):
-        with open(os.path.join(ROOT, "lmufuel", "dash.ico"), "rb") as f:
+        with open(os.path.join(ROOT, "usd", "dash.ico"), "rb") as f:
             data = f.read()
         _, kind, count = struct.unpack_from("<HHH", data)
         self.assertEqual(kind, 1)

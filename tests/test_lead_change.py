@@ -2,11 +2,11 @@
 
 import unittest
 
-from lmufuel.app import Engine, PitLane, opponent_timing
-from lmufuel.config import Config
-from lmufuel.estimator import Estimator, lap_fraction_of
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.strategy import (CarTiming, lap_count_distribution,
+from usd.app import Engine, PitLane, opponent_timing
+from usd.config import Config
+from usd.estimator import Estimator, lap_fraction_of
+from usd.model import CarSnapshot, Snapshot
+from usd.strategy import (CarTiming, lap_count_distribution,
                               predict_race_end)
 
 LANE = PitLane(30.0, 30.0, "test", True)

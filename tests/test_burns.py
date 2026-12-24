@@ -8,11 +8,11 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace as NS
 
-from lmufuel.app import Engine
-from lmufuel.burns import BURNS, built_in, fits, normal_burn
-from lmufuel.config import Config
-from lmufuel.learned import LearnedStore
-from lmufuel.strategy import CarTiming, FuelSettings, lowest_burn
+from usd.app import Engine
+from usd.burns import BURNS, built_in, fits, normal_burn
+from usd.config import Config
+from usd.learned import LearnedStore
+from usd.strategy import CarTiming, FuelSettings, lowest_burn
 
 GLEN = "Watkins Glen International"
 SETTINGS = FuelSettings(
@@ -53,7 +53,7 @@ class TestTheLimit(unittest.TestCase):
         self.assertEqual(lowest_burn(s, 3), s.fuel_per_lap)
 
     def test_no_plan_ever_asks_for_less(self):
-        from lmufuel.strategy import plan_fastest
+        from usd.strategy import plan_fastest
         followed = 0
         for fuel in (30.0, 55.0, 80.0, 99.0):
             for remaining in range(1500, 9000, 250):
@@ -228,7 +228,7 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
 
     def odds(self, low, high, **kw):
         """A race whose extra lap, without a stop, is this likely."""
-        from lmufuel.strategy import lap_count_distribution
+        from usd.strategy import lap_count_distribution
         for remaining in range(3300, 3345):
             dist = lap_count_distribution(
                 0.0, float(remaining), CarTiming(0.04, 95.4),
@@ -246,14 +246,14 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
         self.assertEqual((p.strategy.stops_left, p.laps_to_flag), (0, 31))
         self.assertGreater(p.extra_lap_probability, 0.05)
         # And the screen says what happens if it does come.
-        from lmufuel.render import goal_view
+        from usd.render import goal_view
         from tests.test_strategy_panel import estimate
         goal = goal_view(p, estimate(laps_done=5))
         self.assertEqual(goal.lap, "lap 36")
         self.assertIn("extra lap: pit lap 35", goal.note)
 
     def test_at_the_last_chance_to_stop_it_is_covered(self):
-        from lmufuel.strategy import plan_fastest
+        from usd.strategy import plan_fastest
         seen = 0
         for tenths in range(600, 2200, 10):
             p = plan_fastest(
@@ -279,7 +279,7 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
 class TestNoLapsToSaveOnScreen(unittest.TestCase):
     def test_the_goal_is_a_lap_never_a_number_of_laps_to_save(self):
         import re
-        from lmufuel.render import goal_view
+        from usd.render import goal_view
         from tests.test_strategy_panel import estimate, fastest, plan
         for p in (fastest(96.0, 7100.0), fastest(60.0, 2080.0),
                   plan(44.3, 2860.0), plan(36.7, 6400.0), plan(96.0, 1500.0)):
@@ -289,7 +289,7 @@ class TestNoLapsToSaveOnScreen(unittest.TestCase):
             self.assertTrue(goal.lap.startswith("lap "), goal)
 
     def test_pit_this_lap_when_the_tank_has_no_more(self):
-        from lmufuel.render import goal_view
+        from usd.render import goal_view
         from tests.test_strategy_panel import estimate, plan
         goal = goal_view(plan(4.3, 1860.0), estimate())
         self.assertEqual((goal.text, goal.tone), ("pit this lap", "bad"))

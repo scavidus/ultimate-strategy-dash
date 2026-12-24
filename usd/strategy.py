@@ -267,6 +267,7 @@ class FuelSettings:
     # this, so that pushing home never runs it dry. `safe_more_laps`: laps on
     # top of the count that SAFE holds, for a wet track that may yet quicken.
     safe_per_lap: float = 0.0
+    push_per_lap: float = 0.0       # driven as hard as YOU have: PUSH or HOLD
     safe_more_laps: int = 0
     # Saving to skip a stop: the burn asked for keeps the whole `reserve`.
     skipping: bool = False
@@ -393,6 +394,8 @@ class StopPlan:
     # False while the pace rests on too few laps to call any count sure,
     # whatever the odds make of them. Set by the engine.
     pace_proven: bool = True
+    # No extra lap even if you quicken by `SURE_PACE` from here.
+    lap_certain: bool = False
     recommended_laps: int = 0      # laps covered at the configured confidence
     # An obligatory stop with nothing to take on: the tank does the race, and
     # an unlikely extra lap. Set by the engine.
@@ -486,6 +489,8 @@ class Strategy:
     # stop may burn a lap: what `stint_calls` goes by.
     hard_per_lap: float = 0.0
     next_limit: Optional[float] = None
+    # Last stint: the burn that leaves `AIM_LEFT` at the line (`aim_burn`).
+    aim_per_lap: Optional[float] = None
     calls: Optional[tuple] = None       # as called, held steady by the app
     # As you drive now and, if one can be held, the save that drops a stop.
     options: tuple = ()
@@ -529,6 +534,7 @@ class Strategy:
     def target_per_lap(self) -> tuple[float, str]:
         """The burn the gauge marks laps against, and what kind it is.
 
+        "aim": the last stint, and more aboard than it needs - use it up.
         "save": a stop that saving takes away - drive to this.
         "hold": the plan only just works - do not go over this.
         "plan": the most that still makes the lap of the next stop. Over it
@@ -538,6 +544,8 @@ class Strategy:
         as it is for "hold" - on the last stint the gauge always shows the
         burn the finish needs (the owner, 14 Dec 2026), not your own average.
         """
+        if self.aim_per_lap is not None:
+            return self.aim_per_lap, "aim"
         if self.saving_is_fastest:
             if self.only_if_saving:
                 # The plan's own figure: the option's was worked out with the
@@ -551,6 +559,40 @@ class Strategy:
         if self.stops_left:
             return self.pit_per_lap or self.now_per_lap, "plan"
         return self.limit_per_lap, "free"
+
+
+# Fuel left at the line is pit time wasted: with the lap count certain the
+# burn shown leaves this much of a tank (the owner, 24 Dec 2026: 1% at most).
+AIM_LEFT = 0.01
+# Certain is more than SURE: in two real races the count was sure at the last
+# stop and a lap short, the driver being 1% and 4% quicker after it.
+SURE_PACE = 0.04
+
+
+def aim_burn(plan: "StopPlan", s: FuelSettings,
+             certain: bool = True) -> Optional[float]:
+    """The burn a lap that leaves `AIM_LEFT`; None unless it can be aimed for.
+
+    Until the lap count is certain it leaves that after every lap that could
+    still come, one more at the least: what is over that can go already. Not
+    when it is less than you burn, as that would be asking to save for a lap
+    that is not expected.
+    """
+    g = plan.strategy
+    if (g is None or g.stops_left or g.following_save
+            or not plan.distribution_available or s.tank_capacity <= 0):
+        return None
+    left = plan.laps_of_driving_left
+    certain = certain and plan.lap_certain
+    if not certain:
+        left += max(1, plan.recommended_laps - plan.laps_to_flag,
+                    max(plan.lap_probabilities, default=0) - plan.laps_to_flag)
+    if left <= 0:
+        return None
+    aim = (plan.fuel_now - max(s.finish_reserve, AIM_LEFT * s.tank_capacity)) / left
+    if aim <= 0 or aim > g.limit_per_lap or (not certain and aim < g.now_per_lap):
+        return None
+    return aim
 
 
 # A HOLD stands until there is this much more room than a push takes.
@@ -1497,7 +1539,8 @@ def plan_stop(
             setattr(strategy, name, replace(
                 it, fill_to=safe, laps=laps, fill_to_exact=exact,
                 laps_exact=laps_exact))
-    strategy.hard_per_lap = hard.fuel_per_lap
+    strategy.hard_per_lap = max(settings.fuel_per_lap,
+                                settings.push_per_lap or settings.safe_per_lap)
     last = strategy.last_stop
     if last is not None and strategy.stops_left == 1:
         strategy.next_limit = ((last.fill_to - settings.finish_reserve)
@@ -1548,6 +1591,9 @@ def plan_stop(
                          / settings.fuel_per_lap),
         extra_lap_probability=p_extra,
         extra_lap_covered=rec_laps > laps_to_flag and not rec_limited,
+        lap_certain=(distribution_available and p_extra <= 0.0
+                     and slack.get(laps_to_flag, 0.0)
+                     > 5.0 + SURE_PACE * max(0.0, time_remaining)),
         recommended_limited=rec_limited,
         distribution_available=distribution_available,
         latest_possible_stop=latest,

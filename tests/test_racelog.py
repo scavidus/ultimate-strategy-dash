@@ -4,10 +4,10 @@ import os
 import tempfile
 import unittest
 
-from lmufuel.app import Readout
-from lmufuel.estimator import Estimate
-from lmufuel.racelog import RaceLog
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+from usd.app import Readout
+from usd.estimator import Estimate
+from usd.racelog import RaceLog
+from usd.strategy import CarTiming, FuelSettings, plan_stop
 
 
 def live(in_pits=False, my_class="Hypercar", unit="%VE", tank=100.0,
@@ -55,7 +55,7 @@ class TestRaceLog(unittest.TestCase):
     def test_a_line_holds_what_the_plan_was_built_from(self):
         self.assertTrue(self.log.record(live()))
         self.assertTrue(self.log.path.endswith(".jsonl"))
-        self.assertIn("lmufuel-rest-", os.path.basename(self.log.path))
+        self.assertIn("usd-rest-", os.path.basename(self.log.path))
         (row,) = self.lines()
         for key in ("elapsed", "remaining", "my_frac", "my_pace", "ld_frac",
                     "ld_pace", "ld_stops", "ld_stops_basis", "energy",
@@ -63,7 +63,7 @@ class TestRaceLog(unittest.TestCase):
                     "lane", "dist", "warn"):
             self.assertIn(key, row, key)
         self.assertEqual(row["ld_stops_basis"], "guess")
-        from lmufuel import __version__
+        from usd import __version__
         self.assertEqual(row["app"], __version__)
         self.assertEqual(row["lane"], "36s Spa-Francorchamps")
 
@@ -152,13 +152,13 @@ class TestRaceLog(unittest.TestCase):
 
 class TestEngineWiring(unittest.TestCase):
     def test_off_by_config(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
+        from usd.app import Engine
+        from usd.config import Config
         self.assertIsNone(Engine(Config(log_races=False)).log)
 
     def test_on_by_default_but_silent_without_a_source(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
+        from usd.app import Engine
+        from usd.config import Config
         d = tempfile.mkdtemp()
         eng = Engine(Config(log_dir=d))
         self.assertIsNotNone(eng.log)

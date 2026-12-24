@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 def corner(inset: int = 0) -> str:
     """The "+x+y" of that monitor's corner, for Tk's `geometry`."""
-    from lmufuel.ui import displays
+    from usd.ui import displays
     screens = displays()
     if len(screens) > 1:
         smallest = min(screens, key=lambda s: s[2] * s[3])

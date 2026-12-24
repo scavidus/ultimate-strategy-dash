@@ -6,8 +6,8 @@ race and every lap count doubled. The app said 14 laps; the game said 7.
 """
 import unittest
 
-from lmufuel.estimator import ClockMonitor, Estimator, PaceTracker
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.estimator import ClockMonitor, Estimator, PaceTracker
+from usd.model import CarSnapshot, Snapshot
 
 
 class FakeClock:
@@ -147,9 +147,9 @@ class TestPaceCrossCheck(unittest.TestCase):
 
 class TestEngineRefusesABadClock(unittest.TestCase):
     def test_no_plan_while_the_clock_is_untrustworthy(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.sources.base import TelemetrySource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.sources.base import TelemetrySource
 
         class Stuck(TelemetrySource):
             name = "stub"
@@ -186,7 +186,7 @@ class TestTheClockRunningOut(unittest.TestCase):
     """
 
     def monitor(self, countdown_from=None):
-        from lmufuel.estimator import ClockMonitor
+        from usd.estimator import ClockMonitor
         now = [0.0]
         mon = ClockMonitor(_clock=lambda: now[0])
         return mon, now
@@ -238,10 +238,10 @@ class TestTheClockRunningOut(unittest.TestCase):
         self.assertIn("not counting down", why)
 
     def test_the_overlay_keeps_planning_once_the_clock_runs_out(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.model import CarSnapshot, Snapshot
-        from lmufuel.sources.base import TelemetrySource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.model import CarSnapshot, Snapshot
+        from usd.sources.base import TelemetrySource
 
         class Expiring(TelemetrySource):
             """A 30-minute race that has just run out of clock."""
@@ -271,7 +271,7 @@ class TestTheClockRunningOut(unittest.TestCase):
                                       last_lap_time=141.0, car_class="LMGT3")],
                     source="rest")
 
-        from lmufuel.estimator import ClockMonitor
+        from usd.estimator import ClockMonitor
         eng = Engine(Config(source="rest", log_races=False,
                             manual_energy_per_lap=4.7, manual_my_pace=141.0,
                             manual_leader_pace=124.0),

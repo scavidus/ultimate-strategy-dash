@@ -7,7 +7,7 @@ if not defined PYCMD (
     pause
     exit /b 1
 )
-%PYCMD% -m lmufuel config
+%PYCMD% -m usd config
 echo.
 pause
 endlocal

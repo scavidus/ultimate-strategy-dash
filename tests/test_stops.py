@@ -7,14 +7,14 @@ charged, and an LMP2 leader nobody could measure was given six more stops.
 """
 import unittest
 
-from lmufuel.app import Engine
-from lmufuel.config import Config
-from lmufuel.energy import (DEFAULT_REFUEL_RATE, RefuelRateLearner,
+from usd.app import Engine
+from usd.config import Config
+from usd.energy import (DEFAULT_REFUEL_RATE, RefuelRateLearner,
                             ServiceLearner)
-from lmufuel.estimator import Estimator, PaceTracker
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.render import later_stops_text
-from lmufuel.strategy import (CarTiming, FuelSettings, latest_stop_crossing,
+from usd.estimator import Estimator, PaceTracker
+from usd.model import CarSnapshot, Snapshot
+from usd.render import later_stops_text
+from usd.strategy import (CarTiming, FuelSettings, latest_stop_crossing,
                               plan_stop, service_time, stop_delays)
 
 TRACK = 5000.0
@@ -306,7 +306,7 @@ class TestThePitMenuDecidesTyres(unittest.TestCase):
         self.assertEqual(eng.tyre_time_for(0), (0.0, ""))
 
     def test_a_partial_change_is_not_remembered_as_a_full_one(self):
-        from lmufuel.energy import StopRecord
+        from usd.energy import StopRecord
         eng = self.engine(2)
         eng._my_class = lambda: "GT3"
         eng._tyres_at_stop = 2

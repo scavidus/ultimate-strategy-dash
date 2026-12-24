@@ -240,6 +240,9 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     drive = stint_words(plan, est)[0]
     if drive == "push" and last < 0.98 * g.target_per_lap[0]:
         most = ""
+    if g.aim_per_lap is not None:
+        # What is left at the line was carried, and put in, for nothing. Further off than anyone can burn, just push.
+        most = (f"aim for {target} a lap" if target else "fuel to spare")
     gain = save_gain(g)
     if g.stops_left == 0:
         at = dict(number=laps_likely_text(plan),
@@ -771,7 +774,7 @@ def burn_to_spare(plan, est) -> bool:
     if g is None:
         return False
     limit, mode = g.target_per_lap
-    return (mode in ("free", "plan") and limit > PLENTY * g.now_per_lap
+    return (mode in ("free", "plan", "aim") and limit > PLENTY * g.now_per_lap
             and not burn_too_high(plan, est))
 
 

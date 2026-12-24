@@ -1,4 +1,4 @@
-"""Draws lmufuel/dash.ico: the car from the timeline over a chequered line.
+"""Draws usd/dash.ico: the car from the timeline over a chequered line.
 
     python tools/icon.py
 
@@ -12,9 +12,9 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from lmufuel.ui import CAR, DIM, FG, PANEL                    # noqa: E402
+from usd.ui import CAR, DIM, FG, PANEL                    # noqa: E402
 
-OUT = os.path.join(ROOT, "lmufuel", "dash.ico")
+OUT = os.path.join(ROOT, "usd", "dash.ico")
 SIDE = 64                       # the drawing: the car is 63 wide
 
 

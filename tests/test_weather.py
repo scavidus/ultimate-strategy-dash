@@ -7,14 +7,14 @@ import os
 import sys
 import unittest
 
-from lmufuel.app import Engine
-from lmufuel.config import Config
-from lmufuel.estimator import ConsumptionTracker, Estimator, PaceTracker
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.sources.rest import share
-from lmufuel.strategy import (CarTiming, FuelSettings, cover_price, plan_fastest,
+from usd.app import Engine
+from usd.config import Config
+from usd.estimator import ConsumptionTracker, Estimator, PaceTracker
+from usd.model import CarSnapshot, Snapshot
+from usd.sources.rest import share
+from usd.strategy import (CarTiming, FuelSettings, cover_price, plan_fastest,
                               plan_stop)
-from lmufuel.weather import SHOWER, Sky, pace_ahead
+from usd.weather import SHOWER, Sky, pace_ahead
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "tools"))
@@ -237,7 +237,7 @@ class TestNeverShort(unittest.TestCase):
                                - self.plan().fill_to, 3.0, delta=0.01)
 
     def test_saving_to_skip_a_stop_aims_to_keep_the_reserve(self):
-        from lmufuel.strategy import saving_target
+        from usd.strategy import saving_target
         s = FuelSettings(fuel_per_lap=4.0, tank_capacity=100.0, reserve=1.0,
                          pit_lane_fuel=0.3)
         self.assertAlmostEqual(saving_target(77.0, 20.0, s, 3.5), 3.8)
@@ -247,8 +247,8 @@ class TestNeverShort(unittest.TestCase):
         self.assertAlmostEqual(saving_target(76.0, 20.0, s, 3.8), 3.785)
 
     def test_the_hardest_five_laps_are_remembered(self):
-        from lmufuel.estimator import ConsumptionTracker
-        from lmufuel.model import CarSnapshot
+        from usd.estimator import ConsumptionTracker
+        from usd.model import CarSnapshot
         t, level = ConsumptionTracker(), 100.0
         for lap, burn in enumerate([0.0, 3.0] + [3.4] * 5 + [2.9] * 9):
             level -= burn
@@ -258,6 +258,42 @@ class TestNeverShort(unittest.TestCase):
         self.assertAlmostEqual(t.hardest, 3.4)
         t.new_session()
         self.assertIsNone(t.hardest)
+
+    def class_of(self, burns, cls="GT3", rivals_class="GT3"):
+        """An estimator that has seen eight laps of you and of others."""
+        e = Estimator()
+        for lap in range(9):
+            cars = [CarSnapshot(slot_id=i, driver="", vehicle="", is_player=i == 0,
+                                car_class=cls if i == 0 else rivals_class,
+                                place_overall=i + 1, laps_completed=lap,
+                                energy_pct=100.0 - lap * b)
+                    for i, b in enumerate([3.0] + burns)]
+            e.update(Snapshot(session_elapsed=100.0 * lap, track_length=5000.0,
+                              session_time_remaining=3000.0, cars=cars))
+        return e
+
+    def test_the_class_says_what_a_lap_can_cost(self):
+        self.assertAlmostEqual(self.class_of([3.1, 3.2, 3.3]).class_burn(), 3.3)
+        # Two are too few to go by, and another class says nothing of yours.
+        self.assertEqual(self.class_of([3.1, 3.2]).class_burn(), 0.0)
+        self.assertEqual(self.class_of([9.0] * 4, rivals_class="Hyper")
+                         .class_burn(), 0.0)
+        # One in ten may be a wild one.
+        self.assertAlmostEqual(
+            self.class_of([3.1] * 10 + [3.2, 9.0]).class_burn(), 3.2)
+
+    def test_the_last_fill_allows_for_what_the_class_burns(self):
+        from types import SimpleNamespace
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        est = SimpleNamespace(limit_capacity=100.0)
+        for others, fill in ((0.0, 3.12), (3.0, 3.12), (3.3, 3.3), (9.0, 3.6)):
+            eng.estimator.class_burn = lambda: others
+            self.assertAlmostEqual(eng._fill_burn(est, 3.12), fill)
+        # In litres: a class burn is a share of the tank.
+        eng.estimator.class_burn = lambda: 4.0
+        self.assertAlmostEqual(
+            eng._fill_burn(SimpleNamespace(limit_capacity=75.0), 2.6), 3.0)
 
 
 class TestWholeRaces(unittest.TestCase):

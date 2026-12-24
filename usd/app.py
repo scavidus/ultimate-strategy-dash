@@ -20,7 +20,7 @@ from .racelog import RaceLog
 from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
-                       cover_price, lowest_burn, plan_fastest, stint_calls)
+                       cover_price, lowest_burn, plan_fastest, stint_calls, aim_burn)
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
 from .weather import SHOWER, pace_ahead
 
@@ -933,6 +933,18 @@ class Engine:
         return self.HARDER * max(burn, known,
                                  self._dry_burn(est) if est.wet else 0.0)
 
+    # A figure further over your own than this is no burn but a bad reading.
+    CLASS_AT_MOST = 1.2
+
+    def _fill_burn(self, est: Estimate, own: float) -> float:
+        """The burn the last fill is for: your own hardest (`_hard_burn`), or
+        what the class burns if that is more. In 3,066 real last stints your own
+        ran short 20 times, with the class in it twice (24 Dec 2026)."""
+        if self.cfg.manual_energy_per_lap:
+            return own
+        others = self.estimator.class_burn() * est.limit_capacity / 100.0
+        return max(own, min(others, own / self.HARDER * self.CLASS_AT_MOST))
+
     def _dry_burn(self, est: Estimate) -> float:
         """What a lap costs in the dry, while it is wet; 0.0 if not known."""
         e = self.estimator
@@ -1407,13 +1419,15 @@ class Engine:
                     "the track is drying - planned on dry laps" if est.drying else
                     "wet now - planned dry again half an hour from now")
         normal = self._normal_burn(est, self._last_snapshot)
+        own = self._hard_burn(est, energy_per_lap, normal)
         may_come = 0
         if est.wet and not est.drying and not timed:
             may_come = math.ceil(est.time_remaining / (my_pace * ahead)
                                  * self.WET_MAY_QUICKEN - 0.25)
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
-            safe_per_lap=self._hard_burn(est, energy_per_lap, normal),
+            safe_per_lap=self._fill_burn(est, own),
+            push_per_lap=own,
             safe_more_laps=max(0, may_come),
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
             reserve=cfg.reserve_energy if est.uses_energy else cfg.reserve_litres,
@@ -1501,6 +1515,11 @@ class Engine:
             self._tank_did = self._tank_does(plan, est, settings)
             if self._tank_did:
                 plan = replace(plan, tank_does=True)
+            if (plan.pace_proven and plan.distribution_available and not timed
+                    and not est.wet and not est.drying and not est.energy_provisional
+                    and plan.strategy is not None):
+                plan.strategy.aim_per_lap = aim_burn(
+                    plan, settings, not est.leader_stops_uncertain)
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,

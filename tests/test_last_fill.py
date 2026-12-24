@@ -8,14 +8,14 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
-from lmufuel import strategy
-from lmufuel.app import resolve_pit_lane
-from lmufuel.config import Config
-from lmufuel.render import extra_lap_aboard, risk_label
-from lmufuel.strategy import (CarTiming, FuelSettings, lap_count_distribution,
+from usd import strategy
+from usd.app import resolve_pit_lane
+from usd.config import Config
+from usd.render import extra_lap_aboard, risk_label
+from usd.strategy import (CarTiming, FuelSettings, lap_count_distribution,
                               plan_stop)
-from lmufuel.tracks import PIT_LANE_LENGTH_M, net_lane_loss
-from lmufuel.ui import RISKY, SAFE, pill_colour
+from usd.tracks import PIT_LANE_LENGTH_M, net_lane_loss
+from usd.ui import RISKY, SAFE, pill_colour
 
 GLEN = FuelSettings(
     fuel_per_lap=3.033, tank_capacity=100.0, reserve=1.0, refuel_rate=2.45,

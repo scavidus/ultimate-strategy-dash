@@ -2,11 +2,11 @@
 import unittest
 from unittest import mock
 
-from lmufuel.app import Engine, build_source
-from lmufuel.config import Config
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.sources.base import SourceError, TelemetrySource
-from lmufuel.sources.rest import LmuRestSource, PercentScale, find_key
+from usd.app import Engine, build_source
+from usd.config import Config
+from usd.model import CarSnapshot, Snapshot
+from usd.sources.base import SourceError, TelemetrySource
+from usd.sources.rest import LmuRestSource, PercentScale, find_key
 
 STANDINGS = [
     {"slotID": 1, "position": 1, "driverName": "Fast Bloke", "carClass": "Hypercar",
@@ -181,7 +181,7 @@ class StubSource(TelemetrySource):
 
 class TestSourcePreference(unittest.TestCase):
     def test_auto_tries_the_rest_api_first(self):
-        from lmufuel.app import AUTO_ORDER
+        from usd.app import AUTO_ORDER
         self.assertEqual(AUTO_ORDER[0], "rest")
         self.assertIn("sharedmem", AUTO_ORDER)
 
@@ -199,7 +199,7 @@ class TestSourcePreference(unittest.TestCase):
 
         def fake_build(_cfg, which):
             return swapped
-        import lmufuel.app as app_mod
+        import usd.app as app_mod
         original = app_mod.build_source
         app_mod.build_source = fake_build
         try:
@@ -302,12 +302,12 @@ class TestFuelRatioFromApi(unittest.TestCase):
     """The ratio is set in the car, so read it from the car."""
 
     def test_finds_a_plain_key(self):
-        from lmufuel.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
+        from usd.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
         self.assertAlmostEqual(
             as_fuel_ratio(find_deep({"fuelRatio": 0.83}, FUEL_RATIO_KEYS)), 0.83)
 
     def test_finds_one_buried_in_a_garage_payload(self):
-        from lmufuel.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
+        from usd.sources.rest import FUEL_RATIO_KEYS, as_fuel_ratio, find_deep
         payload = {"screen": {"groups": [
             {"name": "TYRES", "settings": []},
             {"name": "FUEL", "settings": [
@@ -318,12 +318,12 @@ class TestFuelRatioFromApi(unittest.TestCase):
             as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS)), 0.83)
 
     def test_accepts_litres_for_a_full_tank(self):
-        from lmufuel.sources.rest import as_fuel_ratio
+        from usd.sources.rest import as_fuel_ratio
         self.assertAlmostEqual(as_fuel_ratio(83), 0.83)
         self.assertAlmostEqual(as_fuel_ratio("83.0"), 0.83)
 
     def test_rejects_values_that_cannot_be_a_ratio(self):
-        from lmufuel.sources.rest import as_fuel_ratio
+        from usd.sources.rest import as_fuel_ratio
         for bad in (0, -1, "", "abc", 5.0, 1000, None):
             self.assertIsNone(as_fuel_ratio(bad), bad)
 
@@ -452,7 +452,7 @@ PIT_MENU = {
 
 class TestDiscoverFindsRepairFields(unittest.TestCase):
     def test_repair_and_damage_fields_are_found_however_deep(self):
-        from lmufuel.sources.rest import find_repair_fields
+        from usd.sources.rest import find_repair_fields
         hits = dict((where, value) for where, value in find_repair_fields(PIT_MENU))
         self.assertIn("settings[1].repairTime", hits)
         self.assertEqual(hits["settings[1].repairTime"], 31.5)
@@ -480,7 +480,7 @@ class TestDiscoverFindsRepairFields(unittest.TestCase):
 
     def test_the_cli_prints_them_and_saves_a_timestamped_copy(self):
         import contextlib, io, os, tempfile
-        from lmufuel import __main__ as cli
+        from usd import __main__ as cli
         info = self.discovered()
 
         class Canned:
@@ -491,7 +491,7 @@ class TestDiscoverFindsRepairFields(unittest.TestCase):
                 return info
 
         with tempfile.TemporaryDirectory() as d, \
-                mock.patch("lmufuel.sources.rest.LmuRestSource", Canned):
+                mock.patch("usd.sources.rest.LmuRestSource", Canned):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 cli.main(["discover", "--source", "rest", "--dump", d,
@@ -515,7 +515,7 @@ TYRE_CHOICES = ["No Change", "New Medium", "Used Medium", "New Wet"]
 
 class TestTyresInThePitMenu(unittest.TestCase):
     def count(self, rows):
-        from lmufuel.sources.rest import tyres_in_pit_menu
+        from usd.sources.rest import tyres_in_pit_menu
         return tyres_in_pit_menu(rows)
 
     def test_the_all_round_row_is_all_four_or_none(self):

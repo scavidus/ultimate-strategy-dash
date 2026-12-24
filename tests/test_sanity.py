@@ -5,16 +5,16 @@ import time
 import unittest
 from types import SimpleNamespace as N
 
-from lmufuel.app import Engine, Readout
-from lmufuel.config import Config
-from lmufuel.estimator import PAUSED, ClockMonitor
-from lmufuel.energy import StopClock
-from lmufuel.render import advice, box_call, burn_to_spare, goal_view
-from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest
+from usd.app import Engine, Readout
+from usd.config import Config
+from usd.estimator import PAUSED, ClockMonitor
+from usd.energy import StopClock
+from usd.render import advice, box_call, burn_to_spare, goal_view
+from usd.strategy import CarTiming, FuelSettings, plan_fastest
 
 try:
     import tkinter as tk
-    from lmufuel.ui import Overlay
+    from usd.ui import Overlay
     tk.Tk().destroy()
     DISPLAY = True
 except Exception:
@@ -165,8 +165,8 @@ class TestTheStopCountdown(unittest.TestCase):
                 box_call(Readout(box_state=state, box_seconds=seconds)), text)
 
     def test_through_the_engine(self):
-        from lmufuel.estimator import Estimate
-        from lmufuel.model import CarSnapshot, Snapshot
+        from usd.estimator import Estimate
+        from usd.model import CarSnapshot, Snapshot
         eng = Engine(Config(source="rest", log_races=False))
         me = CarSnapshot(slot_id=1, is_player=True, in_pits=True,
                          lap_distance=116.0)
@@ -209,8 +209,8 @@ class TestOnScreen(unittest.TestCase):
         self.app.destroy()
 
     def show(self, p):
-        from lmufuel.estimator import Estimate
-        from lmufuel.model import Snapshot
+        from usd.estimator import Estimate
+        from usd.model import Snapshot
         e = Estimate(ok=True, energy=60.0, energy_per_lap=3.05, fuel=58.0,
                      fuel_reported=True, fuel_ratio=0.98, my_pace=107.5,
                      leader_pace=97.5, my_class="GT3", my_fraction=0.3,

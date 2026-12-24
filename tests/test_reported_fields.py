@@ -8,8 +8,8 @@ its six-minute wait.
 """
 import unittest
 
-from lmufuel.estimator import Estimator, PaceTracker
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.estimator import Estimator, PaceTracker
+from usd.model import CarSnapshot, Snapshot
 
 TRACK = 7000.0
 
@@ -160,9 +160,9 @@ class TestTheLapEstimate(unittest.TestCase):
 
 class TestItReachesTheReadout(unittest.TestCase):
     def test_the_app_plans_from_the_first_frames_and_says_it_is_an_estimate(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.sources.base import TelemetrySource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.sources.base import TelemetrySource
 
         class Opening(TelemetrySource):
             """The first laps of a race: no clean lap timed by anyone yet."""
@@ -196,8 +196,8 @@ class TestItReachesTheReadout(unittest.TestCase):
         self.assertTrue(r.estimate.my_pace_estimated)
 
     def test_the_leaders_completed_stops_are_shown(self):
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import leader_stops_text
+        from usd.estimator import Estimate
+        from usd.render import leader_stops_text
         self.assertIn("after 2", leader_stops_text(
             Estimate(leader_stops_basis="energy", leader_stops_estimated=0,
                      leader_stops_done=2)))

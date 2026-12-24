@@ -6,8 +6,8 @@ what the pit menu asks for, and for these classes that is litres.
 """
 import unittest
 
-from lmufuel.estimator import Estimator, limited_by_fuel
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.estimator import Estimator, limited_by_fuel
+from usd.model import CarSnapshot, Snapshot
 
 TRACK = 7000.0
 
@@ -115,9 +115,9 @@ class TestTheWholePlan(unittest.TestCase):
 
     def readout(self, klass="LMP2", capacity=75.0, capacity_from="",
                 capacities=None, capacity_later=None):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.sources.base import TelemetrySource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.sources.base import TelemetrySource
 
         class Feed(TelemetrySource):
             name = "rest"
@@ -199,7 +199,7 @@ class TestTheWholePlan(unittest.TestCase):
                         r.warnings)
 
     def test_the_display_lines_come_out_in_litres(self):
-        from lmufuel.render import advice, fill_second_line, fill_unit
+        from usd.render import advice, fill_second_line, fill_unit
         r = self.readout()
         self.assertEqual(fill_unit(r.estimate), "L")
         # The second line says how full that leaves the tank, since litres
@@ -212,13 +212,13 @@ class TestTheWholePlan(unittest.TestCase):
             self.assertIn(" l,", tip.detail)
 
     def test_a_gt3_through_the_same_engine_is_unchanged(self):
-        from lmufuel.render import fill_unit
+        from usd.render import fill_unit
         r = self.readout(klass="LMGT3")
         self.assertTrue(r.estimate.uses_energy)
         self.assertEqual(fill_unit(r.estimate), "% VE")
 
     def test_the_screen_says_whose_tank_it_planned_on(self):
-        from lmufuel.render import format_readout
+        from usd.render import format_readout
         r = self.readout(capacity=75.0, capacity_from="LMP2")
         self.assertIn("Tank 75 L (LMP2)", format_readout(r))
 
@@ -253,7 +253,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
     """`tank_capacities` maps a class name fragment to litres."""
 
     def cap(self, klass, table, fallback=0.0):
-        from lmufuel.config import capacity_for_class
+        from usd.config import capacity_for_class
         return capacity_for_class(klass, table, fallback)
 
     def test_a_fragment_of_the_reported_class_matches(self):
@@ -296,7 +296,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
                                  (80.0, "config"))
 
     def test_the_rest_source_resolves_it_per_class(self):
-        from lmufuel.sources.rest import LmuRestSource
+        from usd.sources.rest import LmuRestSource
         src = LmuRestSource("http://x", tank_capacity=110.0,
                             tank_capacities={"LMP2 Pro": 70.0})
         self.assertEqual(src.capacity_for("Oreca LMP2 Pro"), (70.0, "LMP2 Pro"))
@@ -308,7 +308,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
         # The API serves a 0-1 fraction and no tank size. Knowing the class
         # is what turns that into the litres the pit menu asks for, instead
         # of falling back to percent of the tank.
-        from lmufuel.sources.rest import LmuRestSource
+        from usd.sources.rest import LmuRestSource
         src = LmuRestSource("http://x")
         self.assertEqual(src.capacity_for("LMP2_ELMS"), (75.0, "LMP2_ELMS spec"))
 

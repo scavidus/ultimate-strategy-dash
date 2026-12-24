@@ -2,7 +2,7 @@
 
 LMU's in-game UI talks to this, and it is on by default.  The exact JSON key
 names have moved between builds, so nothing here hardcodes a schema: fields
-are looked up by a list of candidate names, and `lmufuel discover` prints
+are looked up by a list of candidate names, and `usd discover` prints
 whatever the game is actually serving so the mapping can be corrected.
 """
 from __future__ import annotations

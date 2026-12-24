@@ -2,8 +2,8 @@
 import unittest
 from types import SimpleNamespace
 
-from lmufuel.render import clock, laptime, odds_position, ordinal, risk_label
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+from usd.render import clock, laptime, odds_position, ordinal, risk_label
+from usd.strategy import CarTiming, FuelSettings, plan_stop
 
 
 class TestFillLevels(unittest.TestCase):
@@ -15,13 +15,13 @@ class TestFillLevels(unittest.TestCase):
     """
 
     def test_rounds_up_never_to_nearest(self):
-        from lmufuel.render import fill_percent
+        from usd.render import fill_percent
         self.assertEqual(fill_percent(81.4), "82")
         self.assertEqual(fill_percent(81.8), "82")
         self.assertEqual(fill_percent(81.01), "82")
 
     def test_a_whole_number_stays_put(self):
-        from lmufuel.render import fill_percent
+        from usd.render import fill_percent
         self.assertEqual(fill_percent(82.0), "82")
         self.assertEqual(fill_percent(100.0), "100")
         # 82 arrived at through arithmetic, a hair over: still 82, not 83.
@@ -29,7 +29,7 @@ class TestFillLevels(unittest.TestCase):
         self.assertEqual(fill_percent(82.00000001), "82")
 
     def test_litres_round_up_like_the_level(self):
-        from lmufuel.render import fill_litres
+        from usd.render import fill_litres
         self.assertEqual(fill_litres(81.8, 0.84), "69 L")      # 68.7
         self.assertEqual(fill_litres(81.8, None), "")
         self.assertEqual(fill_litres(None, 0.84), "")
@@ -38,7 +38,7 @@ class TestFillLevels(unittest.TestCase):
         # The owner, 15 Dec 2026: all lap counts in one decimal. The covered
         # count, the likely one and those either side differ by whole laps.
         from types import SimpleNamespace
-        from lmufuel.render import laps_likely_text, laps_text, to_run_text
+        from usd.render import laps_likely_text, laps_text, to_run_text
         plan = SimpleNamespace(laps_to_flag=11, recommended_laps=12,
                                laps_of_driving_left=11 - 0.3)
         self.assertEqual(to_run_text(plan), "11.7")      # what the load is for
@@ -47,7 +47,7 @@ class TestFillLevels(unittest.TestCase):
 
     def test_the_distance_is_the_one_that_counts_down(self):
         from types import SimpleNamespace
-        from lmufuel.render import to_run_text
+        from usd.render import to_run_text
         # 11 crossings: at the line 11.0 laps of driving, seven tenths
         # round, 10.3 - and it reaches 0.0 as the flag falls.
         for frac, expected in ((0.0, "11.0"), (0.7, "10.3"), (1.0, "10.0")):
@@ -58,14 +58,14 @@ class TestFillLevels(unittest.TestCase):
 
     def test_both_survive_a_plan_that_has_not_filled_them_in(self):
         from types import SimpleNamespace
-        from lmufuel.render import stay_out_text, to_run_text
+        from usd.render import stay_out_text, to_run_text
         bare = SimpleNamespace(laps_to_flag=3)
         self.assertEqual(to_run_text(bare), "0.0")
         self.assertEqual(stay_out_text(SimpleNamespace()), "0.0")
 
     def test_stay_out_is_a_decimal_that_falls_round_the_lap(self):
         from types import SimpleNamespace
-        from lmufuel.render import stay_out_text
+        from usd.render import stay_out_text
         self.assertEqual(stay_out_text(SimpleNamespace(laps_can_stay_out=3.46)), "3.5")
         self.assertEqual(stay_out_text(SimpleNamespace(laps_can_stay_out=-2.0)), "0.0")
 
@@ -75,7 +75,7 @@ class TestLeaderStopsText(unittest.TestCase):
 
     def test_the_three_bases(self):
         from types import SimpleNamespace
-        from lmufuel.render import leader_stops_text
+        from usd.render import leader_stops_text
         self.assertEqual(
             leader_stops_text(SimpleNamespace(leader_stops_estimated=0,
                                               leader_stops_basis="guess")),
@@ -91,14 +91,14 @@ class TestLeaderStopsText(unittest.TestCase):
 
     def test_leading_yourself(self):
         from types import SimpleNamespace
-        from lmufuel.render import leader_stops_text
+        from usd.render import leader_stops_text
         self.assertIn("you lead", leader_stops_text(SimpleNamespace(i_am_leader=True)))
 
     def test_it_reaches_the_console(self):
-        from lmufuel.app import Readout
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import format_readout
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.app import Readout
+        from usd.estimator import Estimate
+        from usd.render import format_readout
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         p = plan_stop(now=0.0, time_remaining=1800.0,
                       leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
                       fuel_now=25.0,
@@ -217,7 +217,7 @@ if __name__ == "__main__":
 
 class TestEarlyLabel(unittest.TestCase):
     def test_early_race_is_labelled_rather_than_called_settled(self):
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         p = plan_stop(
             now=0.0, time_remaining=24 * 3600.0,
             leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
@@ -233,10 +233,10 @@ class TestTankLimitedHonesty(unittest.TestCase):
     """A tank-limited load must never be described as 'exactly enough'."""
 
     def test_says_the_tank_is_the_limit(self):
-        from lmufuel.app import Readout
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import format_readout
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.app import Readout
+        from usd.estimator import Estimate
+        from usd.render import format_readout
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         p = plan_stop(
             now=0.0, time_remaining=6 * 3600.0,
             leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),

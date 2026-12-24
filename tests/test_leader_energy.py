@@ -7,9 +7,9 @@ which made RISKY unofferable. Their tank says the answer directly.
 """
 import unittest
 
-from lmufuel.estimator import (LEADER_POOL, STOP_MARGIN_IN_DOUBT, Estimator,
+from usd.estimator import (LEADER_POOL, STOP_MARGIN_IN_DOUBT, Estimator,
                                stops_from_energy)
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.model import CarSnapshot, Snapshot
 
 TRACK = 7000.0
 
@@ -174,9 +174,9 @@ class TestFromTheStream(unittest.TestCase):
 
 class TestItReachesThePlan(unittest.TestCase):
     def test_a_measured_leader_stops_the_coin_flip(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.sources.base import TelemetrySource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.sources.base import TelemetrySource
 
         class Feed(TelemetrySource):
             name = "rest"

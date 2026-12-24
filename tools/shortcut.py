@@ -21,7 +21,7 @@ $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in $folders) {
     $link = $shell.CreateShortcut((Join-Path $folder $env:USD_NAME))
     $link.TargetPath = $env:USD_PYTHON
-    $link.Arguments = '-m lmufuel'
+    $link.Arguments = '-m usd'
     $link.WorkingDirectory = $env:USD_ROOT
     $link.IconLocation = $env:USD_ICON + ',0'
     $link.Description = 'Live fuel strategy for Le Mans Ultimate and RaceRoom'
@@ -42,7 +42,7 @@ def windowless_python() -> str:
 def make(folders: list[str]) -> int:
     env = dict(os.environ, USD_NAME=NAME, USD_ROOT=ROOT,
                USD_PYTHON=windowless_python(), USD_FOLDERS="|".join(folders),
-               USD_ICON=os.path.join(ROOT, "lmufuel", "dash.ico"))
+               USD_ICON=os.path.join(ROOT, "usd", "dash.ico"))
     return subprocess.run(["powershell", "-NoProfile", "-NonInteractive",
                            "-Command", SCRIPT], env=env).returncode
 

@@ -29,6 +29,9 @@ MAX_SIGMA = 12.0
 # shown when whoever is P1 AT THE END comes round, which need not be whoever
 # is P1 now, so the front of the field is watched rather than one car.
 LEADER_POOL = 5
+# What your class burns counts from this many cars on; not the very thirstiest.
+CLASS_CARS = 3
+CLASS_SHARE = 0.9
 # Laps of energy in hand over which the leader's burn is judged. Five, as
 # asked for: enough to average out traffic and a slow lap, short enough to
 # follow a driver who starts saving.
@@ -1001,6 +1004,8 @@ class Estimator:
         # One per car at the front of the field, so the leader's burn is
         # known before they have ever pitted in front of us.
         self.car_energy: dict[int, ConsumptionTracker] = {}
+        # The others in your class, for what the last fill allows a lap.
+        self.class_energy: dict[int, ConsumptionTracker] = {}
         self.energy = ConsumptionTracker()
         # How full our own tank is, as a percentage. Every source and every
         # class can give this, which is what makes it the fallback when a
@@ -1063,6 +1068,14 @@ class Estimator:
                 window=LEADER_BURN_LAPS, wet=self.sky.wet)
         return self.car_energy[slot]
 
+    def class_burn(self) -> float:
+        """The hardest five laps of the thirstiest tenth of your class, in % of
+        a tank (or of virtual energy) a lap; 0.0 with fewer than three known."""
+        known = sorted(t.hardest for t in self.class_energy.values() if t.hardest)
+        if len(known) < CLASS_CARS:
+            return 0.0
+        return known[min(len(known) - 1, int(CLASS_SHARE * len(known)))]
+
     def _new_session(self) -> None:
         """Lap numbers have restarted: drop what was indexed by them.
 
@@ -1073,6 +1086,7 @@ class Estimator:
         for tracker in self.pace.values():
             tracker.new_session()
         self.car_energy.clear()
+        self.class_energy.clear()
         self._before_pits.clear()
         for tracker in (self.energy, self.tank, self.fuel):
             tracker.new_session()
@@ -1122,9 +1136,11 @@ class Estimator:
         self.last = snap
         if self.sky.update(snap.session_elapsed, snap.wetness, snap.raining):
             for tracker in (*self.pace.values(), *self.car_energy.values(),
+                            *self.class_energy.values(),
                             self.energy, self.tank, self.fuel):
                 tracker.turn(self.sky.wet)
         self._note_obligatory_stop(snap)
+        me = snap.player
         for car in snap.cars:
             # A reading of exactly nothing is no reading. The REST API gives
             # an LMP2 a veFraction of 0.0 and, for other cars, often no fuel
@@ -1137,6 +1153,11 @@ class Estimator:
             # flag, and tracking a whole grid buys nothing.
             if car.energy_pct is not None and 0 < car.place_overall <= LEADER_POOL:
                 self._burn(car.slot_id).update(car, car.energy_pct)
+            if (car.energy_pct is not None and not car.is_player and me is not None
+                    and car.car_class and car.car_class == me.car_class):
+                self.class_energy.setdefault(
+                    car.slot_id, ConsumptionTracker(wet=self.sky.wet)
+                ).update(car, car.energy_pct)
         self._stand_ins(snap)
         leader = snap.leader
         self.clock.update(

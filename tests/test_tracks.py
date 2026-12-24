@@ -1,7 +1,7 @@
 """Tests for the per-track pit lane table and the name matching."""
 import unittest
 
-from lmufuel.tracks import (PIT_LANE_LENGTH_M, lane_seconds, match_track,
+from usd.tracks import (PIT_LANE_LENGTH_M, lane_seconds, match_track,
                             normalise, pit_lane_loss)
 
 
@@ -33,7 +33,7 @@ class TestTimeLostNotTimeSpent(unittest.TestCase):
     """
 
     def test_it_takes_off_the_driving_it_replaces(self):
-        from lmufuel.tracks import net_lane_loss
+        from usd.tracks import net_lane_loss
         # Spa: 350m of lane, 141.2s round 6981.6m. Driving 350m at racing
         # speed is about 7s, so the loss is 36.4 - 7.1, not 36.4.
         loss = net_lane_loss(350.0, 141.2, 6981.6)
@@ -43,18 +43,18 @@ class TestTimeLostNotTimeSpent(unittest.TestCase):
         self.assertGreater(loss, 28.0)
 
     def test_without_a_lap_time_the_full_figure_stands(self):
-        from lmufuel.tracks import net_lane_loss
+        from usd.tracks import net_lane_loss
         self.assertEqual(net_lane_loss(350.0, 0.0, 6981.6), lane_seconds(350.0))
         self.assertEqual(net_lane_loss(350.0, 141.2, 0.0), lane_seconds(350.0))
 
     def test_it_never_goes_negative(self):
-        from lmufuel.tracks import net_lane_loss
+        from usd.tracks import net_lane_loss
         # A absurd lap time must not turn the lane into a time gain.
         self.assertEqual(net_lane_loss(350.0, 100000.0, 6981.6), 0.0)
 
     def test_the_engine_uses_the_net_figure(self):
-        from lmufuel.app import resolve_pit_lane
-        from lmufuel.config import Config
+        from usd.app import resolve_pit_lane
+        from usd.config import Config
         cfg = Config()
         gross = resolve_pit_lane(cfg, "Spa")
         net = resolve_pit_lane(cfg, "Spa", lap_time=141.2, track_length=6981.6)
@@ -133,8 +133,8 @@ class TestInTheEngine(unittest.TestCase):
     """What the stop plan is actually built with."""
 
     def test_a_known_track_replaces_the_configured_fallback(self):
-        from lmufuel.app import resolve_pit_lane
-        from lmufuel.config import Config
+        from usd.app import resolve_pit_lane
+        from usd.config import Config
         cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
         lane = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps")
         self.assertTrue(lane.known)
@@ -146,8 +146,8 @@ class TestInTheEngine(unittest.TestCase):
         self.assertEqual(lane.text, "36s Spa-Francorchamps")
 
     def test_an_unknown_track_uses_the_config_and_says_so(self):
-        from lmufuel.app import resolve_pit_lane
-        from lmufuel.config import Config
+        from usd.app import resolve_pit_lane
+        from usd.config import Config
         cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
         lane = resolve_pit_lane(cfg, "Circuit of the Americas")
         self.assertFalse(lane.known)
@@ -156,9 +156,9 @@ class TestInTheEngine(unittest.TestCase):
         self.assertAlmostEqual(lane.leader_seconds, 50.0)
 
     def test_the_readout_warns_about_an_unknown_track(self):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.model import Snapshot
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.model import Snapshot
         eng = Engine(Config(source="rest", log_races=False))
         eng._last_snapshot = Snapshot(track_name="Circuit of the Americas")
         r = eng.readout()
@@ -168,16 +168,16 @@ class TestInTheEngine(unittest.TestCase):
 
     def test_no_warning_while_the_track_is_not_yet_known(self):
         # Before the first snapshot there is no name to complain about.
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
+        from usd.app import Engine
+        from usd.config import Config
         r = Engine(Config(source="rest", log_races=False)).readout()
         self.assertFalse(any("pit lane" in w for w in r.warnings))
 
     def test_the_console_shows_the_lane_in_force(self):
-        from lmufuel.app import Readout
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import format_readout
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.app import Readout
+        from usd.estimator import Estimate
+        from usd.render import format_readout
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         plan = plan_stop(now=0.0, time_remaining=1800.0,
                          leader=CarTiming(0.4, 208.0), me=CarTiming(0.6, 232.0),
                          fuel_now=25.0,

@@ -7,7 +7,7 @@ rename in a game patch would have gone unnoticed until a race went wrong.
 """
 import unittest
 
-from lmufuel.sources.rest import LmuRestSource, find_key
+from usd.sources.rest import LmuRestSource, find_key
 
 # One car, exactly as the game serves it.
 ROW = {

@@ -10,7 +10,7 @@ import os
 import tempfile
 import unittest
 
-from lmufuel.sources.sharedmem import LAYOUTS, LmuSharedMemorySource
+from usd.sources.sharedmem import LAYOUTS, LmuSharedMemorySource
 
 PACK = 8
 L = LAYOUTS[PACK]
@@ -180,7 +180,7 @@ class TestLayoutSelectionOnWindows(unittest.TestCase):
     """
 
     def setUp(self):
-        import lmufuel.sources.sharedmem as sm
+        import usd.sources.sharedmem as sm
         self.sm = sm
         self._saved_map = sm.LmuSharedMemorySource._map
         self._saved_platform = sm.sys.platform

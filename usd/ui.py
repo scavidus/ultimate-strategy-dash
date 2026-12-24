@@ -1031,7 +1031,7 @@ class Overlay(tk.Tk):
         bar = tk.Frame(self, bg=BG)
         bar.pack(fill="x")
         self.title_bar = bar
-        # No "LMU FUEL" name (the owner, 14 Dec 2026): on the dash screen it is
+        # No name of the app (the owner, 14 Dec 2026): on the dash screen it is
         # known what this is, and the pills get the corner. The window title
         # still carries the name and version.
         sim = cfg_source_is_sim(self.cfg)
@@ -1679,7 +1679,7 @@ class Overlay(tk.Tk):
         reached (free: the last stint's limit), fuel at the stop (plan)."""
         if delta <= 0.005 * target:
             return GOOD
-        return {"save": BAD, "hold": BAD, "free": BAD, "plan": RISKY}.get(mode, FG)
+        return {"save": BAD, "hold": BAD, "free": BAD, "plan": RISKY, "aim": RISKY}.get(mode, FG)
 
     def _car(self, h: int) -> tk.PhotoImage:
         """The car, `h` pixels high, made once per size."""

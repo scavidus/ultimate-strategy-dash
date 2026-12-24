@@ -7,11 +7,11 @@ must never be fed back as evidence about the ratio.
 """
 import unittest
 
-from lmufuel.energy import EnergyModel
-from lmufuel.estimator import Estimator
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.render import tank_reading
-from lmufuel.sources.rest import interpret_fuel
+from usd.energy import EnergyModel
+from usd.estimator import Estimator
+from usd.model import CarSnapshot, Snapshot
+from usd.render import tank_reading
+from usd.sources.rest import interpret_fuel
 
 
 class TestInterpretFuel(unittest.TestCase):
@@ -118,9 +118,9 @@ class TestPlanningIsRatioFree(unittest.TestCase):
     """The ratio must not touch the maths - only the litres shown."""
 
     def plan_with_ratio(self, ratio):
-        from lmufuel.app import Engine
-        from lmufuel.config import Config
-        from lmufuel.sources.sim import SimSource
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.sources.sim import SimSource
         src = SimSource(duration=6 * 3600.0, speed=0.0, start_at=5.4 * 3600.0,
                         fuel_ratio=ratio, player_energy=38.0)
         eng = Engine(Config(source="sim", manual_energy_per_lap=7.4,
@@ -141,7 +141,7 @@ class TestPlanningIsRatioFree(unittest.TestCase):
     def test_only_the_litres_shown_change(self):
         a = self.plan_with_ratio(0.70)
         b = self.plan_with_ratio(0.95)
-        from lmufuel.render import as_litres
+        from usd.render import as_litres
         self.assertLess(as_litres(a.plan.recommended_add, a.estimate.fuel_ratio),
                         as_litres(b.plan.recommended_add, b.estimate.fuel_ratio))
 

@@ -4,11 +4,11 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from lmufuel.config import Config
-from lmufuel.estimator import Estimator
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.sources import r3elayout as L
-from lmufuel.sources.r3e import load_class_names, snapshot_from, tyres_marked
+from usd.config import Config
+from usd.estimator import Estimator
+from usd.model import CarSnapshot, Snapshot
+from usd.sources import r3elayout as L
+from usd.sources.r3e import load_class_names, snapshot_from, tyres_marked
 
 
 def shared(**kw):
@@ -163,6 +163,34 @@ class TestSnapshot(unittest.TestCase):
 
     def test_no_data_file_is_no_names(self):
         self.assertEqual(load_class_names("no such file.json"), {})
+
+
+class TestTheSetupCheck(unittest.TestCase):
+    """discover.bat, for this game as for the other."""
+
+    def check(self, **kw):
+        import contextlib
+        import io
+        from usd.__main__ import cmd_discover
+        from usd.sources import r3e
+
+        def opened(source):
+            source._mm = mock.Mock()
+            source._shared = lambda: shared(**kw)
+        out = io.StringIO()
+        with mock.patch.object(r3e.R3eSource, "open", opened), \
+                contextlib.redirect_stdout(out):
+            cmd_discover(Config(), SimpleNamespace(source="r3e", dump=None))
+        return out.getvalue()
+
+    def test_it_says_what_it_reads(self):
+        text = self.check()
+        for word in ("RaceRoom shared memory", "PASS", "Spa GP", "60.50 / 105.0 L",
+                     "cars    : 2"):
+            self.assertIn(word, text)
+
+    def test_in_the_menus_it_asks_for_a_session(self):
+        self.assertIn("no session", self.check(num_cars=0))
 
 
 class TestLitres(unittest.TestCase):

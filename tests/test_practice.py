@@ -3,15 +3,15 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from lmufuel.app import Engine, Readout
-from lmufuel.config import Config
-from lmufuel.estimator import Estimate
-from lmufuel.model import ends_on_the_clock
-from lmufuel.racelog import RaceLog
-from lmufuel.render import advice, burn_too_high, format_readout, risk_label
-from lmufuel.sources.rest import LmuRestSource
-from lmufuel.sources.sim import SimSource
-from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest, plan_stop, predict_race_end
+from usd.app import Engine, Readout
+from usd.config import Config
+from usd.estimator import Estimate
+from usd.model import ends_on_the_clock
+from usd.racelog import RaceLog
+from usd.render import advice, burn_too_high, format_readout, risk_label
+from usd.sources.rest import LmuRestSource
+from usd.sources.sim import SimSource
+from usd.strategy import CarTiming, FuelSettings, plan_fastest, plan_stop, predict_race_end
 
 from tests.test_ui import has_display
 
@@ -122,7 +122,7 @@ class TestTheOdds(unittest.TestCase):
         self.assertAlmostEqual(sum(p.lap_probabilities.values()), 1.0, places=6)
 
     def test_the_fuel_is_coloured_by_how_it_reaches_the_flag(self):
-        from lmufuel.ui import BAD, FG, GOOD, RISKY, fuel_colour
+        from usd.ui import BAD, FG, GOOD, RISKY, fuel_colour
         # 16.8 laps to run at 3.154 a lap: 53.3 to the line.
         for spare, want in ((5.0, GOOD), (1.1, GOOD), (0.9, RISKY),
                             (0.1, RISKY), (-0.6, BAD), (-0.9, BAD), (-3.0, FG)):
@@ -198,7 +198,7 @@ class TestTheCardsAgree(unittest.TestCase):
         self.assertLessEqual(p.extra_lap_probability, 0.10)
         if not has_display():
             self.skipTest('no display')
-        from lmufuel.ui import RISKY, fuel_colour
+        from usd.ui import RISKY, fuel_colour
         tip = advice(p)
         self.assertTrue(tip.to_finish and tip.split)
         self.assertEqual(p.strategy.stops_left, 0)
@@ -287,7 +287,7 @@ class TestInTheApp(unittest.TestCase):
 @unittest.skipUnless(has_display(), "needs a display")
 class TestTheBar(unittest.TestCase):
     def test_the_captions_speak_of_you_not_a_leader(self):
-        from lmufuel.ui import Overlay
+        from usd.ui import Overlay
         app = Overlay(Config(source="sim", log_races=False), autostart=False)
         try:
             app._render(TestInTheApp().engine("PRACTICE1").readout())

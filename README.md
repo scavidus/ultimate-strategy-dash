@@ -1,40 +1,49 @@
-# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate & RaceRoom
+# Ultimate Strategy Dash — live fuel and pit strategy for Le Mans Ultimate and RaceRoom
 
-Tells you, live, **how much virtual energy to put in at your next stop**, for
-a timed Le Mans Ultimate or RaceRoom race where the flag is thrown by a car
-in a faster class. Litres are shown alongside, and a car without virtual
-energy - an LMP2, most RaceRoom cars - is planned in litres altogether. Beside it, the race strategy: **how many
-stops are left, whether saving fuel takes one away, and what to fill to at
-the last one.**
+Tells you, live, **which lap to pit on and how much fuel to take there**, in a
+timed race in Le Mans Ultimate or RaceRoom. Beside it the race strategy: **how
+many stops are left, whether saving fuel takes one away, and whether to push,
+hold or save** on this stint and the next.
 
-![The overlay](docs/overlay.png)
+| Le Mans Ultimate | RaceRoom |
+|---|---|
+| ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.11.0.** What changed in each version:
+**Version 8.12.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
 
-Until version 3.2.0 this was called **LMU Fuel**. The command
-(`python -m lmufuel`) and the settings folder (`%APPDATA%\lmufuel`) keep
-that name, so your settings, learned pit times and race logs carry over.
+## The two games
+
+The dash finds whichever game is running by itself, and there is nothing to
+install in either. The strategy is the same for both. What differs is what the
+game tells, and what its pit menu asks for:
 
 | | Le Mans Ultimate | RaceRoom |
 |---|---|---|
-| to install | nothing (REST API) | nothing (shared memory) |
-| planned in | %VE; litres for LMP2 and LMP3 | litres; %VE for a car that has it |
+| read through | its REST API | its shared memory |
+| planned in | virtual energy (%VE); litres for LMP2 and LMP3 | litres; %VE for a car that has it |
+| the fill is | the level to fill **to** | the litres to **add** |
 | races against the clock | yes | yes, "time + 1 lap" too |
 | races over a number of laps | no | no: the dash says so |
-| tried in a race with a stop | yes | **not yet** |
+| obligatory stop, pit window, minimum stop time | not read | yes |
+| fuel to start the race with | no | yes, `START WITH` on the setup screen |
+| plan on the grid | from the burn of earlier races, a built-in one or the game's estimate | from the burn and lap times of earlier races there |
+| the other cars' fuel | read: the leader's stops are worked out | not given: worked out from your own tank |
+| tyres in the pit menu | read all the time | read once you have asked for the pits |
+| repair time after damage | yes | not given by the game |
+| rain | yes | not given by the game |
 
-It finds whichever game is running by itself. The details for RaceRoom are
-under [RaceRoom](#raceroom).
+More on each: [Le Mans Ultimate](#le-mans-ultimate) and [RaceRoom](#raceroom).
 
 ## The problem it solves
 
 A timed race does not end when the clock hits zero. It ends when the **overall
 leader** next crosses the start/finish line — and every other car takes the
-flag at *its* next crossing after that. Your class is irrelevant: a Hypercar
-decides when your GT3 race is over.
+flag at *its* next crossing after that. In a multi-class race your class is
+irrelevant: a Hypercar decides when your GT3 race is over. In a RaceRoom race
+of "time + 1 lap" the leader has one more lap to go after that crossing.
 
 So the only thing that sets your fuel load is an integer:
 
@@ -47,25 +56,27 @@ exactly, you do not finish.
 
 This app predicts the leader's final crossing from their pace and their
 position on track, works out which side of it you land on, and converts that
-into energy. It also tells you what the safety lap costs, so *you* decide
+into fuel. It also tells you what the safety lap costs, so *you* decide
 whether to carry it.
 
-## LMP2 and LMP3
+## Litres or virtual energy
 
-Those classes carry no virtual energy — the fuel tank is what limits the
-stint, and their pit menu asks for litres. The app recognises them from the
-car class and plans the whole race in litres instead: the headline becomes a
-level in **litres**, the line under it says how full that leaves the tank,
-and no fuel ratio appears anywhere because there is nothing to convert.
+The plan is in **whatever runs out first**, and in that unit only:
 
-Everything else is identical — the lap count, the odds, the leader's stops,
-the margins. The maths never knew which unit it was in.
+- **Litres** for most RaceRoom cars, and for an LMP2 or LMP3 in Le Mans
+  Ultimate. The tank is the limit and the pit menu asks for litres.
+- **%VE** for a Hypercar or LMGT3 in Le Mans Ultimate, and for a RaceRoom car
+  that has virtual energy. A full load is 100% whatever the car, and litres are
+  shown alongside.
 
-Most RaceRoom cars are planned the same way, whatever their class. There the
-game reports the car's own tank, so the table below is not needed.
+Everything else is identical: the lap count, the odds, the leader's stops, the
+margins. The maths never knew which unit it was in.
 
-**There is usually nothing to configure.** The app knows these tanks from the
-class name:
+### How big the tank is
+
+RaceRoom reports the car's own tank, so there is nothing to look up. Le Mans
+Ultimate's REST API does not, so there the app knows the tanks of the two
+classes that need one:
 
 | class the game reports | tank | |
 |---|---|---|
@@ -73,58 +84,44 @@ class name:
 | `LMP2_ELMS` | **75 L** | believed, not measured |
 | `LMP3` | **100 L** | believed, not measured |
 
-**"The LMP2 tank" is not one number.** The two types differ by 12 litres — a
-fifth of a tank — and this app briefly shipped believing both were 75, which
-is the regulation figure and wrong for one of them. The game's own
-`mFuelCapacity` settled it. If you race a car in the bottom two rows, check
-the console (`run.bat --console`) says the right number before trusting a stint.
-
-The console's `Tank` line says which tank the plan was built on:
+"The LMP2 tank" is not one number: the two types differ by 12 litres, a fifth
+of a tank. If you race a car in the bottom two rows, check that the console
+(`run.bat --console`) says the right number before trusting a stint. Its `Tank`
+line says which tank the plan was built on:
 
 | | |
 |---|---|
+| `tank 105 L (car)` | the game reported it: always in RaceRoom |
 | `tank 63 L (LMP2 spec)` | the figure for that class above |
 | `tank 75 L (LMP2)` | your own `tank_capacities` entry matched |
-| `tank 75 L (car)` | the shared-memory plugin reported it — the only figure nobody had to type |
 | `tank 75 L (config)` | nothing could say what *this* car holds, so the class-agnostic `tank_capacity` stood in. The app warns you |
 
-**A class the app does not know** has no tank size anywhere: it then falls
-back to planning in **percent of the tank**, labelled `% TANK` and never `L`,
-which still tells you everything except the number to type into the pit menu.
-Give it the litres and it plans in litres. Either one figure:
-
-```json
-"tank_capacity": 75.0
-```
-
-...or, better, one per class — keyed by any fragment of the class name the
-game reports (`LMP2` matches `LMP2_ELMS`), longest match wins:
+**A class the app cannot size** is planned in **percent of the tank**,
+labelled `% TANK` and never `L`, which still tells you everything except the
+number to type into the pit menu. Give it the litres and it plans in litres.
+Either one figure, or, better, one per class — keyed by any fragment of the
+class name the game reports (`LMP2` matches `LMP2_ELMS`), longest match wins:
 
 ```json
 "tank_capacities": {"LMP2 Pro": 70.0}
 ```
 
-`tank_capacities` beats everything except a tank the game itself reports, so
-it is also how you correct the app if it ever has a class wrong. Read the real
-figure off the car's garage/setup screen.
+It beats everything except a tank the game itself reports, so it is also how
+you correct the app if it ever has a class wrong. Read the real figure off the
+car's garage or setup screen.
 
-## Virtual energy, not litres
+### The fuel ratio (cars with virtual energy)
 
-LMGT3 cars are limited by virtual energy, so that is what the app plans in.
-The tank is **100% of VE** whatever the car, and the **fuel ratio** says how
-much physical fuel that is: a fuel ratio of `0.83` means a full tank of energy is
-83 litres.
+The **fuel ratio** says how much physical fuel goes with the energy: at `0.83`
+a full tank of energy is 83 litres.
 
     litres = VE% x fuel_ratio
 
-So VE is the headline number and litres follow from it.
-
-**The fuel ratio is measured, and there is deliberately no setting for it.**
-Nobody sets the fuel ratio: it is the result of how much fuel the car burns per %
-of VE, which depends on throttle use and driving style, so it moves as you
-drive. A fixed copy in a config file would be wrong as soon as you drove
-differently, and would silently scale every litre figure the app shows. It is
-measured continuously, and the app says which source it came from:
+**It is measured, and there is deliberately no setting for it.** It is the
+result of how much fuel the car burns per % of VE, which depends on throttle
+use and driving style, so it moves as you drive. A fixed copy in a config file
+would be wrong as soon as you drove differently. The console says which source
+it came from:
 
 | shown as | meaning |
 | --- | --- |
@@ -133,36 +130,18 @@ measured continuously, and the app says which source it came from:
 | `inferred` | guessed from the tank size. Litres are approximate |
 | `unknown` | no fuel ratio available — %VE still works, litres are not shown |
 
-If two sources disagree, or nothing has confirmed the fuel ratio for a while, it
+If two sources disagree, or nothing has confirmed the ratio for a while, it
 says so.
 
-The ratio itself is not on the overlay, only the one thing you can do about
-it: `SET RATIO 0.99`, when the next stint would run out of fuel
-before energy (below). Every litre figure, the burn target included, uses the
-measured ratio; the pit menu's figure is used only to convert litres before
-anything has been measured.
+It is used for one thing only: turning an *amount to add* into litres. How much
+is in the tank is read from the game (`= 31.9 L`); only without any reading is
+it worked out, and then marked with a tilde (`~ 31.9 L`). The laps to the flag
+and the %VE to take do not depend on it at all, so **the number you type into
+the pit menu is right even when the ratio is unknown**.
 
-### What the fuel ratio is and is not used for
-
-| quantity | where it comes from |
-| --- | --- |
-| how much energy is in the tank | read from the game |
-| **how much fuel is in the tank** | **read from the game** |
-| laps to the flag, %VE to add | pure energy arithmetic — the fuel ratio plays no part |
-| litres to put in at the stop | %VE to add x fuel ratio |
-
-So the fuel ratio only ever converts an *amount to add* into litres. The current
-level is measured, not calculated: the app takes the litres the game reports
-and shows them as `= 31.9 L`. Only if no fuel reading is available at all does
-it fall back on `VE x fuel ratio`, and it marks that with a tilde: `~ 31.9 L`.
-
-That distinction matters for more than display. Litres the app derived itself
-are never used as evidence about the fuel ratio — feeding `VE x fuel ratio` back in would
-"confirm" whatever fuel ratio was already assumed and make a wrong one look settled.
-Only independently reported litres are allowed to pin it.
-
-**%VE is never affected by any of this.** The number you type into the pit menu
-is right even when the fuel ratio is unknown and no litres can be shown at all.
+The overlay shows the ratio only when there is something to do about it:
+`SET RATIO 0.99`, when the next stint would run out of fuel before energy
+(below).
 
 ## Reading it at speed
 
@@ -176,13 +155,14 @@ The window is laid out for a glance on a straight, top to bottom:
    down; with no stop left it is the distance to the flag.
    **Before the start** it is planned on your burn from earlier races there, or
    the built-in one, and says `BURN FROM EARLIER RACES` until a lap is measured. At
-   a track you never raced it takes the burn the game itself expects, and says
+   a track you never raced it takes the burn LMU itself expects, and says
    `GAME'S ESTIMATE`.
    Over the next five laps that burn fades out, at once if you are saving.
    In its corner **the burn**: your last lap against the target (below).
-2. **The fill** (beside it) — the %VE to fill *to* **at that stop**, exactly
-   as the pit menu asks for it: the level you leave the stall with, not the
-   amount added. Litres beneath it are what will be in the tank.
+2. **The fill** (beside it) — what to take **at that stop**, exactly as your
+   game's pit menu asks for it. In Le Mans Ultimate `THEN FILL TO` and a level,
+   in %VE or litres: what you leave the stall with. In RaceRoom `THEN ADD` and
+   the litres to put in.
 3. **The timeline** — across the full width: where your stops fall between
    now and the flag (below).
 4. **Four tiles** — laps to the flag (coloured by how sure that is, and to a
@@ -191,7 +171,8 @@ The window is laid out for a glance on a straight, top to bottom:
    in the car (green with a lap to spare at the flag, yellow with less, red
    up to a lap short); the tyres at the stop (**`+13s` `4 TYRES`** or **`NO`
    `TYRE CHANGE`**); and the damage repair (**`+113s` `REPAIR ALL`** or **`NO`
-   `DAMAGE`**). The last two are read from the game's pit menu. With no stop
+   `DAMAGE`**). Tyres are read from the game's pit menu; the repair only in Le
+   Mans Ultimate, as RaceRoom does not give its time. With no stop
    left the first is what is **in the tank** and the third what will be left
    **at the flag** (green; yellow if an extra lap would not be reached; red if
    the flag is not).
@@ -234,8 +215,8 @@ your class, the overall one under it. No cup for practice or qualifying.
   stop it saves. When saving is fastest the whole display follows it: goal,
   timeline and fills. If it takes away your last stop the goal reads
   **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop".
-- **It never asks for more than the game's own Save Target at +3**
-  (`fuel_save_max_laps`): three laps on what a tank *normally* lasts, not on
+- **It never asks for more than three laps extra out of a tank**
+  (`fuel_save_max_laps`), as LMU's own Save Target does at +3: three laps on what a tank *normally* lasts, not on
   what you burn at the moment. Counted from the burn of the moment, as it was
   before 6.0.0, every lap you saved moved the target further away, until it
   was out of reach. A save has to stand for a minute before it is called,
@@ -247,12 +228,12 @@ your class, the overall one under it. No cup for practice or qualifying.
   out itself: from your earlier sessions at the track in that class (the
   highest steady burn of each, kept in `learned.json`). Until it has three,
   the figure built in for the track and class counts as one more; there is
-  one for 27 combinations, from your own TinyPedal laps (TinyPedal itself is
-  not needed). Burn more today and it rises at once; burn less and it stays.
+  one for 27 combinations in Le Mans Ultimate and none for RaceRoom.
+  Burn more today and it rises at once; burn less and it stays.
   Events at double or triple fuel use are told apart by what you are burning.
-  On a track neither knows, LMU's own expected burn is used. Without that
-  either, **no saving is asked for** until you have driven a session there; a
-  practice run is enough. Wet laps are kept apart: they cost less.
+  On a track neither knows, LMU's own expected burn is used. Without
+  that either, **no saving is asked for** until you have driven a session there;
+  a practice run is enough. Wet laps are kept apart: they cost less.
 
   What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
   less burn. The default, **0.08** (5% less burn = 0.4 s a lap), comes from
@@ -267,7 +248,10 @@ your class, the overall one under it. No cup for practice or qualifying.
   green, is good; right, in the red, is too much. The target's own figure is in
   the same panel: `BURN 2.96 OR LESS`, and while you save, what that wins:
   `SAVES A STOP, 50 S`. On `PUSH` the figure is left out until you come within
-  2% of it. With a stop to come it is the most you
+  2% of it. **On the last stint it is what to aim for** when there is
+  more aboard than you need: `AIM FOR 3.40 A LAP`. While an extra lap could still
+  come, that lap stays covered. Once the lap count is certain (no extra lap even
+  if you get 4% quicker) it takes you to the line with 1% left. Not in the wet. With a stop to come it is the most you
   can burn and still make the lap in the goal. With far more fuel than you need
   the target and the arrow are left out: nobody drives to a figure twice their
   own.
@@ -278,8 +262,9 @@ your class, the overall one under it. No cup for practice or qualifying.
   the figures (`LAST 3 LAPS 3.28 %VE, MAX 3.20 %VE A LAP`). It goes as soon as
   the three-lap average is back under the line.
 
-  **The unit is that of whatever runs out first this stint.**
-  A bare `3.10`, in %VE, is how it should be. `3.05 L` means the litres are
+  **The unit is that of whatever runs out first this stint.** In a car planned
+  in litres that is always `L`. With virtual energy
+  a bare `3.10`, in %VE, is how it should be. `3.05 L` means the litres are
   gone before the energy: the gauge, the arrow and the burn warning switch
   to litres, the plan is worked out on the fuel, and
   the line at the top gives the laps of each aboard. Running out of energy is
@@ -295,7 +280,7 @@ your class, the overall one under it. No cup for practice or qualifying.
   gauge's centre line - the ideal - is the most you can burn a lap and
   still reach the flag: green to its left, red to its right. Earlier in the
   race it is the burn the plan is built on.
-- **The fill** — `THEN FILL TO` is for the stop in the goal, made on that lap,
+- **The fill** — `THEN FILL TO` (RaceRoom: `THEN ADD`) is for the stop in the goal, made on that lap,
   so it does not change because the window has opened. With more than one stop
   to go the next is a full tank, and the line under it gives the last one:
   `LAST STOP: 62 ON LAP 70`. Too far out to call the lap count it is tagged
@@ -355,17 +340,6 @@ The exception is a lap that a little saving would reach: when that costs less
 than the stop times its odds, the dash asks for it early, `NO STOP IF YOU SAVE`,
 and keeps to it until the odds are as good as gone.
 
-## Rain (LMU)
-
-LMU says how wet the racing line is, and the dash keeps wet and dry laps apart.
-When it turns, the plan goes over to the other lap times and burn: yours if you
-have driven them, else worked out from the cars that have. On a drying track the
-rest of the race is planned dry, so a fill made then is enough for dry laps. In
-a race that has been dry for the most part, rain is planned to last half an
-hour. When to change tyres is up to you. RaceRoom does not say how wet it is.
-
-Both are **levels to fill to**, because that is what LMU's pit menu asks for.
-
 The confidence setting can only push the count *higher* (a real chance of two
 extra laps); it can never argue the extra lap away.
 
@@ -389,7 +363,21 @@ time does: `IF YOU GAIN 40s`. The count assumes you keep driving, with
 the stops the fuel needs; every minute in the garage comes off it. The session
 is read from the game; one it does not recognise is planned as a race.
 
-## What it shows
+## Rain
+
+**Le Mans Ultimate** says how wet the racing line is, and the dash keeps wet and
+dry laps apart. When it turns, the plan goes over to the other lap times and
+burn: yours if you have driven them, else worked out from the cars that have. On
+a drying track the rest of the race is planned dry, so a fill made then is enough
+for dry laps. In a race that has been dry for the most part, rain is planned to
+last half an hour. When to change tyres is up to you.
+
+**RaceRoom** does not say how wet it is, so nothing changes by itself there.
+
+## The console
+
+`run.bat --console` prints what the plan was worked out from. This is a Le Mans
+Ultimate race; for a car planned in litres the same lines are in litres.
 
 ```
   ADD  41.4 % VE  (34.4 L)      [LAP COUNT SURE]
@@ -436,7 +424,7 @@ the words and the timeline name both: `LAP 27 OR 28`.
 
 ## The manual
 
-**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 18 pages: installing
+**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 22 pages: installing
 it, reading the display, and a section each on the choices behind the numbers
 and the assumptions they rest on, with what each one costs when it is wrong.
 Rebuild it with `build-manual.bat`.
@@ -455,44 +443,43 @@ to PATH"). There are no other dependencies.
 
 Run `make-shortcut.bat` again after moving the folder or installing a newer
 Python. If the dash stops on an error it says so in a box, and the details are in
-`%APPDATA%\lmufuel\app.log`.
+`%APPDATA%\usd\app.log`.
 
 Optionally `build-exe.bat` produces a standalone `dist\UltimateStrategyDash.exe` via
 PyInstaller, so Python is not needed to run it afterwards.
 
-### Telemetry
+### Le Mans Ultimate
 
-For Le Mans Ultimate the app tries the REST API first and falls back to
-shared memory. If neither answers it looks for [RaceRoom](#raceroom).
+Nothing to install: the app reads the game's own REST API on
+`http://127.0.0.1:6397`, which is on by default. If that does not report your
+energy or fuel, it goes over to shared memory about ten seconds in, by itself.
 
-**1. LMU's own REST API** on `http://127.0.0.1:6397` — on by default, needs no
-plugin installed, and can report virtual energy directly. This is the default
-source. Builds differ on whether VE comes back as a fraction (`0.62`) or a
-percentage (`62.0`); the app works out which from the first reading above 1.0
-and then sticks with it, rather than guessing per reading — a raw `1.0` is a
-full tank on one build and nearly empty on another, and that is not a mistake
-worth risking at the last stop.
+- **The fill is a level to fill TO**, as the pit menu asks: `THEN FILL TO 85`.
+- **%VE for Hypercar and LMGT3, litres for LMP2 and LMP3.**
+- **A plan on the grid** from your burn in earlier races at that track in that
+  class. Without one there is a built-in burn for 27 combinations of track and
+  class, and after that the game's own estimate.
+- **The leader's stops** are worked out from their own energy, which the game
+  gives for every car. See
+  [Does the leader have to stop again?](#does-the-leader-have-to-stop-again)
+- **The last fill allows for what your class burns**, for the same reason: the
+  others' fuel can be seen.
+- **Tyres and repairs** are read from the pit menu at any time.
+- **Rain** is in the plan. See [Rain](#rain).
+- An obligatory stop, its pit window or a minimum stop time is not read: watch
+  those yourself.
 
-Where it can, the app takes each car's position on track from the game's
-*time into the lap*, over the game's own reference lap,
-rather than distance travelled, which is both more accurate for this purpose
-(what matters is the time still to run, and you are not going the same speed
-everywhere) and works even if the build never reports a track length.
+**The REST API in detail.** Builds differ on whether VE comes back as a
+fraction (`0.62`) or a percentage (`62.0`); the app works out which from the
+first reading above 1.0 and then sticks with it, because a raw `1.0` is a full
+tank on one build and nearly empty on another. Each car's position on track is
+taken from the game's *time into the lap* where it can: what matters is the
+time still to run, and that works even if the build reports no track length.
+LMU answers 404 at `/`. That is a live server, not a missing one.
 
-**2. Shared memory**, as a fallback. It reports litres rather than VE, so the
-app converts using your fuel ratio.
-
-The struct layout is decided by reading the buffer and seeing which
-interpretation makes sense — the track name is legible, the lap distances are
-on the track, the car names are printable. It deliberately does *not* go by
-buffer size: Windows rounds a shared section up to a 4 KB page, so several
-candidate layouts all map happily out of the same object and the size tells
-you nothing. A layout wrong by four bytes yields a track called
-"uit de Spa-Francorchamps" and lap distances of -1, which is exactly what the
-content check catches.
-
-LMU supports
-TheIronWolf's rFactor 2 plugin, the same one CrewChief uses.
+**Shared memory, optional.** It needs TheIronWolf's rFactor 2 plugin, the same
+one CrewChief uses. It reports litres rather than VE, so the app converts with
+your fuel ratio.
 
 - Put `rFactor2SharedMemoryMapPlugin64.dll` in
   `…\steamapps\common\Le Mans Ultimate\Plugins\` (create the folder if needed).
@@ -505,46 +492,30 @@ TheIronWolf's rFactor 2 plugin, the same one CrewChief uses.
   "rFactor2SharedMemoryMapPlugin64.dll": { " Enabled": 1, "EnableDirectMemoryAccess": 1 }
   ```
 
-Being *reachable* is not the same as being *usable*, so a source is checked
-before anything it says reaches the strategy. If the REST API answers cleanly
-but never reports energy or fuel for your car, the app says so and switches to
-shared memory on its own, about ten seconds in. An empty grid does not count
-against it — that just means no session is running yet.
-
-Set `source` in the config to `rest` or `sharedmem` to pin one; a source you
-choose explicitly is never swapped out from under you.
-
-Note that LMU serves nothing at `/` and answers 404 there. That is a live
-server, not a missing one, so the reachability check treats any HTTP response
-as proof of life and only a refused connection as absence.
+Its layout is decided by reading the buffer and seeing which interpretation
+makes sense, not by its size: a layout wrong by four bytes yields a track
+called "uit de Spa-Francorchamps", which is exactly what that check catches.
 
 ### RaceRoom
 
-RaceRoom Racing Experience works too, with nothing to install: the game
-publishes its own shared memory. When LMU is not running the app tries
-RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
+Nothing to install: the app reads the game's own shared memory, which is always
+on. Class names come from the game's `r3e-data.json` in the Steam folder;
+without it a class shows as a number.
 
-- RaceRoom has no virtual energy for most cars, so the plan is in **litres**,
-  as for an LMP2. The tank size comes from the car. A car with virtual energy
-  is planned in it.
-- Class names come from the game's `r3e-data.json` (in the Steam folder);
-  without it a class shows as a number.
-- **Races against the clock only.** A race of "time + 1 lap" is planned with
-  the lap after the leader's first crossing past zero. A race over a number of
-  laps is not planned: the dash says so.
-- **The fill is in litres to ADD**, as RaceRoom's pit menu asks: `THEN ADD 21 L`.
+- **The fill is in litres to ADD**, as the pit menu asks: `THEN ADD 21 L`.
   In the pits it is the level, as that is what you see rising.
 - **Enter those litres, not the game's Safe, Normal or Risky.** They are other
   things than `SAFE` and `RISKY` here, and the game does not say what they come
   to. Normal left 2.4 laps of fuel at the flag in one race and 3.5 in another.
+- **Litres for most cars.** The tank size comes from the car. A car with
+  virtual energy is planned in that.
 - **On the race's setup screen it says `START WITH 33 L`**: the whole race and
   any likely extra lap, or a full tank when the race takes more. Starting heavier
   beats refuelling. It uses your burn, your lap time and the leader's from
   earlier races at that track in that class. Before your first race there, four
-  laps of practice give it, against a leader from your pace to 10% faster. Only in
-  races against the clock. Under it: whether what is in the tank
-  now is enough.
-- **There is a plan on the grid** once you have raced there in that class: RaceRoom
+  laps of practice give it, against a leader from your pace to 10% faster. Under
+  it: whether what is in the tank now is enough.
+- **A plan on the grid** once you have raced there in that class. RaceRoom
   gives no lap times before the first lap, so yours and the leader's from
   earlier races stand in until the second lap is done.
 - **An obligatory stop** is planned inside the game's pit window, also when the
@@ -553,29 +524,31 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
   Green on the timeline is where the stop counts and the fuel allows it. Before
   that the litres say `STOP NOW IS TOO EARLY`. When the fuel runs out before the
   window opens you are warned, but the extra stop that takes is not planned.
-  It has to change two tyres, or four when the game asks for four. A yellow
-  `SET 2 TYRES` stands beside the fill until they are marked in the pit menu, then
-  a green `2 TYRES SET`. It is red, and so is the whole tyre tile, on the lap to
-  pit and when you have asked for the pits without them. That menu can only
-  be read once you have asked for the pits. When the tank already does the race,
-  an unlikely extra lap included, the card says `CHANGE 2 TYRES`, `NO FUEL TO ADD`:
-  fuel goes in first and the tyres after, so a litre of reserve costs time. The stop is done when the game says
-  so, or when enough tyres were changed inside the window.
+- **That stop has to change two tyres**, or four when the game asks for four. A
+  yellow `SET 2 TYRES` stands beside the fill until they are marked in the pit
+  menu, then a green `2 TYRES SET`. It is red, and so is the whole tyre tile, on
+  the lap to pit and when you have asked for the pits without them. The menu can
+  only be read once you have asked for the pits. The stop is done when the game
+  says so, or when enough tyres were changed inside the window.
+- **`CHANGE 2 TYRES`, `NO FUEL TO ADD`** when the tank already does the race, an
+  unlikely extra lap included. Fuel goes in first and the tyres after, so a
+  litre of reserve costs time.
 - **A minimum stop time** (`Min. Pit Stop Duration`) is read from the game and in
   the plan, for you and for the others. It counts from entering the pit lane to
   leaving it, and the crew lets you go before it is over: waiting is up to you. In the
   pits the dash counts down: `PIT EXIT OPENS IN 12 s`, then a green `LEAVE NOW`. Be at
   the end of the pit lane when it gets there. Litres the crew has time for while you wait anyway
   are free, so then an unlikely extra lap is fuelled for as well.
-- **The leader's stops:** other cars' fuel is not served. When a tank does
-  the whole race for a car like yours (same class, 85% of a tank at most),
-  the leader is taken not to stop, with a 5% chance that they do. An
-  obligatory stop they have yet to make is counted as certain, and the flag goes
-  to whoever leads once everyone has made theirs: the first three on the road
-  that have stopped and the first three that have not are compared. Otherwise the
-  odds count one more stop as a coin flip.
-- Your burn, the lane times and the tyre time are learned per track and
-  class, kept apart from LMU's.
+- **The leader's stops** are worked out from your own tank, as the game does not
+  give other cars' fuel. See
+  [Does the leader have to stop again?](#does-the-leader-have-to-stop-again)
+- **Races against the clock only**, "time + 1 lap" included. A race over a number
+  of laps is not planned: the dash says so.
+- Rain and the time a repair takes are not given by the game. When to come in
+  for either is up to you.
+
+Your burn, the lane times and the tyre times are learned per track and class,
+for each game apart.
 
 ### Check your setup before you need it
 
@@ -583,19 +556,21 @@ RaceRoom by itself (`source` `auto`), or set `source` to `r3e` to pin it.
 discover.bat
 ```
 
-This checks Le Mans Ultimate only; RaceRoom needs no setup.
+Run that with your game in a race session, on track. It writes `discover.txt`,
+with a part for each game: whether the game can be read, whether the layout is
+the one the app was built for, and what it says about the track, the clock, your
+fuel and the cars. **If anything is wrong, that file says so.** The app refuses
+to show a fuel number it cannot stand behind rather than guessing, so a failed
+check means "fix this", not "it silently lied". The game you are not running
+reads as not available; that is as it should be.
 
-Run that with the game in a race session. It writes `discover.txt` describing
-exactly what your install exposes — which buffers exist, whether the layout
-validates, what the REST API serves. **If anything is wrong, that file says
-so.** The app refuses to show a fuel number it cannot stand behind rather than
-guessing, so a failed check means "fix this", not "it silently lied".
+For Le Mans Ultimate it also prints the pit menu pages in full, after a list of
+every field in them that mentions repairs or damage, and saves a timestamped
+copy (`dump\pitmenu-<date>-<time>.json`).
 
-It also prints the pit menu pages in full, after a list of every field in them
-that mentions repairs or damage, and saves a timestamped copy of those pages
-(`dump\pitmenu-<date>-<time>.json`). Run it once with damage on the car and
-once without: the stop estimate in it holds the repair time the app uses
-(see *Damage repairs*), and the two copies show whether it reads right.
+`source` in the config pins one source: `rest` or `sharedmem` (Le Mans
+Ultimate) or `r3e` (RaceRoom). A source you choose yourself is never swapped
+out from under you.
 
 ## Using it during a race
 
@@ -631,7 +606,7 @@ exclusive fullscreen.
 
 ## Configuration
 
-Written to `%APPDATA%\lmufuel\config.json`. Create it with defaults:
+Written to `%APPDATA%\usd\config.json`. Create it with defaults:
 
 ```bat
 run.bat --write-config
@@ -639,11 +614,11 @@ run.bat --write-config
 
 | Setting | Meaning |
 | --- | --- |
-| `source` | `auto`, `rest` or `sharedmem` (LMU), `r3e` (RaceRoom) or `sim` |
+| `source` | `auto` (whichever game runs), `rest` or `sharedmem` (Le Mans Ultimate), `r3e` (RaceRoom) or `sim` |
 | `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count once the tank aboard reaches the flag: using it up is no alarm |
-| `reserve_litres` | The same, in litres, for LMP2/LMP3. Default 1.0 |
-| `pit_lane_litres` | Litres burned crawling the lane, for LMP2/LMP3. Default 0.3 |
-| `refuel_litres_per_second` | Litres a second while fuelling, for LMP2/LMP3. Default 2.0; your stops refine it |
+| `reserve_litres` | The same, in litres, for a car planned in litres. Default 1.0 |
+| `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
+| `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default 2.0; your stops refine it (RaceRoom's crew does about 4.4) |
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
 | `refuel_overhead` | Fixed crew seconds on any stop that takes energy. Default 3.0 |
 | `pit_lane_energy` | %VE used crawling through the lane |
@@ -651,20 +626,19 @@ run.bat --write-config
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling when the pit menu has them, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
-| `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5 |
-| `fuel_save_max_laps` | The most saving ever asked for, as the game's own Save Target: laps on what a tank normally lasts. Default 3.0 |
+| `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5. In RaceRoom it is 15, measured there |
+| `fuel_save_max_laps` | The most saving ever asked for, as LMU's own Save Target: laps on what a tank normally lasts. Default 3.0 |
 | `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. Default 0.08 - from published guidance, time your own |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
-| `leader_stops` | The leader's remaining stops. `null` estimates from their stint length once two of their stops have been seen — until then the odds count one more stop as a coin flip. `l` sets it live |
-| `leader_pit_loss` | The leader's whole stop, seconds. `null` (default) works it out from the energy they still need |
-| `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\lmufuel\logs`) |
+| `leader_stops` | The leader's remaining stops. `null` (default) works it out, see [Does the leader have to stop again?](#does-the-leader-have-to-stop-again); a number forces it. `l` sets it live |
+| `leader_pit_loss` | The leader's whole stop, seconds. `null` (default) works it out from the fuel they still need |
+| `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\usd\logs`) |
 | `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together, and no stop is planned only for that lap. Default 0.05 |
-| `leader_stops` | `null` estimates from their stint length; set a number to force it |
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |
-| `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty — see the table above for what is known already; this is for a class the app has never heard of, or for correcting one it has wrong. Beats both of those and `tank_capacity`; a tank the game itself reports beats all of them |
+| `tank_capacities` | Litres per car class, e.g. `{"LMP2 Pro": 70.0}`. Keys match any fragment of the reported class name, longest first. Usually empty: see [How big the tank is](#how-big-the-tank-is). A tank the game itself reports beats it |
 | `manual_energy_per_lap` | %VE per lap, when telemetry cannot supply it |
 | `screen` | Which display to open on: `"saved"` (default) — a window where you last left it, the first time in the middle of your main display — or `"smallest"`, the smallest by area, for a separate dash screen. With a single display it is always `"saved"` |
 | `fullscreen` | With `"screen": "smallest"`: fill that display edge to edge, over its taskbar, with no title bar. Default `true` |
@@ -679,7 +653,7 @@ main display. Drag it where you want it; it opens there again. If that display
 is gone the next time, it comes back to the main one.
 
 **With a separate dash screen**, put `"screen": "smallest"` in
-`%APPDATA%\lmufuel\config.json` (no file there yet? `{"screen": "smallest"}` is
+`%APPDATA%\usd\config.json` (no file there yet? `{"screen": "smallest"}` is
 all it needs). The dash then fills your smallest display — a 1024x600 one on
 the rig it was made for — edge to edge, over its taskbar, with no title bar. The
 layout scales to it (0.8 of the size it was drawn at), and the text is
@@ -716,7 +690,7 @@ at 100% scaling, which leaves it the right size and blurry.
 
 The time a stop costs is the service plus the lane — slowing to the limit,
 crawling its length, getting back up to speed — and the lane is a property of
-the circuit. `lmufuel/tracks.py` knows it for Sebring, Spa, Le Mans, Imola,
+the circuit. `usd/tracks.py` knows it for Sebring, Spa, Le Mans, Imola,
 Sao Paulo, Fuji, Bahrain and Portimao, worked out from the lane length at a
 60 km/h limit plus 6.6 s to slow and 8.8 s to accelerate: 36 s at Spa, 51 s at
 Le Mans. The track is recognised from the name the game reports, however it
@@ -751,12 +725,12 @@ before one of them and a lap you still owe goes missing.
 
 ### The refuel rate
 
-The community figure is **about 0.4 seconds per 1% of VE** — so a full 100%
-fill is roughly 40 seconds of flow, and every 10% you leave out of the pit menu
-saves about 4 seconds. That is the app's baseline.
+In virtual energy the community figure is **about 0.4 seconds per 1% of VE**: a
+full fill is roughly 40 seconds, and every 10% you leave out saves about 4.
+In litres the app starts from 2 litres a second. Both are only a start.
 
-It is a baseline, not the last word: the rate moves with class and BoP. So the
-app watches energy rise while you are stationary — ignoring the seconds spent
+The rate moves with the game, the class and BoP. So the
+app watches the level rise while you are stationary — ignoring the seconds spent
 idling before the hose goes in and waiting on tyres afterwards — and folds each
 stop it sees into the figure. One stop is a single noisy sample, so it is
 averaged against the baseline rather than replacing it; the measurements take
@@ -764,7 +738,7 @@ over as they accumulate. The display tells you which you are looking at
 (`0.40 s/% base` against `0.40 s/% x3`).
 
 Only a real stop counts. The garage handing the car back full reads as
-energy rising too — 12% to 100% between two frames once, which as a "rate"
+fuelling too — 12% to 100% between two frames once, which as a "rate"
 was seven times a real crew's and had the next race's stops planned at 13 s
 when they took 50. A visit with a jump no hose can make (more than three
 times the baseline rate) is thrown out whole, and so is one timed across a
@@ -775,13 +749,18 @@ the nozzle, charged once on any stop that takes energy.
 
 ### Tyres
 
-In LMU the crew refuels first and changes the tyres after, so a tyre stop
-lasts the fuelling **plus** the tyre change, one after the other. A change of
-all four takes about 13 s (two take about 5 s).
+In both games the crew refuels first and changes the tyres after, so a tyre stop
+lasts the fuelling **plus** the tyre change, one after the other:
+
+| | Le Mans Ultimate | RaceRoom |
+|---|---|---|
+| four tyres | about 13 s | not timed yet: 13 s is assumed, or what your own stops gave, but never less than for two |
+| two tyres | about 5 s | about 15 s |
 
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two
-while you are in the pits. Set tyres in the pit menu as you normally would and
+while you are in the pits. RaceRoom's menu can only be read once you have asked for
+the pits. Set tyres in the pit menu as you normally would and
 the third tile follows: **`+13s` `4 TYRES`** (`+5s` `2 TYRES` when
 only two) or **`NO` `TYRE CHANGE`**. The menu is only ever
 read, never changed. When it cannot be read — the shared memory source alone,
@@ -789,8 +768,8 @@ or a game build that names its rows differently — the tile says
 `TYRES > NOT READ` and no tyres are planned: a stop planned too short only
 ever makes the app ask for more fuel, never less.
 
-- The stop is then charged the fuelling plus the tyre change:
-  `tyre_change_time_two` (5 s) for one or two tyres, and for three or four
+- The stop is then charged the fuelling plus the tyre change: for one or two
+  tyres `tyre_change_time_two` (5 s; 15 s in RaceRoom), and for three or four
   `tyre_change_time` (13 s) until one of your own tyre changes has been
   measured, then the median of those. A tyre change is measured as the time
   the car stands still after its fuelling and overhead; a stop counts as one
@@ -802,7 +781,9 @@ ever makes the app ask for more fuel, never less.
 - One more lap of fuel costs its flow time with tyres as well as without:
   the tyres come after the fuel, so they hide none of it.
 
-**Damage repairs.** The fourth tile says what the next stop will do about
+**Damage repairs (Le Mans Ultimate).** RaceRoom does not say how long a repair
+takes, so there the tile reads `DAMAGE > NOT READ` and no time is planned for
+it. In Le Mans Ultimate the fourth tile says what the next stop will do about
 damage, in yellow when there is any:
 
 | Tile | Means |
@@ -827,9 +808,7 @@ worth it is your call: the app does not know what the damage costs you a lap.
 
 The time a tyre change **takes** is remembered per class, in
 `learned.json`: the next race starts from your own crew's figure (`+13s
-REMEMBERED x3`) instead of the config's. Tyre times remembered before this
-change were whole stops, timed as if tyres and fuel ran together; they are
-not read.
+REMEMBERED x3`) instead of the config's. 
 
 ### Held in the pits
 
@@ -861,9 +840,6 @@ in a stint "stop on the next crossing" can force an extra stop behind it, but
 nobody makes that one, and a stop counted that never comes costs a lap of fuel
 you needed.
 
-`pit_lane_loss` is the one worth measuring, since it sets what the safety lap
-costs you in time. There is no fuel ratio setting by design — see above.
-
 ## Rehearse it
 
 ```bat
@@ -876,10 +852,11 @@ reads the game as usual. Quitting saves only the window position and the
 settings you change in the window; anything you have not set yourself stays
 out of the file, so an improved default reaches you on the next update.
 
-Runs a simulated six-hour Le Mans at 120x, joining with about half an hour left
+Runs a simulated six-hour multi-class race at Le Mans at 120x, joining with about half an hour left
 and roughly five laps of energy in the car, so you can see the last-stop call
 play out without waiting for a real race. The simulated cars run on virtual
-energy like the real ones. `run.bat --console --source sim` prints the same
+energy, as in Le Mans Ultimate; there is no RaceRoom race to rehearse, but the
+calls on the screen are the same. `run.bat --console --source sim` prints the same
 thing as text.
 
 ## How the numbers are worked out
@@ -892,12 +869,14 @@ thing as text.
    own upcoming stop costs. Your first crossing at or after their flag is where
    your race ends. (Being *slower* can genuinely save you a lap — the model
    accounts for it.)
-3. **Energy.** Laps from pit exit to the flag, times your measured %VE per
-   lap, plus reserve, minus what is still aboard when you reach the pumps.
+3. **Fuel.** Laps from pit exit to the flag, times your measured burn per
+   lap, in %VE or litres, plus reserve, minus what is still aboard when you reach the pumps.
    The fill itself is worked out from the hardest five laps in a row you have
-   driven in this race, plus 4%: you may push after the stop. On a wet track
+   driven in this race, plus 4%: you may push after the stop. In Le Mans
+   Ultimate, where the others' fuel can be seen, it is what the thirstiest
+   tenth of your class burns if that is more. On a wet track
    SAFE also holds the laps it takes if the line starts to dry.
-   Litres are that figure times the fuel ratio.
+   For a car with virtual energy, litres are that figure times the fuel ratio.
 4. **Confidence.** Lap times are not constant, so a few thousand runs are
    simulated using the spread of your own and the leader's recent laps. That
    gives the odds on each lap count, and `confidence` picks which one to fuel
@@ -921,7 +900,8 @@ app said 14 laps where the game said 7. So neither input is taken on trust:
 - **The race clock starts at the green flag**, the first class's, not at the
   start of the formation lap. The app reads the green from the cars' lap
   times. Start it before the formation lap if you can; `race start not seen`
-  means it had to estimate, and the plan may hold a lap too many.
+  means it had to estimate, and the plan may hold a lap too many. RaceRoom gives
+  the race clock itself.
 - **The race clock is verified against wall time.** The reported time
   remaining has to count down at one second per second. If it is frozen, in
   the wrong units, counting up, or reads as the full race with laps already
@@ -930,10 +910,10 @@ app said 14 laps where the game said 7. So neither input is taken on trust:
   pause, and reads `GAME PAUSED`.
 - **Old numbers are not left standing.** If the game does not answer for 10
   seconds the overlay goes back to `WAITING`.
-- **Lap times are timed independently.** As well as reading the API's lap
+- **Lap times are timed independently.** As well as reading the game's lap
   time, the app times each lap itself from the session clock at your crossings.
-  The API's figure is used while the two agree (it is the more precise); if
-  they disagree by more than 5%, the API field is the suspect and the timed
+  The game's figure is used while the two agree (it is the more precise); if
+  they disagree by more than 5%, the game's is the suspect and the timed
   value wins, with a warning.
 
 ## What the odds are odds on
@@ -952,14 +932,14 @@ both are sampled too:
 
 ## Does the leader have to stop again?
 
-This decides a whole lap of yours, so it is measured rather than guessed
-wherever the game allows it.
+This decides a whole lap of yours, so it is worked out from the best each game
+offers.
 
-The app keeps an energy history for **the five cars at the front** — the flag
-is shown when whoever is P1 *at the end* comes round, which need not be
-whoever leads now — and works the leader's burn out over their **last five
-laps**. Their tank against the cost of the run to the flag gives the answer
-directly, with a margin in laps attached:
+**Le Mans Ultimate** gives the energy of every car. The app keeps a history for
+**the five cars at the front** — the flag is shown when whoever is P1 *at the
+end* comes round, which need not be whoever leads now — and works the leader's
+burn out over their **last five laps**. Their tank against the cost of the run to
+the flag gives the answer, with a margin in laps attached:
 
 ```
 stops 0 after 8 energy (+2.4 laps)   they get there on this tank, comfortably
@@ -967,34 +947,32 @@ stops 1 after 2 energy (-2.8 laps)   they cannot; one more stop
 stops 0? after 1 energy (+0.3 laps)  too close to call
 ```
 
-"after N" is how many stops the game says they have already made — a count,
-not something the app had to witness, so it is right even if you started the
-overlay mid-race.
+"after N" is how many stops the game says they have already made, so it is right
+even if you started the overlay mid-race. Only the third case is a coin flip, and
+only while it stays close: inside ±0.6 of a lap a safety car or a bit of lifting
+flips it. Read through shared memory it uses each car's fuel against its own tank
+instead. If a build stops giving either, the console says `leader energy not
+reported` and it goes by their stint length, which needs two of their stops, and
+a coin flip until then.
 
-Only the third case is a coin flip, and only while it stays close: inside
-±0.6 of a lap a safety car or a bit of lifting flips it, so half the odds
-carry the other answer: a splash more, or no stop after all. Outside that the answer is taken as known and RISKY becomes
-offerable again.
+**RaceRoom** does not give other cars' fuel, so it is reasoned from yours:
 
-This is confirmed working on your install: the REST API serves `veFraction`
-for every car on the grid (36 of 36 at Spa), and it is a genuinely separate
-number from `fuelFraction` — across one grid the two differ by a factor of
-1.06 to 1.27, car by car, so reading energy really does mean energy.
-
-**If a future build stops serving it**, the console says `leader energy
-not reported` and it falls back to the old route — their observed stint
-length, which needs to have seen them pit twice, and a coin flip until then.
-`discover.bat` reports `cars_reporting_energy` if you ever need to check.
-Shared memory has no virtual energy, so there it uses each car's fuel against
-its own capacity, which answers the same question.
+- When a tank does the whole race for a car like yours (same class, 85% of a tank
+  at most), the leader is taken not to stop, with a 5% chance that they do.
+- **An obligatory stop they have yet to make** is counted as certain. The flag
+  goes to whoever leads once everyone has made theirs: the first three on the
+  road that have stopped and the first three that have not are compared.
+- Otherwise the odds count one more stop as a coin flip.
 
 `l` still overrides everything if you can see the answer with your own eyes.
 
-**How long their stop takes** is worked out too: the pit lane, the energy they
-still need plus two laps spare at the refuelling rate, and tyres as an even chance, since nobody can see those.
+**How long their stop takes** is worked out too: the pit lane, the fuel they
+still need plus two laps spare at the refuelling rate, and tyres as an even
+chance, since nobody can see those. For an obligatory stop it is the pit lane, the
+tyres it asks for and the minimum stop time.
 `leader_pit_loss` in the config fixes the whole stop instead.
 
-**Who leads when the flag falls** may not be who leads now. Each of the five
+**Who leads when the flag falls** may not be who leads now. In Le Mans Ultimate each of the five
 cars at the front with a measured burn is run to the end of the clock with the
 stops it still owes, and so are you; the flag is for whoever is ahead by then.
 The console says `Lead at the flag: ...` when that is somebody else. If the
@@ -1002,7 +980,7 @@ leader's own energy is not known the app assumes they keep the lead.
 
 ## The race log
 
-Every session writes `%APPDATA%\lmufuel\logs\lmufuel-<source>-<date>.jsonl`:
+Every session writes `%APPDATA%\usd\logs\usd-<source>-<date>.jsonl`:
 one JSON line every two seconds with what the plan was built from (positions,
 paces, the stop count assumed for the leader, the lane time, the odds) and a
 line the moment you enter or leave the pits. After each stop it also writes
@@ -1021,11 +999,10 @@ the timeline; if it does not, the stop is planned in full as before. Getting
 this wrong cost a lap off LAPS TO FLAG for a whole closing stint, because a
 pit lane that is never entered still pushed a crossing past the flag.
 
-
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
-with it: **NEED TO FINISH** and the %VE the rest of the race costs, with the
-litres beside it. The figure is for the likely lap count; while an extra lap
+with it: **NEED TO FINISH** and what the rest of the race costs, in litres or in
+%VE with the litres beside it. The figure is for the likely lap count; while an extra lap
 is possible, **IF EXTRA LAP** beside it says what that one would need.
 
 The last laps are run on an expired clock — a timed race ends on the leader's
@@ -1035,42 +1012,48 @@ leader's next crossing` on the top line while it does.
 
 ## Limits worth knowing
 
-- RaceRoom has been through three races with a stop, one of them with tyres.
-  Two tyres are timed, four are not: that time and the lane it starts from are LMU's. See [RaceRoom](#raceroom).
-- The lane loss is still worked out from the lane's length, not measured.
-  On the one stop there is data for, the model charged ~47s where the in-lap
-  and out-lap together actually cost ~27s. Measuring it from your own stops
-  — in-lap plus out-lap against your pace — is the real cure; the race log
-  records what that needs.
-- The leader's remaining stops are a guess until two of their stops have
-  been seen. Set `leader_stops` in the config or press `l` if you know.
-  A visit at lap 0 (leaving the garage) is not a stop, and one within three
-  laps of the last (a penalty) is not the end of a stint. When a new session
-  starts — a restart, practice into the race — the stops seen in the old one
-  are forgotten; the pace and burn measured there are kept.
-- An LMP2 leader can report `0.0` energy for a whole race through the REST
-  API. That is read as "not reported", not as a car about to run dry.
-- Tyres come from the pit menu as the game's REST API serves it. Its row
-  names ("TIRES:", "FL TIRE:" ...) are taken from another open-source LMU
-  tool and have not been checked against a live game here yet; if the tile
-  says `TYRES > NOT READ` with the game running, they differ — run
-  `discover.bat` and the pit menu pages it saves will show how.
-- The repair time (`damage` in the game's stop estimate) and the pit menu's
-  `DAMAGE` row are as other open-source LMU tools recorded them, and have not
-  been checked against a live game here yet. Not known: whether the seconds
-  change when the menu goes from repair all to repair body.
+In both games:
+
+- A race over a number of laps is not planned.
 - If the leader retires or is passed, the app follows whoever is P1 now.
-- It does not touch the game: it reads telemetry and does arithmetic. Setting
-  the energy in the pit menu is still yours to do.
-- Litres are only as right as the fuel ratio, which moves with your driving.
-  The app tells you where its fuel ratio came from, and the %VE figures do not
-  depend on it at all.
+- It does not touch the game: it reads and does arithmetic. Setting the fuel in
+  the pit menu is still yours to do.
+- It does not know what damage costs you a lap, or about penalties and safety
+  cars.
+- The pit lane time comes from your own stops once you have made one at a track.
+  Before that it is worked out from the lane's length, or a general figure on a
+  track the app does not know.
+
+In Le Mans Ultimate:
+
+- An obligatory stop is not read, nor its window or minimum time.
+- An LMP2 leader can report `0.0` energy for a whole race. That is read as "not
+  reported", not as a car about to run dry.
+- Litres are only as right as the fuel ratio, which moves with your driving. The
+  %VE figures do not depend on it at all.
+- The repair time is the game's own estimate. Not known: whether it changes when
+  the menu goes from repair all to repair body.
+- Two of the three tank sizes in [the table](#how-big-the-tank-is) are believed,
+  not measured.
+
+In RaceRoom:
+
+- The others' fuel is not given, so the leader's stops are reasoned and the last
+  fill goes by your own burn only.
+- It has been through five races with a stop, all in one class. Two tyres are
+  timed, four are not.
+- An extra stop needed before the pit window opens is warned about, not planned.
+- Rain and repairs are not in the plan.
 
 ## Tests
 
 ```bat
 run.bat selftest
 ```
+
+Over 1,000 tests: the race-end maths with both knife-edge cases, the strategy,
+what is learnt from your stops, the advice on the screen, and how each game is
+read.
 
 ## Seeing what is actually in force
 
@@ -1082,14 +1065,6 @@ Prints the config file's location, the settings in force, and anything it had
 to ignore. `"source": "sim"` in a config file is always ignored: practice mode
 runs only from the command line, so a stale entry cannot quietly replay a
 simulation when you meant to read the game.
-
-Nearly 800 tests covering the race-end maths (including both knife-edge cases),
-the strategy (stops left, fuel save, the last stop's fill), the lane and tyre
-times learnt from your stops, the plan held in the pits, the advice the
-overlay gives, the energy model and live fuel-ratio tracking, the
-refuel-rate baseline and its refinement, source selection and fallback, REST
-parsing and reachability, config persistence, the estimators, the energy
-arithmetic and the shared-memory layout detection.
 
 ## Licence
 

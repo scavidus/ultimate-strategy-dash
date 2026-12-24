@@ -79,9 +79,9 @@ def capacity_for_class(car_class: str, table: dict,
 def default_config_path() -> str:
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return os.path.join(appdata, "lmufuel", "config.json")
+        return os.path.join(appdata, "usd", "config.json")
     return os.path.join(
-        os.path.expanduser("~"), ".config", "lmufuel", "config.json"
+        os.path.expanduser("~"), ".config", "usd", "config.json"
     )
 
 
@@ -130,7 +130,7 @@ class Config:
     refuel_overhead: float = 3.0      # crew seconds either side of the fill
     pit_lane_energy: float = 0.3      # %VE used crawling through the lane
     # Seconds in the lane, service excluded. Only the FALLBACK: the app knows
-    # the lane time of the tracks in lmufuel/tracks.py and uses that when it
+    # the lane time of the tracks in usd/tracks.py and uses that when it
     # recognises the track name. This figure is for tracks it does not know:
     # what the tracks it does know come to (28 to 32, Le Mans 41). It was 45,
     # more than any of them, and a lane planned too long hides a lap: at
@@ -227,7 +227,7 @@ class Config:
 
     # One JSON line every couple of seconds with what each plan was built
     # from, plus a line on entering and leaving the pits. What a surprise at
-    # the flag gets diagnosed from. Default folder: %APPDATA%\lmufuel\logs.
+    # the flag gets diagnosed from. Default folder: %APPDATA%\usd\logs.
     log_races: bool = True
     log_dir: Optional[str] = None
     # Lane times and tyre-stop times measured from your own stops are kept

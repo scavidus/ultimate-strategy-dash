@@ -6,10 +6,10 @@ From the owner's race at Watkins Glen, 16 Dec 2026: 36 laps, no stop.
 import unittest
 from types import SimpleNamespace
 
-from lmufuel.app import FINISHED, Engine, PitLane, opponent_timing
-from lmufuel.config import Config
-from lmufuel.estimator import ClockMonitor, Estimator, lap_fraction_of
-from lmufuel.model import CarSnapshot, Snapshot
+from usd.app import FINISHED, Engine, PitLane, opponent_timing
+from usd.config import Config
+from usd.estimator import ClockMonitor, Estimator, lap_fraction_of
+from usd.model import CarSnapshot, Snapshot
 
 LANE = PitLane(30.0, 30.0, "", True)
 

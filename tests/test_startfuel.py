@@ -3,13 +3,13 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from lmufuel.app import Engine
-from lmufuel.config import Config
-from lmufuel.model import RaceSetup
-from lmufuel.render import start_lines
-from lmufuel.sources import r3elayout as L
-from lmufuel.sources.r3e import setup_from
-from lmufuel.ui import DIM, RISKY, SAFE, Overlay
+from usd.app import Engine
+from usd.config import Config
+from usd.model import RaceSetup
+from usd.render import start_lines
+from usd.sources import r3elayout as L
+from usd.sources.r3e import setup_from
+from usd.ui import DIM, RISKY, SAFE, Overlay
 from tests.test_raceroom_race import drive, frame
 
 TRACK, CLASS = "Circuit Zandvoort - Modern - Grand Prix", "DTM 2026"

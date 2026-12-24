@@ -1,4 +1,4 @@
-"""Builds lmufuel/burns.py: the normal burn per track, from TinyPedal.
+"""Builds usd/burns.py: the normal burn per track, from TinyPedal.
 
     python tools/burns.py [folder with the .consumption files]
 
@@ -20,7 +20,7 @@ import statistics
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "lmufuel", "burns.py")
+OUT = os.path.join(HERE, "..", "usd", "burns.py")
 MIN_LAPS = 4          # a session needs this many clean laps
 SLOWER = 1.03         # over the usual lap: a pit lap, a spin
 DOUBLE = 1.8          # times the lowest session's litres: run at double rate

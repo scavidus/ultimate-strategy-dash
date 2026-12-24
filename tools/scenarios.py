@@ -35,12 +35,12 @@ from multiprocessing import Pool
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lmufuel.app import Engine, resolve_pit_lane                    # noqa: E402
-from lmufuel.burns import BURNS                                     # noqa: E402
-from lmufuel.config import Config                                   # noqa: E402
-from lmufuel.model import CarSnapshot, Snapshot                     # noqa: E402
-from lmufuel.render import burn_target                              # noqa: E402
-from lmufuel.sources.base import TelemetrySource                    # noqa: E402
+from usd.app import Engine, resolve_pit_lane                    # noqa: E402
+from usd.burns import BURNS                                     # noqa: E402
+from usd.config import Config                                   # noqa: E402
+from usd.model import CarSnapshot, Snapshot                     # noqa: E402
+from usd.render import burn_target                              # noqa: E402
+from usd.sources.base import TelemetrySource                    # noqa: E402
 
 RATE, OVERHEAD, TYRES, COST = 2.5, 3.0, 13.0, 0.08
 LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
@@ -48,6 +48,9 @@ M, H = 60, 3600
 ALWAYS = 9e9
 IN_AT, OUT_AT = 0.97, 0.03      # where on the lap the pit lane begins and ends
 
+
+# The most a driver told to use fuel up burns over the usual.
+HARDEST = 1.10
 
 class Car:
     def __init__(self, slot, cls, lap, burn, sigma, me=False, start=100.0):
@@ -57,6 +60,7 @@ class Car:
         self.began, self.stops, self.phase, self.timer = 0.0, 0, "", 0.0
         self.coming_in = self.finished = self.out = False
         self.fill, self.tyres, self.repair, self.target = 0.0, False, 0.0, None
+        self.aim = False        # the target is to be used up, not kept under
         self.delay, self.noise = 0.0, 0.0
         # What it cost: standing and lane, fuel put in, lap time lost saving.
         self.lost = self.added = self.saving = 0.0
@@ -138,6 +142,8 @@ class World(TelemetrySource):
             pace, use = self.factors(c, self.t)
             normal = burn = c.burn * use
             saved = 0.0
+            if c.target and c.aim and c.target > normal:
+                burn = min(c.target * self.miss, normal * HARDEST)
             if c.target and c.target < normal:
                 burn = max(c.target * self.miss, normal * 0.88)
                 saved = (1 - burn / normal) * 100
@@ -302,6 +308,7 @@ def drive(race: dict, seed: int = 0, every: float = 0.0, miss: float = 0.997,
             g = plan.strategy
             me.target = (g.target_per_lap[0] / per
                          if burn_target(plan, r.estimate) else None)
+            me.aim = g.target_per_lap[1] == "aim"
             if me.at > 0.88:
                 me.coming_in = (bool(g.stop_laps and g.stop_laps[0] <= 1)
                                 or bool(forced and world.t > forced[0]))

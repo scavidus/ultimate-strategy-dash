@@ -15,17 +15,19 @@ import sys
 import time
 import zlib
 from ctypes import wintypes
+from types import SimpleNamespace
 from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lmufuel import ui                                            # noqa: E402
+from usd import ui                                            # noqa: E402
 from tools.testscreen import corner, open_there                  # noqa: E402
-from lmufuel.app import FINISHED, Engine, Readout                            # noqa: E402
-from lmufuel.config import Config                                 # noqa: E402
-from lmufuel.model import Snapshot                                 # noqa: E402
-from lmufuel.estimator import Estimate                            # noqa: E402
-from lmufuel.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
+from usd.app import FINISHED, Engine, Readout                            # noqa: E402
+from usd.config import Config                                 # noqa: E402
+from usd.model import RaceSetup, Snapshot                     # noqa: E402
+from usd.startfuel import StartFuel                           # noqa: E402
+from usd.estimator import Estimate                            # noqa: E402
+from usd.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
 
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "docs")
@@ -189,21 +191,48 @@ def grid_readout() -> Readout:
     return eng._readout()
 
 
-def shoot(name: str, r: Readout) -> str:
+ZANDVOORT, DTM = "Circuit Zandvoort - Modern - Grand Prix", "DTM 2026"
+
+
+def raceroom_readout(laps: float, menu: Optional[int] = 0, **kw) -> Readout:
+    """A RaceRoom race `laps` in, driven through the engine: litres to add."""
+    from tests.test_raceroom_race import drive
+    eng = drive(laps, menu=menu, **kw)
+    eng._last_snapshot.track_name = ZANDVOORT
+    eng.learned.add_lane_loss(ZANDVOORT, 17.6)
+    return eng.readout()
+
+
+def start_view():
+    """RaceRoom's setup screen, before a race of 30 minutes."""
+    eng = Engine(Config(source="r3e", log_races=False))
+    for burn in (2.26, 2.27, 2.28):
+        eng.learned.note_normal_burn(f"{ZANDVOORT}|{DTM}|L", burn, new=True)
+    eng.learned.note_race_pace(f"{ZANDVOORT}|{DTM}", 95.5, new=True)
+    eng.learned.note_race_pace(f"{ZANDVOORT}|{DTM}|leader", 94.7, new=True)
+    eng.source = SimpleNamespace(name="r3e", close=lambda: None, setup=RaceSetup(
+        track_name=ZANDVOORT, car_class=DTM, duration=1800.0, capacity=105.0,
+        fuel=50.0, pit_window=(480.0, 1380.0)))
+    return eng.start_fuel()
+
+
+def shoot(name: str, r) -> str:
     # As it is seen: fullscreen on the 1024x600 dash screen, type grown.
     cfg = Config(source="rest", log_races=False)
     cfg.window_w, cfg.window_h = 1024, 600
     # The game's pit menu as read: no tyres, and no damage unless given.
-    if r.pit_stop and r.plan is not None:
-        r.plan = r.plan.made_now()          # as the engine does on pit entry
-    r.tyres_from = "menu"
-    if r.snapshot is None:
-        r.snapshot = Snapshot(repair_seconds=0.0, repair_choice="clean")
+    start = isinstance(r, StartFuel)
+    if not start:
+        if r.pit_stop and r.plan is not None:
+            r.plan = r.plan.made_now()      # as the engine does on pit entry
+        r.tyres_from = "menu"
+        if r.snapshot is None:
+            r.snapshot = Snapshot(repair_seconds=0.0, repair_choice="clean")
     app = ui.Overlay(cfg, stop_in=1, autostart=False, fullscreen=True)
     try:
         app.geometry(f"{cfg.window_w}x{cfg.window_h}" + corner(120))
         app.update()
-        app._render(r)
+        app._render_setup(r) if start else app._render(r)
         deadline = time.monotonic() + 3
         while app.winfo_width() <= 1 and time.monotonic() < deadline:
             app.update()
@@ -260,6 +289,11 @@ def main() -> int:
     # The README's picture: the last stop, both loads offered.
     shoot("overlay.png", strategy_readout(44.3, 2860.0, 0.57, 50, 3.04))
     shoot("manual-grid.png", grid_readout())
+    # RaceRoom: the only stop, the obligatory one, and the setup screen.
+    shoot("raceroom.png", raceroom_readout(33.4, fuel=105.0, length=6250.0))
+    shoot("manual-window.png", raceroom_readout(
+        5.6, fuel=40.0, length=1765.0, window=(480.0, 1380.0), menu=None))
+    shoot("manual-start.png", start_view())
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",

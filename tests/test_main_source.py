@@ -5,11 +5,11 @@ import unittest
 from types import SimpleNamespace as N
 from unittest import mock
 
-from lmufuel import app
-from lmufuel.app import Engine
-from lmufuel.config import Config
-from lmufuel.sources.base import SourceError
-from lmufuel.sources.rest import LmuRestSource
+from usd import app
+from usd.app import Engine
+from usd.config import Config
+from usd.sources.base import SourceError
+from usd.sources.rest import LmuRestSource
 
 
 class Source:

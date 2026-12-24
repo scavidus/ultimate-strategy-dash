@@ -5,7 +5,7 @@ a few seconds either side of your own crossing of the line.
 """
 import unittest
 
-from lmufuel.strategy import (
+from usd.strategy import (
     CarTiming,
     FuelSettings,
     crossing_times,
@@ -338,7 +338,7 @@ class TestExtraLapRule(unittest.TestCase):
         self.assertGreaterEqual(cautious.recommended_laps, base.recommended_laps)
 
     def test_the_stop_is_timed_for_the_load_actually_taken(self):
-        from lmufuel.strategy import service_time
+        from usd.strategy import service_time
         p = self.plan(0.77)
         self.assertGreater(p.recommended_add, p.add)
         _, stop_for_rec = service_time(p.recommended_add, self.S)
@@ -413,25 +413,25 @@ class TestRefuelOverhead(unittest.TestCase):
                      pit_exit_fraction=0.0, pit_lane_fuel=0.0)
 
     def test_flow_time_matches_the_baseline_rate(self):
-        from lmufuel.strategy import service_time
+        from usd.strategy import service_time
         # 0.4 s per 1%, so 40% takes 16s of flow plus 3s of crew work.
         fuelling, stop = service_time(40.0, self.S)
         self.assertAlmostEqual(fuelling, 40.0 / 2.5 + 3.0)
         self.assertAlmostEqual(stop, 19.0)
 
     def test_a_full_fill_is_about_forty_seconds_of_flow(self):
-        from lmufuel.strategy import service_time
+        from usd.strategy import service_time
         fuelling, _ = service_time(100.0, self.S)
         self.assertAlmostEqual(fuelling - self.S.refuel_overhead, 40.0)
 
     def test_no_overhead_when_no_energy_is_taken(self):
-        from lmufuel.strategy import service_time
+        from usd.strategy import service_time
         fuelling, stop = service_time(0.0, self.S)
         self.assertEqual(fuelling, 0.0)
         self.assertEqual(stop, 0.0)
 
     def test_tyres_follow_the_fill_and_absorb_none_of_it(self):
-        from lmufuel.strategy import service_time
+        from usd.strategy import service_time
         s = FuelSettings(fuel_per_lap=7.4, refuel_rate=2.5, refuel_overhead=3.0,
                          other_service_time=12.0)
         fuelling, stop = service_time(20.0, s)

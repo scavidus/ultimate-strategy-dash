@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from lmufuel.config import Config
+from usd.config import Config
 
 
 class TestRoundTrip(unittest.TestCase):
@@ -177,7 +177,7 @@ class TestSourceSanitising(unittest.TestCase):
         self.assertIn("unknown", cfg.load_notes[0])
 
     def test_the_command_line_can_still_ask_for_practice_mode(self):
-        from lmufuel.app import build_source
+        from usd.app import build_source
         cfg = Config.load(self.write({"source": "auto"}))
         cfg.source = "sim"                      # as --source sim does
         self.assertEqual(build_source(cfg).name, "sim")

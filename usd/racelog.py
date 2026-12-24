@@ -7,7 +7,7 @@ for the leader, the lane time in force - and an extra line the moment you
 enter or leave the pits, which is what a measured pit loss needs.
 
 Plain text, one file per session, small enough to keep forever:
-%APPDATA%\\lmufuel\\logs\\lmufuel-<source>-<date>.jsonl
+%APPDATA%\\usd\\logs\\usd-<source>-<date>.jsonl
 """
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ from . import __version__
 
 def default_log_dir() -> str:
     appdata = os.environ.get("APPDATA")
-    base = os.path.join(appdata, "lmufuel") if appdata else \
-        os.path.join(os.path.expanduser("~"), ".config", "lmufuel")
+    base = os.path.join(appdata, "usd") if appdata else \
+        os.path.join(os.path.expanduser("~"), ".config", "usd")
     return os.path.join(base, "logs")
 
 
@@ -53,7 +53,7 @@ class RaceLog:
             os.makedirs(self.directory, exist_ok=True)
             tag = "".join(ch for ch in (source or "unknown") if ch.isalnum()) or "unknown"
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            self.path = os.path.join(self.directory, f"lmufuel-{tag}-{stamp}.jsonl")
+            self.path = os.path.join(self.directory, f"usd-{tag}-{stamp}.jsonl")
             self._fh = open(self.path, "a", encoding="utf-8")
             return True
         except OSError as exc:

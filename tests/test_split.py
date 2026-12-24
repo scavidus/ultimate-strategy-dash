@@ -1,8 +1,8 @@
 """Tests for showing SAFE and RISKY loads side by side at low odds."""
 import unittest
 
-from lmufuel.render import advice, fill_percent
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+from usd.render import advice, fill_percent
+from usd.strategy import CarTiming, FuelSettings, plan_stop
 
 S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
                  refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
@@ -66,9 +66,9 @@ class TestSplitAdvice(unittest.TestCase):
 
 class TestSplitConsole(unittest.TestCase):
     def test_both_loads_appear_in_the_headline(self):
-        from lmufuel.app import Readout
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import format_readout
+        from usd.app import Readout
+        from usd.estimator import Estimate
+        from usd.render import format_readout
         p = plan(0.70)
         est = Estimate(ok=True, energy=25.0, energy_per_lap=7.4, fuel_ratio=0.84,
                        my_pace=210.0, leader_pace=210.0, time_remaining=2100.0)

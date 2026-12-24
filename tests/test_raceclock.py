@@ -4,11 +4,11 @@ import os
 import tempfile
 import unittest
 
-from lmufuel.energy import ServiceLearner
-from lmufuel.estimator import ClockMonitor, Estimator, LaneLossLearner
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.sources.raceclock import RaceClock
-from lmufuel.sources.rest import _finished
+from usd.energy import ServiceLearner
+from usd.estimator import ClockMonitor, Estimator, LaneLossLearner
+from usd.model import CarSnapshot, Snapshot
+from usd.sources.raceclock import RaceClock
+from usd.sources.rest import _finished
 
 
 class TestTheGreen(unittest.TestCase):

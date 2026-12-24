@@ -2,14 +2,14 @@
 import unittest
 from types import SimpleNamespace
 
-from lmufuel.app import FINISHED, Engine, Readout
-from lmufuel.burns import expected_burn, mixed_burn
-from lmufuel.config import Config
-from lmufuel.estimator import Estimate
-from lmufuel.model import Snapshot
-from lmufuel.render import flag_laps_text, goal_view, risk_label
-from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-from lmufuel.ui import RISKY, SAFE, Overlay, pill_colour
+from usd.app import FINISHED, Engine, Readout
+from usd.burns import expected_burn, mixed_burn
+from usd.config import Config
+from usd.estimator import Estimate
+from usd.model import Snapshot
+from usd.render import flag_laps_text, goal_view, risk_label
+from usd.strategy import CarTiming, FuelSettings, plan_stop
+from usd.ui import RISKY, SAFE, Overlay, pill_colour
 
 SPA = "Circuit de Spa-Francorchamps"
 

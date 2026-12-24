@@ -10,9 +10,9 @@ import os
 import unittest
 
 from tools.testscreen import corner
-from lmufuel.render import wrap_width
-from lmufuel import ui as ui_mod
-from lmufuel.ui import FG
+from usd.render import wrap_width
+from usd import ui as ui_mod
+from usd.ui import FG
 
 
 def has_display():
@@ -40,14 +40,14 @@ class TestOneCase(unittest.TestCase):
     """Everything on screen in capitals; units keep their case."""
 
     def test_words_are_capitals(self):
-        from lmufuel.ui import caps
+        from usd.ui import caps
         self.assertEqual(caps("full tank - 1 more after it"),
                          "FULL TANK - 1 MORE AFTER IT")
         self.assertEqual(caps("lane 36s Spa-Francorchamps"),
                          "LANE 36s SPA-FRANCORCHAMPS")
 
     def test_units_keep_their_case(self):
-        from lmufuel.ui import caps
+        from usd.ui import caps
         self.assertEqual(caps("TYRES 52s remembered x3"),
                          "TYRES 52s REMEMBERED x3")
         self.assertEqual(caps("84 L"), "84 L")
@@ -57,7 +57,7 @@ class TestOneCase(unittest.TestCase):
         self.assertEqual(caps("3.10 %VE"), "3.10 %VE")
 
     def test_nothing_to_write_stays_nothing(self):
-        from lmufuel.ui import caps
+        from usd.ui import caps
         self.assertEqual(caps(""), "")
 
 
@@ -70,13 +70,13 @@ class TestWindowSizing(unittest.TestCase):
     def test_a_fraction_is_of_the_area_not_the_edge(self):
         # The one that is easy to get wrong: half the AREA is 1/sqrt(2) on
         # each edge, about 0.707, not a half.
-        from lmufuel.ui import window_for_screen
+        from usd.ui import window_for_screen
         self.assertEqual(window_for_screen(2560, 1440, 0.25), (1280, 720))
         self.assertEqual(window_for_screen(2560, 1440, 0.125), (905, 509))
         self.assertEqual(window_for_screen(2560, 1440, 1.0), (2560, 1440))
 
     def test_the_default_is_half_the_area_of_a_quarter_screen(self):
-        from lmufuel.ui import DEFAULT_SCREEN_FRACTION, window_for_screen
+        from usd.ui import DEFAULT_SCREEN_FRACTION, window_for_screen
         quarter = window_for_screen(2560, 1440, 0.25)
         default = window_for_screen(2560, 1440)
         self.assertEqual(DEFAULT_SCREEN_FRACTION, 0.125)
@@ -84,40 +84,40 @@ class TestWindowSizing(unittest.TestCase):
                                / (quarter[0] * quarter[1]), 0.5, places=2)
 
     def test_it_keeps_the_shape_of_the_screen(self):
-        from lmufuel.ui import window_for_screen
+        from usd.ui import window_for_screen
         w, h = window_for_screen(2560, 1440)
         self.assertAlmostEqual(w / h, 2560 / 1440, places=2)
 
     def test_a_window_never_goes_below_what_the_layout_needs(self):
-        from lmufuel.ui import floor_size, window_for_screen
+        from usd.ui import floor_size, window_for_screen
         self.assertEqual(window_for_screen(800, 600, 0.001), floor_size())
 
     def test_the_floor_scales_by_exactly_the_minimum(self):
-        from lmufuel.ui import MIN_SCALE, fit_scale, floor_size
+        from usd.ui import MIN_SCALE, fit_scale, floor_size
         self.assertAlmostEqual(fit_scale(*floor_size()), MIN_SCALE, places=3)
 
     def test_the_drawn_size_scales_by_exactly_one(self):
         # The guard that keeps every existing window and screenshot honest:
         # an overlay at the drawn size must look exactly as it always has.
-        from lmufuel.ui import BASE_H, BASE_W, fit_scale
+        from usd.ui import BASE_H, BASE_W, fit_scale
         self.assertEqual(fit_scale(BASE_W, BASE_H), 1.0)
 
     def test_it_scales_by_the_tighter_of_the_two_axes(self):
         # Twice the width but only one and a half times the height: height is
         # what may be scaled by, because anything more would push the margin
         # bar off the bottom edge.
-        from lmufuel.ui import BASE_H, BASE_W, fit_scale
+        from usd.ui import BASE_H, BASE_W, fit_scale
         self.assertAlmostEqual(fit_scale(BASE_W * 2, int(BASE_H * 1.5)), 1.5,
                                places=3)
 
     def test_it_shrinks_as_well_as_grows(self):
         # Half the area is 1/sqrt(2) on each edge, and the type follows it.
-        from lmufuel.ui import fit_scale, window_for_screen
+        from usd.ui import fit_scale, window_for_screen
         self.assertAlmostEqual(fit_scale(*window_for_screen(2560, 1440)),
                                0.7071, places=3)
 
     def test_it_stops_shrinking_at_the_floor(self):
-        from lmufuel.ui import MIN_SCALE, fit_scale
+        from usd.ui import MIN_SCALE, fit_scale
         self.assertEqual(fit_scale(200, 200), MIN_SCALE)
 
 
@@ -130,23 +130,23 @@ class TestChooseDisplay(unittest.TestCase):
            (0, 0, 7680, 1440)]             # Surround, one display to Windows
 
     def test_the_smallest_is_the_dash_screen(self):
-        from lmufuel.ui import choose_display
+        from usd.ui import choose_display
         self.assertEqual(choose_display(self.RIG, "smallest"),
                          (4346, 1440, 1024, 600))
 
     def test_saved_goes_where_the_window_was_left(self):
-        from lmufuel.ui import choose_display
+        from usd.ui import choose_display
         self.assertIsNone(choose_display(self.RIG, "saved"))
 
     def test_a_single_display_is_never_taken_over(self):
-        from lmufuel.ui import choose_display
+        from usd.ui import choose_display
         self.assertIsNone(choose_display([(0, 0, 1920, 1080)], "smallest"))
         self.assertIsNone(choose_display([], "smallest"))
 
     def test_a_new_user_gets_a_window_on_the_main_display(self):
         # The owner, 23 Dec 2026: for whoever downloads it, not only that rig.
-        from lmufuel.config import Config
-        from lmufuel.ui import choose_display, visible_spot
+        from usd.config import Config
+        from usd.ui import choose_display, visible_spot
         two = [(0, 0, 1920, 1080), (1920, 0, 1680, 1050)]
         cfg = Config()
         for screens in (two, two[:1], two[::-1]):
@@ -154,7 +154,7 @@ class TestChooseDisplay(unittest.TestCase):
             self.assertEqual(visible_spot(None, 900, 500, screens), (510, 290))
 
     def test_a_window_left_on_a_display_that_is_gone_comes_back(self):
-        from lmufuel.ui import visible_spot
+        from usd.ui import visible_spot
         main, left = (0, 0, 1920, 1080), (-1920, 0, 1920, 1080)
         self.assertEqual(visible_spot((-1500, 100), 900, 500, [main, left]),
                          (-1500, 100))
@@ -166,20 +166,20 @@ class TestChooseDisplay(unittest.TestCase):
         self.assertEqual(visible_spot((5, 5), 900, 500, []), (5, 5))
 
     def test_the_smallest_is_filled_once_it_is_asked_for(self):
-        from lmufuel.config import Config
+        from usd.config import Config
         self.assertEqual(Config().screen, "saved")
         self.assertTrue(Config().fullscreen)
 
     def test_the_layout_scales_to_fill_the_dash_screen(self):
-        from lmufuel.ui import MIN_SCALE, fit_scale
+        from usd.ui import MIN_SCALE, fit_scale
         self.assertAlmostEqual(fit_scale(1024, 600), 0.8)
         self.assertGreater(fit_scale(1024, 600), MIN_SCALE)
 
 
 class TestOverlayRenders(unittest.TestCase):
     def setUp(self):
-        from lmufuel.config import Config
-        from lmufuel.ui import Overlay
+        from usd.config import Config
+        from usd.ui import Overlay
         # autostart=False: otherwise the engine's first tick can fire during
         # update() and overwrite whatever readout the test just rendered.
         self.app = Overlay(Config(source="sim"), stop_in=1, autostart=False)
@@ -195,7 +195,7 @@ class TestOverlayRenders(unittest.TestCase):
             self.app.destroy()
 
     def readout(self, **kw):
-        from lmufuel.app import Readout
+        from usd.app import Readout
         return Readout(**kw)
 
     def settle(self, timeout=3.0):
@@ -218,7 +218,7 @@ class TestOverlayRenders(unittest.TestCase):
         return val.cget("text"), cap.cget("text").replace("\n", " / ")
 
     def test_the_pit_menu_sets_the_tyres(self):
-        from lmufuel.model import Snapshot
+        from usd.model import Snapshot
         for menu, want in ((4, ("+13s", "4 TYRES")), (2, ("+5s", "2 TYRES")),
                            (1, ("+5s", "1 TYRE")), (0, ("NO", "TYRE CHANGE")),
                            (None, ("--", "TYRES - NOT READ"))):
@@ -229,8 +229,8 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(self.app.bind("<Key-t>"))
 
     def test_the_fourth_tile_is_the_damage(self):
-        from lmufuel.model import Snapshot
-        from lmufuel.ui import DIM, WARN
+        from usd.model import Snapshot
+        from usd.ui import DIM, WARN
         for seconds, choice, want, colour in (
                 (113.4, "all", ("+113s", "REPAIR ALL"), WARN),
                 (30.0, "body", ("+30s", "REPAIR BODY"), WARN),
@@ -245,7 +245,7 @@ class TestOverlayRenders(unittest.TestCase):
 
     def test_no_tile_is_wider_than_its_quarter(self):
         # The longest things each can say, all at once.
-        from lmufuel.model import Snapshot
+        from usd.model import Snapshot
         r = self.live(0.60)
         r.tyres, r.tyre_count, r.tyres_from, r.tyre_text = True, 4, "menu", "13s config"
         for snap in (Snapshot(repair_seconds=113.4, repair_choice="body"),
@@ -285,8 +285,8 @@ class TestOverlayRenders(unittest.TestCase):
         whether an extra lap is on the cards - and so which state the
         display is in. See the scenario positions in CLAUDE.md.
         """
-        from lmufuel.estimator import Estimate
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.estimator import Estimate
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         plan = plan_stop(
             now=0.0, time_remaining=1800.0,
             leader=CarTiming(0.4, 208.0), me=CarTiming(my_fraction, 232.0),
@@ -316,10 +316,10 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_fill_note.cget("text"), "")
 
     def test_a_low_chance_shows_safe_and_risky_side_by_side(self):
-        from lmufuel.estimator import Estimate
-        from lmufuel.render import fill_percent
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-        from lmufuel.ui import RISKY, SAFE
+        from usd.estimator import Estimate
+        from usd.render import fill_percent
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.ui import RISKY, SAFE
         S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
                          refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
                          pit_exit_fraction=0.05, pit_lane_fuel=0.3)
@@ -358,8 +358,8 @@ class TestOverlayRenders(unittest.TestCase):
 
     def test_the_other_lap_count_in_a_tile_is_lit(self):
         # The owner, 23 Dec 2026: 27.4 in TO FLAG, 27.4 IF EXTRA LAP.
-        from lmufuel import ui
-        from lmufuel.render import to_run_text
+        from usd import ui
+        from usd.render import to_run_text
 
         def lit(cap):
             return [cap.itemcget(i, "text") for i in cap.find_all()
@@ -377,7 +377,7 @@ class TestOverlayRenders(unittest.TestCase):
 
     def test_the_seconds_under_the_bar_have_a_colour_of_their_own(self):
         # The owner, 23 Dec 2026: so that they stand out. No other meaning's.
-        from lmufuel import ui
+        from usd import ui
         self.assertNotIn(ui.LIT, (ui.FG, ui.DIM, ui.GOOD, ui.WARN, ui.BAD,
                                    ui.STRAT))
         self.app._render(self.live())
@@ -396,7 +396,7 @@ class TestOverlayRenders(unittest.TestCase):
     def test_both_thresholds_are_the_ends_of_the_bar(self):
         self.app._render(self.live())
         self.app.update()
-        from lmufuel.render import laps_text
+        from usd.render import laps_text
         p = self.live().plan
         end, n = p.race_end, p.laps_to_flag
         # Each end gives the seconds it would take, under its -1 or +1 LAP:
@@ -491,7 +491,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertGreater(max(xs), canvas.winfo_width() * 0.85)
 
     def test_the_bar_shades_from_sure_to_red_without_an_edge(self):
-        from lmufuel.ui import ZONE_BAD, ZONE_GOOD, ZONE_OFF
+        from usd.ui import ZONE_BAD, ZONE_GOOD, ZONE_OFF
         self.app._render(self.live())
         self.settle()
         shade = self.app._shade
@@ -518,7 +518,7 @@ class TestOverlayRenders(unittest.TestCase):
                              c.winfo_height())
 
     def test_the_marker_stands_where_the_odds_are(self):
-        from lmufuel.render import odds_position
+        from usd.render import odds_position
         self.app._render(self.live())
         self.settle()
         c = self.app.canvas
@@ -529,9 +529,9 @@ class TestOverlayRenders(unittest.TestCase):
 
     def test_one_meaning_per_colour(self):
         """Yellow means risk exists, green means safe - in every place at once."""
-        from lmufuel.ui import PANEL, RISKY, SAFE
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-        from lmufuel.estimator import Estimate
+        from usd.ui import PANEL, RISKY, SAFE
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.estimator import Estimate
         S = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
                          refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
                          pit_exit_fraction=0.05, pit_lane_fuel=0.3)
@@ -561,9 +561,9 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(self.app.lbl_risk.cget("bg"), SAFE)
 
     def test_a_tank_that_cannot_hold_the_safe_load_reads_red_and_max(self):
-        from lmufuel.ui import BAD
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
-        from lmufuel.estimator import Estimate
+        from usd.ui import BAD
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.estimator import Estimate
         probe_s = FuelSettings(fuel_per_lap=7.4, tank_capacity=100.0, reserve=1.0,
                                refuel_rate=2.5, refuel_overhead=3.0, pit_lane_loss=45.0,
                                pit_exit_fraction=0.05, pit_lane_fuel=0.3)
@@ -581,7 +581,7 @@ class TestOverlayRenders(unittest.TestCase):
         est = Estimate(ok=True, energy=25.0, energy_per_lap=7.4, fuel_ratio=0.84,
                        my_pace=210.0, leader_pace=210.0, time_remaining=2100.0)
         # Staying out, the planned stop has the room, and that is the fill shown.
-        from lmufuel.ui import RISKY
+        from usd.ui import RISKY
         self.app._render(self.readout(ok=True, status="live", plan=p, estimate=est))
         self.app.update()
         self.assertEqual(self.app.lbl_context.cget("text"), "THEN FILL TO")
@@ -600,7 +600,7 @@ class TestOverlayRenders(unittest.TestCase):
         # UNLIKELY read as a contradiction (the owner, 15 Dec 2026).
         # 0.60 is where this fixture straddles a crossing: 9 expected, 10
         # covered. Found by sweep, like the other scenario positions.
-        from lmufuel.render import to_run_text, laps_likely_text
+        from usd.render import to_run_text, laps_likely_text
         r = self.live(0.60)
         self.assertGreater(r.plan.recommended_laps, r.plan.laps_to_flag)
         self.app._render(r)
@@ -620,7 +620,7 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertEqual(seen, [0, 1, 2, None, 0])
         # A fact about this race, not a setting: the window must not write
         # it back on quit.
-        from lmufuel.config import Config
+        from usd.config import Config
         self.assertNotIn("leader_stops", Config.UI_OWNED)
 
 @unittest.skipUnless(has_display(), "needs a display")
@@ -642,8 +642,8 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         less height than the 1280x720 one.
         """
         import time
-        from lmufuel.config import Config
-        from lmufuel.ui import Overlay
+        from usd.config import Config
+        from usd.ui import Overlay
         cfg = Config(source="sim")
         cfg.window_w, cfg.window_h = w, h
         app = Overlay(cfg, stop_in=1, autostart=False, fullscreen=fullscreen)
@@ -665,7 +665,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             app.destroy()
 
     def test_everything_fits_at_the_floor(self):
-        from lmufuel.ui import floor_size
+        from usd.ui import floor_size
         w, h = floor_size()
         with self.window(w, h) as app:
             # What the layout asks for, against the smallest window it is
@@ -677,9 +677,9 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
     def test_the_dash_screen_fits_with_bigger_text(self):
         # Fullscreen on the 1024x600 dash, the text grows by 15% and no
         # caption is under 12 pt - and every live state still fits.
-        from lmufuel.app import Readout
-        from lmufuel.estimator import Estimate
-        from lmufuel.strategy import CarTiming, FuelSettings, plan_stop
+        from usd.app import Readout
+        from usd.estimator import Estimate
+        from usd.strategy import CarTiming, FuelSettings, plan_stop
         with self.window(1024, 600, fullscreen=True) as app:
             self.assertGreaterEqual(app.f_small.cget("size"), 12)
             for frac, fuel, remaining in ((0.6, 30.0, 1800.0), (0.65, 25.0, 2100.0),
@@ -736,13 +736,13 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             self.assertLessEqual(max(gaps) - min(gaps), 5, gaps)
 
     def test_a_window_that_is_not_fullscreen_keeps_its_text(self):
-        from lmufuel.ui import text_boost
+        from usd.ui import text_boost
         self.assertEqual(text_boost(1024, 600, False), (1.0, 0.0, 1.0))
         self.assertEqual(text_boost(1280, 720, True), (1.0, 0.0, 1.0))
         self.assertEqual(text_boost(1024, 600, True)[0], 1.15)
 
     def test_nothing_is_starved_at_the_floor(self):
-        from lmufuel.ui import floor_size
+        from usd.ui import floor_size
         w, h = floor_size()
         with self.window(w, h) as app:
             self.assertGreater(app.canvas.winfo_height(), 20)
@@ -754,7 +754,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
     def test_the_gaps_shrink_with_everything_else(self):
         # Unscaled padding is what stopped the layout going below seven
         # tenths: the gaps stayed put while the type around them shrank.
-        from lmufuel.ui import BASE_H, BASE_W
+        from usd.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             self.assertEqual(app._pad(16), 16)
             self.assertEqual(app._pad(16, 8), (16, 8))
@@ -766,7 +766,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             self.assertGreaterEqual(app._pad(1), 1)
 
     def test_the_type_grows_with_a_bigger_window(self):
-        from lmufuel.ui import BASE_H, BASE_W
+        from usd.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             small = (app.ui_scale, app.f_goal.cget("size"),
                      app.winfo_reqheight())
@@ -777,7 +777,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
             self.assertGreater(bigger, smaller)
 
     def test_the_goal_gets_three_fifths_of_the_width(self):
-        from lmufuel.ui import BASE_H, BASE_W
+        from usd.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             fill = app.fill_card.winfo_width()
             goal = app.goal_card.winfo_width()
@@ -787,7 +787,7 @@ class TestLayoutAtOtherSizes(unittest.TestCase):
         self.assertGreater(tiles, fill + goal)
 
     def test_it_reads_from_the_goal_down_to_the_margin_bar(self):
-        from lmufuel.ui import BASE_H, BASE_W
+        from usd.ui import BASE_H, BASE_W
         with self.window(BASE_W, BASE_H) as app:
             tops = [w.winfo_rooty() for w in (
                 app.goal_card, app.stops_band,
@@ -809,8 +809,8 @@ class TestPillColour(unittest.TestCase):
                                recommended_limited=limited, is_last_stop=last)
 
     def test_each_word_has_one_colour(self):
-        from lmufuel.render import risk_label
-        from lmufuel.ui import BAD, DIM, RISKY, SAFE, pill_colour
+        from usd.render import risk_label
+        from usd.ui import BAD, DIM, RISKY, SAFE, pill_colour
         for p, word, colour in (
                 (self.plan(0.0, available=False), "LAP COUNT ESTIMATED", DIM),
                 (self.plan(0.0), "LAP COUNT SURE", SAFE),
@@ -824,7 +824,7 @@ class TestPillColour(unittest.TestCase):
 
     def test_sure_stays_green_before_the_last_stop(self):
         # It went grey whenever the band said NOT THE LAST STOP.
-        from lmufuel.ui import SAFE, pill_colour
+        from usd.ui import SAFE, pill_colour
         self.assertEqual(pill_colour(self.plan(0.0, last=False)), SAFE)
 
 
@@ -835,9 +835,9 @@ class TestLapsTileColour(unittest.TestCase):
         import sys, os
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from test_strategy_panel import estimate, plan
-        from lmufuel.app import Readout
-        from lmufuel.config import Config
-        from lmufuel.ui import Overlay, pill_colour
+        from usd.app import Readout
+        from usd.config import Config
+        from usd.ui import Overlay, pill_colour
         try:
             app = Overlay(Config(source="sim", log_races=False), stop_in=1,
                           autostart=False)

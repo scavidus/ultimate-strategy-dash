@@ -1,7 +1,7 @@
 """Tests for virtual energy, the fuel ratio, and the measured refuel rate."""
 import unittest
 
-from lmufuel.energy import (DEFAULT_REFUEL_RATE, DEFAULT_SECONDS_PER_PERCENT,
+from usd.energy import (DEFAULT_REFUEL_RATE, DEFAULT_SECONDS_PER_PERCENT,
                             VE_FULL, EnergyModel, RefuelRateLearner)
 
 
@@ -35,7 +35,7 @@ class TestRatioComesFromTheCar(unittest.TestCase):
     """The ratio lives in the car. It is never configured, and it can change."""
 
     def test_there_is_no_way_to_configure_one(self):
-        from lmufuel.config import Config
+        from usd.config import Config
         self.assertFalse(hasattr(Config(), "fuel_ratio"))
         self.assertFalse(hasattr(EnergyModel(), "set_from_config"))
 

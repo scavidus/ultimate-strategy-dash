@@ -5,14 +5,14 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from lmufuel.app import FINISHED, Engine, Readout
-from lmufuel.config import Config
-from lmufuel.estimator import Estimate, Estimator
-from lmufuel.model import CarSnapshot, Snapshot
-from lmufuel.render import (Finish, advice, fill_view,
+from usd.app import FINISHED, Engine, Readout
+from usd.config import Config
+from usd.estimator import Estimate, Estimator
+from usd.model import CarSnapshot, Snapshot
+from usd.render import (Finish, advice, fill_view,
                             finish_view, goal_view, risk_label, to_add)
-from lmufuel.ui import BAD, PANEL, SAFE, WARN, Overlay
-from lmufuel.strategy import (CarTiming, lap_count_distribution,
+from usd.ui import BAD, PANEL, SAFE, WARN, Overlay
+from usd.strategy import (CarTiming, lap_count_distribution,
                               window_crossings)
 
 LAP = 103.0
@@ -544,7 +544,7 @@ class TestTheTyreCall(unittest.TestCase):
 class TestFinishScreen(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from lmufuel import ui
+        from usd import ui
         try:
             cfg = Config(source="rest", log_races=False)
             cfg.window_w, cfg.window_h = 1024, 600
@@ -586,7 +586,7 @@ class TestFinishScreen(unittest.TestCase):
                     self.assertGreater(box[0], 0)
 
     def test_the_cup_is_a_whole_picture(self):
-        from lmufuel.ui import CUP
+        from usd.ui import CUP
         self.assertEqual({len(row) for row in CUP}, {13})
 
     def test_it_goes_when_the_next_race_comes(self):

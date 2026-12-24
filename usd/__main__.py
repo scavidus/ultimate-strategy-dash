@@ -1,10 +1,10 @@
 """Command line entry point.
 
-    python -m lmufuel                  open the overlay window
-    python -m lmufuel --console        print the same numbers to a terminal
-    python -m lmufuel --source sim     rehearse against a simulated race
-    python -m lmufuel discover         report what your LMU install exposes
-    python -m lmufuel selftest         run the maths against known scenarios
+    python -m usd                  open the overlay window
+    python -m usd --console        print the same numbers to a terminal
+    python -m usd --source sim     rehearse against a simulated race
+    python -m usd discover         report what each game exposes on this PC
+    python -m usd selftest         run the maths against known scenarios
 """
 from __future__ import annotations
 
@@ -116,7 +116,7 @@ def cmd_discover(cfg: Config, args) -> int:
     if which in (None, "sharedmem"):
         from .sources.sharedmem import LAYOUTS, LmuSharedMemorySource
         import ctypes
-        print("== Shared memory ==")
+        print("== LMU shared memory ==")
         for pack, layout in LAYOUTS.items():
             print(f"  layout pack={pack}: scoring="
                   f"{ctypes.sizeof(layout['rF2Scoring'])} bytes, telemetry="
@@ -148,6 +148,37 @@ def cmd_discover(cfg: Config, args) -> int:
                 written = src.dump(args.dump)
                 print(f"  raw buffers written to: {', '.join(written)}")
             src.close()
+        print()
+
+    if which in (None, "r3e"):
+        from .sources.r3e import R3eSource
+        print("== RaceRoom shared memory ==")
+        src = R3eSource(cfg.tank_capacity, cfg.tank_capacities)
+        try:
+            src.open()
+        except Exception as exc:
+            print(f"  not available: {exc}")
+        else:
+            ok, problems = src.validate()
+            print(f"  validation: {'PASS' if ok else 'FAIL'}")
+            for p in problems + src.notes:
+                print(f"    - {p}")
+            snap = src.read()
+            if snap is None:
+                print("  no session: get on track and run this again")
+            else:
+                me = snap.player
+                print(f"  track   : {snap.track_name} ({snap.track_length:.0f} m)")
+                print(f"  clock   : {snap.session_time_remaining:.0f}s remaining")
+                if snap.max_laps:
+                    print(f"  race over {snap.max_laps} laps: not planned")
+                print(f"  fuel    : {snap.fuel:.2f} / {snap.fuel_capacity:.1f} L")
+                if snap.has_energy:
+                    print(f"  energy  : {snap.virtual_energy:.1f} %VE")
+                print(f"  window  : {snap.pit_window or 'no obligatory stop'}")
+                print(f"  cars    : {len(snap.cars)}, you in "
+                      f"{me.car_class if me else 'none of them'}")
+            src.close()
     return 0
 
 
@@ -172,8 +203,9 @@ def main(argv=None) -> int:
 
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="lmufuel",
-        description="Ultimate Strategy Dash: live fuel and pit strategy for timed Le Mans Ultimate races.",
+        prog="usd",
+        description="Ultimate Strategy Dash: live fuel and pit strategy for timed races in "
+                    "Le Mans Ultimate and RaceRoom.",
     )
     ap.add_argument("--version", action="version",
                     version=f"Ultimate Strategy Dash {__version__}")

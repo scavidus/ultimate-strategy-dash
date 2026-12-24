@@ -7,16 +7,16 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lmufuel.app import Engine, Readout
-from lmufuel.config import Config
-from lmufuel.energy import ServiceLearner
-from lmufuel.model import Snapshot
-from lmufuel.racelog import RaceLog
-from lmufuel.render import repair_tile
-from lmufuel.sources.rest import (PIT_ESTIMATE_PATH, parse_pit_estimate,
+from usd.app import Engine, Readout
+from usd.config import Config
+from usd.energy import ServiceLearner
+from usd.model import Snapshot
+from usd.racelog import RaceLog
+from usd.render import repair_tile
+from usd.sources.rest import (PIT_ESTIMATE_PATH, parse_pit_estimate,
                                   repair_in_pit_menu)
-from lmufuel.sources.sim import SimSource
-from lmufuel.strategy import (CarTiming, FuelSettings, plan_stop, service_time,
+from usd.sources.sim import SimSource
+from usd.strategy import (CarTiming, FuelSettings, plan_stop, service_time,
                               stop_chain)
 from test_sources import FakeRest
 

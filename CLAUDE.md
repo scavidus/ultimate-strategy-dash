@@ -1,20 +1,19 @@
 # Ultimate Strategy Dash — project context for Claude Code
 
-Live "how much energy to take at the next stop" overlay for timed, multi-class
-Le Mans Ultimate endurance races. Python 3.10+, **stdlib only** (tkinter for the
+Live fuel and pit strategy on a dash screen, for timed races in **Le Mans
+Ultimate and RaceRoom**. The two are equals (the owner, 24 Dec 2026): say in every
+text what holds for which, never "LMU, and RaceRoom too". Python 3.10+, **stdlib only** (tkinter for the
 window). Developed and run on the Windows PC that runs the game. The
-owner races LMGT3 and will drive this from here.
+owner races both and will drive this from here.
 
 Read `README.md` for what the app does and `QUICKSTART.txt` for how it is used.
 This file is about how to work on it without undoing decisions already made.
 
 ## Where it lives
 
-- **The name.** The project is Ultimate Strategy Dash since 3.2.0 (the owner,
-  14 Dec 2026); it was LMU Fuel. The Python package and command stay
-  `lmufuel`, and so do `%APPDATA%\lmufuel` and the `lmufuel-*.jsonl` log
-  names - renaming those would orphan the config, `learned.json` and the
-  logs. Do not rename them without migrating that data.
+- **The name** is Ultimate Strategy Dash, everywhere; `usd` where it has to be
+  short: the package and command, `%APPDATA%\usd`, the `usd-*.jsonl` logs (the
+  owner, 24 Dec 2026). No other name in code, texts or paths. The data went along.
 - GitHub: https://github.com/scavidus/ultimate-strategy-dash, remote
   `origin`, branch `main`. MIT licence (`LICENSE`).
 - **No personal details in the repo**: no real names (drivers' neither), email
@@ -25,7 +24,7 @@ This file is about how to work on it without undoing decisions already made.
 
 ## Versions and the changelog (the owner, 14 Dec 2026)
 
-- `lmufuel.__version__` is MAJOR.MINOR.PATCH: major = what the owner sees or how
+- `usd.__version__` is MAJOR.MINOR.PATCH: major = what the owner sees or how
   they use it changes (redesign, a key or view removed); minor = something
   added; patch = a fix. Docs-only or CLAUDE.md-only commits: no bump.
 - EVERY commit that changes the app bumps `__version__` AND adds its entry at
@@ -46,45 +45,45 @@ This file is about how to work on it without undoing decisions already made.
 make-shortcut.bat         desktop and Start menu shortcuts (pythonw, no terminal)
 run.bat                   the overlay (reads the game); no terminal unless given arguments
 practice.bat              the overlay against a simulated race (--source sim)
-discover.bat              probe the game's APIs, write discover.txt   <- see Open items
+discover.bat              what each game exposes, written to discover.txt
 config.bat                show the settings in force and where they came from
 build-manual.bat          rebuild docs/Ultimate-Strategy-Dash-Manual.pdf (screenshots, then the PDF)
 run.bat selftest          the test suite  (python -m unittest discover -s tests)
 run.bat --console         same numbers as text, in a terminal
 ```
 
-`python -m lmufuel --help` lists everything. `launcher.py` + `build-exe.bat`
+`python -m usd --help` lists everything. `launcher.py` + `build-exe.bat`
 make a PyInstaller exe; optional.
 
 ## Layout
 
 ```
-lmufuel/strategy.py      race-end prediction + fuel maths. Pure, unit-agnostic, heavily tested.
-lmufuel/estimator.py     turns telemetry snapshots into steady inputs (pace, burn, ratio, clock check)
-lmufuel/energy.py        virtual energy <-> litres; fuel-ratio tracking; refuel-rate learner
-lmufuel/render.py        the "advice" (what to do) + all text formatting. Testable without a display.
-lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
-lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
-lmufuel/burns.py         normal burn per track and class: base figures, until the owner's own take over
-lmufuel/weather.py       is the line wet, is it drying, and the lap times of the rest of the race
-lmufuel/startfuel.py     START WITH: the fuel for a RaceRoom race, on its setup screen
-lmufuel/learned.py       normal burns, race pace, lane loss per track + tyre-stop time per class, kept between races (learned.json)
+usd/strategy.py          race-end prediction + fuel maths. Pure, unit-agnostic, heavily tested.
+usd/estimator.py         turns telemetry snapshots into steady inputs (pace, burn, ratio, clock check)
+usd/energy.py            virtual energy <-> litres; fuel-ratio tracking; refuel-rate learner
+usd/render.py            the "advice" (what to do) + all text formatting. Testable without a display.
+usd/tracks.py            per-track pit lane time, matched loosely from the reported track name
+usd/racelog.py           one JSON line per couple of seconds of what each plan was built from
+usd/burns.py             normal burn per track and class: base figures, until the owner's own take over
+usd/weather.py           is the line wet, is it drying, and the lap times of the rest of the race
+usd/startfuel.py         START WITH: the fuel for a RaceRoom race, on its setup screen
+usd/learned.py           normal burns, race pace, lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
 tools/shots.py             captures docs/manual-*.png from the real overlay (Windows)
 tools/testscreen.py        puts test and screenshot windows on the AOC above the racing screens
-tools/icon.py              draws lmufuel/dash.ico from ui.CAR; rebuild it when the car changes
+tools/icon.py              draws usd/dash.ico from ui.CAR; rebuild it when the car changes
 tools/shortcut.py          what make-shortcut.bat runs
 tools/scenarios.py         whole races driven by the screen's advice: run before and after a strategy change
-tools/burns.py             made lmufuel/burns.py from TinyPedal's files; the app never reads TinyPedal
+tools/burns.py             made usd/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
-lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
-lmufuel/app.py           Engine: source selection/fallback, readout assembly
-lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a crash gets a box
-lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
+usd/ui.py                the tkinter overlay. Thin shell over render.py.
+usd/app.py               Engine: source selection/fallback, readout assembly
+usd/windowless.py        no terminal under pythonw: prints go to app.log, a crash gets a box
+usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
-lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                 1036 tests. UI tests need a display and skip without one.
+usd/config.py            settings (%APPDATA%\usd\config.json)
+tests/                   1045 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -620,7 +619,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     `WET_FROM`/`DRY_UNDER` are chosen, not measured; the race log has `wetness`.
 31. **Running short must NEVER happen** (the owner, 24 Dec 2026). It outranks
     any time won. A fill is for `FuelSettings.safe_per_lap` (`Engine._hard_burn`:
-    the hardest five laps in a row this session, + 4%), RISKY too: that gambles
+    the hardest five laps in a row this session, + 4%, the owner's choice over
+    1%) or the class's (`Engine._fill_burn`, `Estimator.class_burn`: 20 of 3,066
+    real last stints short without, 2 with), RISKY too: that gambles
     on the lap count only. In 124 real last stints the burn of the last laps was
     short 15 times, by up to 8.6 %VE. A short fill in a replay is a bug.
     A save that skips the last stop aims for the whole reserve (`saving_target`,
@@ -632,6 +633,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     lap when a stint is too short on the line. On PUSH the burn limit is left
     out until within 2% of it: it read as being asked to save. HOLD was added to the
     two words asked for, and kept by the owner.
+33. **Last stint: the burn shown leaves 1%, once the lap count is certain;
+    until then after every lap that could still come, one more at the least** (the owner,
+    24 Dec 2026: at most 1% at the line). `aim_burn`, `AIM_LEFT`, mode "aim".
+    `StopPlan.lap_certain` is stricter than LAP COUNT SURE (`SURE_PACE`: no extra
+    lap even 4% quicker): two real races were SURE at the last stop and wrong.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the
@@ -760,7 +766,7 @@ to a quarter of that monitor. Two things about this machine bite:
   would pass or fail according to the machine it ran on.
 - Any test that calls `Engine.readout()` with a source attached passes
   `Config(..., log_races=False)`, or it writes a race log into the user's
-  real `%APPDATA%\lmufuel\logs`. A bare `Engine` (no source) never logs.
+  real `%APPDATA%\usd\logs`. A bare `Engine` (no source) never logs.
 - **One `Overlay` alive at a time.** It is a `tk.Tk`, and with two roots up
   the geometry calls answer for the wrong one: a 1920x1080 layout measured
   while a 1280x720 one was still open reported as needing *less* height. Use
