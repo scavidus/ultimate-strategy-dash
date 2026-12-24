@@ -198,6 +198,25 @@ class TestOverlayRenders(unittest.TestCase):
         from usd.app import Readout
         return Readout(**kw)
 
+    def test_figures_go_when_the_plan_keeps_failing(self):
+        """The game answers but no plan can be made: after a few updates in
+        a row the old figures are taken away, not left standing as live."""
+        from unittest import mock
+
+        def broken():
+            raise ValueError("no plan")
+
+        with mock.patch.object(self.app.engine, "poll", lambda: None), \
+                mock.patch.object(self.app.engine, "readout", broken), \
+                mock.patch.object(self.app, "after", lambda *a, **k: None), \
+                mock.patch.object(self.app, "_blank") as blank:
+            for _ in range(self.app.FAILS_BEFORE_BLANK - 1):
+                self.app._tick()
+            blank.assert_not_called()           # one hiccup blanks nothing
+            self.app._tick()
+            blank.assert_called_once()
+            self.assertIn("no plan", blank.call_args[0][0])
+
     def settle(self, timeout=3.0):
         """Pump events until the window manager has actually mapped us.
 

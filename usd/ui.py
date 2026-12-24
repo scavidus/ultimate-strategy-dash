@@ -1384,6 +1384,9 @@ class Overlay(tk.Tk):
             return
         self._tick()
 
+    # Updates that may go wrong in a row before the figures are taken away.
+    FAILS_BEFORE_BLANK = 4
+
     def _tick(self) -> None:
         interval = int(1000 / max(self.cfg.update_hz, 0.5))
         try:
@@ -1392,8 +1395,15 @@ class Overlay(tk.Tk):
                 self._render_setup(self.engine.start_fuel())
             else:
                 self._render(self.engine.readout())
+            self._failed = 0
         except Exception as exc:
-            self._set_status(f"read error: {exc}")
+            # The game still answering, the figures of before it went wrong
+            # would stand there as today's: after a few in a row they go.
+            self._failed = getattr(self, "_failed", 0) + 1
+            if self._failed >= self.FAILS_BEFORE_BLANK:
+                self._blank(f"read error: {exc}")
+            else:
+                self._set_status(f"read error: {exc}")
         # Numbers from before the game went quiet must not pass for live.
         if (self.engine.silent_for > self.engine.SILENT_AFTER
                 and not self.engine.setting_up):

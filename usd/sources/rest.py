@@ -525,6 +525,11 @@ class LmuRestSource(TelemetrySource):
         self.session_path: Optional[str] = None
         self.race_clock = RaceClock()
         if field_overrides:
+            # This reader's own: added to the class's, the names came once
+            # more with every reader made, one every 5 s on the backup source.
+            self.FIELDS = {k: list(v) for k, v in self.FIELDS.items()}
+            self.SESSION_FIELDS = {k: list(v)
+                                   for k, v in self.SESSION_FIELDS.items()}
             for key, names in field_overrides.items():
                 if key in self.FIELDS:
                     self.FIELDS[key] = list(names) + self.FIELDS[key]
@@ -930,8 +935,10 @@ class LmuRestSource(TelemetrySource):
         # The ratio may be sitting in what we already fetched; that is free.
         # Otherwise ask the car - more eagerly while it is in the pits, since
         # that is when the ratio would be changed.
-        me_row = next((c for c in cars if c.is_player), None)
-        in_pits = bool(me_row and me_row.in_pits)
+        mine = next((i for i, c in enumerate(cars) if c.is_player), None)
+        me = cars[mine] if mine is not None else None
+        my_row = rows[mine] if mine is not None else {}
+        in_pits = bool(me and me.in_pits)
         for payload in (session, standings):
             found = as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS))
             if found:
@@ -947,18 +954,17 @@ class LmuRestSource(TelemetrySource):
         fuel = 0.0
         fuel_reported = False
         energy: Optional[float] = None
-        me = next((c for c in cars if c.is_player), None)
         capacity, self.capacity_from = self.capacity_for(
             me.car_class if me is not None else "")
         if me is not None and limited_by_fuel(
-                me.car_class, None if find_key(rows[cars.index(me)],
+                me.car_class, None if find_key(my_row,
                                                self.FIELDS["energy"]) is None
                 else 0.0, 0.0):
             served = self.tank_of(me)
             if served:
                 capacity, self.capacity_from = served, "car"
-        if me is not None and rows:
-            row = rows[cars.index(me)]
+        if me is not None:
+            row = my_row
 
             raw_ve = find_key(row, self.FIELDS["energy"])
             if raw_ve is not None:

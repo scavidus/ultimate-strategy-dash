@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.13.2 — 2026-12-24
+
+From a review of the code itself. Nothing changes in the advice.
+
+- **A wrong value in the settings file no longer stops the dash.** Text where
+  a number goes, or a null, loaded without a word and stopped the app later.
+  That setting now keeps its default and the title row names it. The same for
+  a settings or learned file that holds something else entirely.
+- **Old figures do not stay up when no plan can be made.** If the game
+  answered but the plan failed, the last figures stood there as live with only
+  READ ERROR beside them. After four updates in a row they are taken away.
+- **Under the bonnet:** field names you add for the game's pages are no longer
+  added again with every reconnect.
+
 ## 8.13.1 — 2026-12-24
 
 From a review of the whole app: its calculations, its logic and its screens.

@@ -40,10 +40,12 @@ class LearnedStore:
             try:
                 with open(path, "r", encoding="utf-8") as fh:
                     loaded = json.load(fh)
+                if not isinstance(loaded, dict):
+                    loaded = {}
                 for key in self.data:
                     if isinstance(loaded.get(key), dict):
                         self.data[key] = {
-                            str(k): [float(x) for x in v if isinstance(x, (int, float))]
+                            str(k): [float(x) for x in v if _is_a_figure(x)]
                             for k, v in loaded[key].items() if isinstance(v, list)}
             except (OSError, ValueError):
                 pass            # a damaged file is a fresh start, not a crash
@@ -114,6 +116,12 @@ class LearnedStore:
         else:
             values[-1] = round(burn, 3)
         self._save()
+
+
+def _is_a_figure(x) -> bool:
+    """A number that can be planned with: no true/false, NaN or infinity."""
+    return (isinstance(x, (int, float)) and not isinstance(x, bool)
+            and x == x and abs(x) != float("inf"))
 
 
 def default_learned_path(config_path: str) -> str:

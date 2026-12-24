@@ -190,3 +190,70 @@ class TestSourceSanitising(unittest.TestCase):
             written = json.load(fh)
         self.assertNotIn("load_notes", written)
         self.assertEqual(written["source"], "auto")
+
+
+class TestAWrongKindOfSetting(unittest.TestCase):
+    """A hand-edited file with text where a number goes must not stop the
+    app: that setting keeps its default, and the title row says so."""
+
+    def load(self, body: str) -> Config:
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "config.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(body)
+            return Config.load(path)
+
+    def test_each_keeps_its_default_and_is_named(self):
+        cfg = self.load('{"update_hz": "fast", "tank_capacities": 5, '
+                        '"pit_lane_loss": null, "fullscreen": "yes", '
+                        '"tyre_change_time": 14}')
+        fresh = Config()
+        self.assertEqual(cfg.update_hz, fresh.update_hz)
+        self.assertEqual(cfg.tank_capacities, fresh.tank_capacities)
+        self.assertEqual(cfg.pit_lane_loss, fresh.pit_lane_loss)
+        self.assertEqual(cfg.fullscreen, fresh.fullscreen)
+        self.assertEqual(cfg.tyre_change_time, 14)      # the good one is kept
+        for name in ("update_hz", "tank_capacities", "pit_lane_loss",
+                     "fullscreen"):
+            self.assertTrue(any(f'"{name}"' in n for n in cfg.load_notes), name)
+        self.assertFalse(any("tyre_change_time" in n for n in cfg.load_notes))
+
+    def test_a_setting_that_may_be_empty_may_be_null(self):
+        cfg = self.load('{"leader_pit_loss": null, "log_dir": null}')
+        self.assertEqual(cfg.load_notes, [])
+
+    def test_a_file_that_is_no_group_of_settings(self):
+        for body in ("[1, 2]", '"text"', "3"):
+            cfg = self.load(body)
+            self.assertEqual(cfg.update_hz, Config().update_hz)
+            self.assertEqual(len(cfg.load_notes), 1, body)
+
+    def test_the_defaults_themselves_pass(self):
+        import dataclasses
+        usable, wrong = Config._of_the_right_kind(dataclasses.asdict(Config()))
+        self.assertEqual(wrong, [])
+
+
+class TestADamagedLearnedFile(unittest.TestCase):
+    def test_the_wrong_shape_is_a_fresh_start(self):
+        from usd.learned import LearnedStore
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "learned.json")
+            for body in ("[1, 2]", '"text"',
+                         '{"lane_loss": {"spa": ["a", 31.0, true, NaN]}}'):
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(body)
+                store = LearnedStore(path)
+                self.assertIn(store.data["lane_loss"].get("spa", [31.0]),
+                              ([31.0],), body)
+
+
+class TestOverridesAreTheReadersOwn(unittest.TestCase):
+    def test_another_reader_does_not_get_them(self):
+        from usd.sources.rest import LmuRestSource
+        before = list(LmuRestSource.FIELDS["laps"])
+        for _ in range(3):
+            mine = LmuRestSource(field_overrides={"laps": ["myLaps"]})
+        self.assertEqual(mine.FIELDS["laps"], ["myLaps"] + before)
+        self.assertEqual(LmuRestSource.FIELDS["laps"], before)
+        self.assertEqual(LmuRestSource().FIELDS["laps"], before)

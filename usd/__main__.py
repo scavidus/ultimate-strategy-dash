@@ -15,7 +15,7 @@ from dataclasses import asdict
 import sys
 import time
 
-from .app import Engine, build_source, connect
+from .app import Engine, connect
 from .config import Config, default_config_path
 from . import __version__
 from .render import format_readout

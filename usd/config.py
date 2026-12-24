@@ -245,11 +245,17 @@ class Config:
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             return cls()
-        known = {f.name for f in fields(cls)}
-        cfg = cls(**{k: v for k, v in data.items() if k in known})
-        cfg.load_notes = cfg._sanitise(path)
+        if not isinstance(data, dict):
+            cfg = cls()
+            cfg.load_notes = [f"ignoring {path}: it does not hold settings"]
+            return cfg
+        usable, wrong = cls._of_the_right_kind(data)
+        cfg = cls(**usable)
+        cfg.load_notes = [
+            f'ignoring "{name}" in {path}: it should be {kind}'
+            for name, kind in wrong] + cfg._sanitise(path)
         if "tyre_service_time" in data:
             cfg.load_notes.append(
                 f'ignoring "tyre_service_time" in {path}: it timed a whole tyre '
@@ -257,6 +263,44 @@ class Config:
                 f'the other; "tyre_change_time" ({cfg.tyre_change_time:.0f}s) '
                 f"is the tyre change alone.")
         return cfg
+
+    @classmethod
+    def _of_the_right_kind(cls, data: dict) -> tuple[dict, list]:
+        """(the settings that can be used, [(name, what it should be)]).
+
+        A figure typed as text, or a null where a number goes, loaded without
+        a word and stopped the app later, somewhere that did not name the
+        file. Such a setting keeps its default and is said out loud.
+        """
+        defaults = cls()
+        usable: dict = {}
+        wrong: list = []
+        for f in fields(cls):
+            if f.name not in data:
+                continue
+            value, default = data[f.name], getattr(defaults, f.name)
+            kind = str(f.type)
+            number = (isinstance(value, (int, float))
+                      and not isinstance(value, bool)
+                      and value == value and abs(value) != float("inf"))
+            if value is None:
+                ok, want = default is None or "Optional" in kind, "a value"
+            elif isinstance(default, bool) or "bool" in kind:
+                ok, want = isinstance(value, bool), "true or false"
+            elif isinstance(default, (int, float)) or "float" in kind \
+                    or "int" in kind:
+                ok, want = number, "a number"
+            elif isinstance(default, dict) or "dict" in kind:
+                ok, want = isinstance(value, dict), "a group in braces"
+            elif isinstance(default, (list, tuple)) or "list" in kind:
+                ok, want = isinstance(value, (list, tuple)), "a list"
+            else:
+                ok, want = isinstance(value, str), "text in quotes"
+            if ok:
+                usable[f.name] = value
+            else:
+                wrong.append((f.name, want))
+        return usable, wrong
 
     def _sanitise(self, path: str) -> list[str]:
         """Reject anything in the file that must not have been there.
