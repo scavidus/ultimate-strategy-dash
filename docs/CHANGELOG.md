@@ -10,6 +10,11 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.12.1 — 2026-12-24
+
+- **discover.bat says "RaceRoom is not running"** when it is not. It said the
+  game's memory had an unknown layout.
+
 ## 8.12.0 — 2026-12-24
 
 - **On the last stint the burn says what to aim for**, so that you do not carry

@@ -239,7 +239,12 @@ class R3eSource(TelemetrySource):
             self._mm = mmap.mmap(-1, size, tagname=L.NAME, access=mmap.ACCESS_READ)
         except OSError as exc:
             raise SourceError(f"RaceRoom is not running ({exc})") from exc
-        problems = L.layout_problems(self._head())
+        head = self._head()
+        if not (head.version_major or head.version_minor):
+            # Windows hands out an empty map when nobody made one.
+            self.close()
+            raise SourceError("RaceRoom is not running")
+        problems = L.layout_problems(head)
         if problems:
             self.close()
             raise SourceError("RaceRoom's shared memory is not the layout this "

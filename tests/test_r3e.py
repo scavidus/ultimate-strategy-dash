@@ -189,6 +189,14 @@ class TestTheSetupCheck(unittest.TestCase):
                      "cars    : 2"):
             self.assertIn(word, text)
 
+    def test_without_the_game_it_says_so(self):
+        from usd.sources.base import SourceError
+        from usd.sources.r3e import R3eSource
+        empty = mock.Mock(read=lambda size: bytes(size))
+        with mock.patch("usd.sources.r3e.mmap.mmap", return_value=empty), \
+                self.assertRaisesRegex(SourceError, "is not running$"):
+            R3eSource().open()
+
     def test_in_the_menus_it_asks_for_a_session(self):
         self.assertIn("no session", self.check(num_cars=0))
 
