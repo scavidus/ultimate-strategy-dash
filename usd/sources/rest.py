@@ -16,7 +16,7 @@ from typing import Any, Iterable, Optional
 
 from ..config import capacity_for_class
 from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
-from ..model import CarSnapshot, Snapshot, ends_on_the_clock
+from ..model import CarSnapshot, Snapshot, ends_on_the_clock, lap_limit
 from .base import SourceError, TelemetrySource
 from .raceclock import RaceClock
 
@@ -913,7 +913,7 @@ class LmuRestSource(TelemetrySource):
             clock_raw={k: session[k] for k in (
                 "gamePhase", "timeRemainingInGamePhase", "startEventTime",
                 "maxTime") if k in session},
-            max_laps=int(_num(find_key(session, sf["max_laps"]), 0)),
+            max_laps=lap_limit(find_key(session, sf["max_laps"])),
             track_name=str(find_key(session, sf["track_name"], "") or ""),
             track_length=track_length,
             session_type=str(find_key(session, sf["session"], "") or ""),

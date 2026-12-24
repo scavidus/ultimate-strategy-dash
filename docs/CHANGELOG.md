@@ -10,6 +10,13 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.12.2 — 2026-12-24
+
+- **Races in Le Mans Ultimate are planned again.** From 6.3.0 on the dash said
+  "a race over a number of laps" in every race against the clock and showed no
+  plan: the game gives a huge number for "no lap limit", and the dash took it
+  for a real one. RaceRoom was not affected.
+
 ## 8.12.1 — 2026-12-24
 
 - **discover.bat says "RaceRoom is not running"** when it is not. It said the

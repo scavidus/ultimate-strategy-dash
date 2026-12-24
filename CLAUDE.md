@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1046 tests. UI tests need a display and skip without one.
+tests/                   1050 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -804,6 +804,13 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 
 ## Talking to the game
 
+- **`maximumLaps` is 4294967295 in a race against the clock** (live, 24 Dec
+  2026), not 0: read as a race over laps, no LMU race was planned from 6.3.0 to
+  8.12.1 (`model.lap_limit`). The replays start after the reader and never saw it:
+  `tests/test_lmu_race.py` drives a race through the game's own pages. Anything
+  new that can refuse to plan belongs in there.
+- **Other LMP2s' `fuelFraction` is live** (Watkins Glen, 24 Dec 2026): 19 of 19 cars,
+  24% on the grid of a 5-minute race, 3.6% a lap.
 - **127.0.0.1, never "localhost"** (16 Dec 2026). The game listens on IPv4
   only and Windows tries IPv6 first: 1.5 s on EVERY request, so all races
   logged up to then were sampled once in 6-8 s, not at 4 Hz. Lane, fuelling

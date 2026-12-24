@@ -23,7 +23,7 @@ from ctypes import (
 from typing import Optional
 
 from ..config import capacity_for_class
-from ..model import CarSnapshot, Snapshot, ends_on_the_clock
+from ..model import CarSnapshot, Snapshot, ends_on_the_clock, lap_limit
 from .base import SourceError, TelemetrySource
 from .raceclock import RaceClock
 from .rest import share
@@ -513,7 +513,7 @@ class LmuSharedMemorySource(TelemetrySource):
             session_end_time=end,
             session_time_remaining=remaining,
             clock_from=clock_from,
-            max_laps=int(info.mMaxLaps) if 0 < int(info.mMaxLaps) < 100000 else 0,
+            max_laps=lap_limit(info.mMaxLaps),
             track_name=_text(info.mTrackName),
             track_length=float(info.mLapDist),
             session_type=str(int(info.mSession)),

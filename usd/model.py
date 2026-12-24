@@ -73,6 +73,19 @@ class CarSnapshot:
         return self.lap_fraction_direct is not None or track_length > 0
 
 
+def lap_limit(served: object) -> int:
+    """The laps a race is over, 0 for a race against the clock.
+
+    LMU serves "no limit" as the largest number that fits (4294967295 from its
+    web pages, 2147483647 in shared memory), not as nothing.
+    """
+    try:
+        laps = float(served)                    # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
+    return int(laps) if 0 < laps < 100000 else 0
+
+
 def ends_on_the_clock(session_type: str) -> bool:
     """Practice, qualifying, warm-up, test day: no leader to wait for.
 
