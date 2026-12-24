@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.10.0.** What changed in each version:
+**Version 8.11.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -218,6 +218,15 @@ your class, the overall one under it. No cup for practice or qualifying.
   lap it opens and the last lap to come in; once it is open the green starts
   at `NOW`. With no stop left, the whole line is green when your fuel reaches
   the flag.
+- **How to drive each stint** is on that line, for this stint and the next one:
+  - **`PUSH`**: no need to save. The plan holds even if you drive as hard as
+    your hardest five laps, plus 4%.
+  - **`HOLD`** (yellow): the plan holds at the burn you are on, but pushing harder
+    could cost a stop.
+  - **`SAVE`** (blue): save fuel, to the burn under the goal.
+
+  It is about fuel only, not tyres or traffic. The next stint's word is a
+  forecast. A stricter word shows at once, an easier one after a minute.
 - **The lap to pit on already holds the saving.** The dash never asks for a
   number of laps to save: it names the lap, and the burn that gets you there.
   A save is planned only when it takes a stop away **and** is the faster way
@@ -256,7 +265,9 @@ your class, the overall one under it. No cup for practice or qualifying.
   far that is off the target (`▲ 0.06` is too much). On the line under them the
   white square is that lap and the white mark the target: left of it, in the
   green, is good; right, in the red, is too much. The target's own figure is in
-  the same panel: `BURN 2.96 OR LESS`. With a stop to come it is the most you
+  the same panel: `BURN 2.96 OR LESS`, and while you save, what that wins:
+  `SAVES A STOP, 50 S`. On `PUSH` the figure is left out until you come within
+  2% of it. With a stop to come it is the most you
   can burn and still make the lap in the goal. With far more fuel than you need
   the target and the arrow are left out: nobody drives to a figure twice their
   own.

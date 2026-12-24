@@ -10,6 +10,24 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.11.0 — 2026-12-24
+
+How to drive each stint, on the timeline:
+
+- **PUSH, HOLD or SAVE, for this stint and the next.** PUSH: no need to save,
+  even at your hardest five laps plus 4%. HOLD: the plan holds at the burn you
+  are on, but pushing harder could cost a stop. SAVE: save fuel, to the burn
+  under the goal. It is about fuel only, not tyres or traffic, and the next
+  stint's word is a forecast. In a race too long for the words to fit on the
+  line they stand beside the lap of the next stop.
+- **The words keep still.** A stricter one shows at once, an easier one only
+  after it has held for a minute.
+- **What a save wins** is under the goal: BURN 2.96 OR LESS - SAVES A STOP, 50 S.
+- **No burn limit while you can push**, until your last lap is within 2% of it.
+  It read as being asked to save.
+- The strategy itself is the same: stops, fills and times did not change in any
+  of the 53 simulated races.
+
 ## 8.10.0 — 2026-12-24
 
 Rain, long races and close calls, from a review of forty races of 20 minutes

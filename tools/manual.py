@@ -271,6 +271,12 @@ def reading_it(pdf: Pdf) -> None:
                "green numbers are the lap it opens and the last lap to come "
                "in. With no stop left, the whole line is green when your fuel "
                "reaches the flag.")
+    pdf.bullet("How to drive is on that line, for this stint and the next: "
+               "PUSH - no need to save, even at your hardest five laps plus "
+               "4%. HOLD - the plan holds at the burn you are on, but pushing "
+               "harder could cost a stop. SAVE - save fuel, to the burn under "
+               "the goal. It is about fuel only, not tyres or traffic, and "
+               "the next stint's word is a forecast.")
     pdf.bullet("The lap already holds the saving. The dash never asks for a "
                "number of laps to save. It plans a save only when that takes "
                "a stop away and is faster: the lap time it costs against the "
@@ -304,7 +310,9 @@ def reading_it(pdf: Pdf) -> None:
                "how far that is off the target. On the line under them the "
                "white square is that lap and the white mark the target: left of "
                "it, in the green, is good; right, in the red, is too much. "
-               "The target's figure is in the same panel: BURN 2.96 OR LESS.")
+               "The target's figure is in the same panel: BURN 2.96 OR LESS, "
+               "with what a save wins: SAVES A STOP, 50 S. On PUSH the figure "
+               "is left out until you come within 2% of it.")
     pdf.bullet("With a stop to come, the target is the most you can burn and "
                "still make the lap in the goal. "
                "On the last stint the line is the most you can burn a lap "

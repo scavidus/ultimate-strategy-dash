@@ -33,7 +33,8 @@ from .render import (Goal, advice, burn_to_spare,
                      goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
-                     repair_tile, risk_label, to_run_text, with_laps, wrap_width)
+                     repair_tile, risk_label, stint_words, to_run_text,
+                     with_laps, wrap_width)
 
 # The size the layout was drawn at. Every font, gap and fixed dimension in
 # here is a multiple of it, so any other window size is a scale factor rather
@@ -413,6 +414,8 @@ METALS = {1: ("#fff0b0", "#f4c430", "#b98a12"),
 # Drawn by tools/icon.py.
 ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dash.ico")
 
+# PUSH, HOLD and SAVE on the timeline: this stint, and the next.
+STINT_COLOURS = {"push": (FG, DIM), "hold": (RISKY, RISKY), "save": (STRAT, STRAT)}
 # What stands at the ends of the bar at the bottom.
 BAR_NAMES = ("\u22121 LAP", "+1 LAP")
 
@@ -1845,6 +1848,51 @@ class Overlay(tk.Tk):
                       # The window's last lap, in the window's colour.
                       SAFE if window is not None and k == window[1]
                       else colour if is_last else DIM, "stop_lap")
+        self._write_stints(p, e, x0, x1, at, rx, ticks, mid)
+        # A stint too short on the line for its word: beside the stop's lap.
+        words = stint_words(p, e)
+        missing = [(call, i) for i, (call, tag) in enumerate(
+            zip(words, ("stint", "next_stint")))
+            if call and not c.find_withtag(tag)]
+        if missing and 0 in name_at:
+            left = name_at[0] + texts[0] / 2 + int(12 * s)
+            rest = [name_at[i] - texts[i] / 2 for i in name_at if i > 0]
+            room = min(rest + [flag_x - (word + self.f_mid.measure(flag_text)) / 2])
+            parts = [(("NOW ", "THEN ")[i] + call.upper(), call, i)
+                     for call, i in missing]
+            gap = int(12 * s)
+            wide = sum(self.f_cap.measure(t) + gap for t, _, _ in parts)
+            if left + wide < room:
+                top = under + self.f_mid.metrics("ascent") - self.f_cap.metrics("ascent")
+                for text, call, i in parts:
+                    c.create_text(left, top, text=text, anchor="nw",
+                                  fill=STINT_COLOURS[call][i], font=self.f_cap,
+                                  tags="next_stint" if i else "stint")
+                    left += self.f_cap.measure(text) + gap
+
+    def _write_stints(self, p, e, x0, x1, at, rx, ticks, mid) -> None:
+        """PUSH, HOLD or SAVE in a gap in the line, in the middle of this stint
+        and of the next, which is a forecast and so less bright (the owner,
+        24 Dec 2026). Left out where the stint is too short on the line."""
+        c, s = self.timeline, self.ui_scale
+        ends = [x0] + at + [x1]
+        for i, call in enumerate(stint_words(p, e)):
+            if call is None or i + 1 >= len(ends):
+                continue
+            left = ends[i] + (rx if i else 0)
+            right = ends[i + 1] - (0 if i + 1 == len(ends) - 1 or i in ticks
+                                   else rx)
+            text = call.upper()
+            half = self.f_pin.measure(text) / 2 + int(8 * s)
+            if right - left < 2 * half + int(24 * s):
+                continue
+            x = (left + right) / 2
+            c.create_rectangle(x - half, mid - self.line_w, x + half,
+                               mid + self.line_w, fill=BG, outline="",
+                               tags="stint_gap")
+            c.create_text(x, caps_top(self.f_pin, mid), text=text, anchor="n",
+                          font=self.f_pin, fill=STINT_COLOURS[call][i],
+                          tags="next_stint" if i else "stint")
 
     def _gauge_size(self) -> tuple[int, int]:
         """The small burn gauge: two figures side by side, the bar under."""

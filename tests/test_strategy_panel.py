@@ -499,7 +499,6 @@ class TestPlanHeldInThePits(unittest.TestCase):
         self.assertEqual(r.plan.fill_to, 50)
 
 
-
 @unittest.skipUnless(os.name == "nt" or os.environ.get("DISPLAY"), "needs a display")
 class TestTheWindowShowsIt(unittest.TestCase):
     def setUp(self):
@@ -550,6 +549,42 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertIn(f"BURN {target:.2f} OR LESS",
                       app.lbl_goal_note.cget("text"))
         self.assertNotIn(f"{target:.2f}", self.gauge_texts())
+
+    def stints(self):
+        """The words for this stint and the next, as drawn."""
+        c = self.app.timeline
+        return [c.itemcget(i, "text") for tag in ("stint", "next_stint")
+                for i in c.find_withtag(tag)]
+
+    def test_a_save_says_what_it_wins(self):
+        self.show(fastest(96.0, 7100.0),
+                  estimate(laps_done=4, burn_ratio=0.97, menu_ratio=0.99))
+        self.app.update()
+        self.assertEqual(self.stints()[0], "SAVE")
+        self.assertRegex(self.app.lbl_goal_note.cget("text"),
+                         r"OR LESS  -  SAVES A STOP, \d+ S$")
+
+    def test_free_to_push_shows_no_limit_until_near_it(self):
+        p = self.early()
+        limit = p.strategy.target_per_lap[0]
+        p.strategy.calls = ("push", "push")
+        self.show(p, replace(estimate(laps_done=2), energy_last_lap=limit * 0.9))
+        self.app.update()
+        self.assertEqual(self.stints(), ["PUSH", "PUSH"])
+        self.assertNotIn("OR LESS", self.app.lbl_goal_note.cget("text"))
+        self.show(p, replace(estimate(laps_done=2), energy_last_lap=limit * 0.99))
+        self.assertIn("OR LESS", self.app.lbl_goal_note.cget("text"))
+        p.strategy.calls = ("hold", "push")
+        self.show(p, replace(estimate(laps_done=2), energy_last_lap=limit * 0.9))
+        self.assertIn("OR LESS", self.app.lbl_goal_note.cget("text"))
+
+    def test_a_day_long_race_still_shows_both_stints(self):
+        self.show(fastest(90.0, 86000.0), estimate(laps_done=3))
+        self.app.update()
+        words = self.stints()
+        self.assertEqual(len(words), 2)
+        self.assertTrue(words[0].startswith("NOW "), words)
+        self.assertTrue(words[1].startswith("THEN "), words)
 
     def early(self, **kw):
         """Watkins Glen, 15 Dec 2026, lap 3 of a 90-minute race: one stop to
@@ -1624,10 +1659,6 @@ class TestLastLapBurn(unittest.TestCase):
         self.assertEqual(e.limit_last_lap, 3.1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestSaveOptions(unittest.TestCase):
     """Flat out, save 1 lap, save 2 laps a stint: the stops each needs."""
 
@@ -1659,7 +1690,6 @@ class TestSaveOptions(unittest.TestCase):
         g = plan(96.0, 7100.0).strategy
         self.assertEqual(options_line(g.options[0]), "as now 2 stops")
         self.assertTrue(options_line(g.options[-1]).startswith("saving 1 stop ("))
-
 
 
 class TestFastestOption(unittest.TestCase):
@@ -2014,3 +2044,34 @@ class TestASaveIsNeverStatedAsFact(unittest.TestCase):
         self.assertTrue(v.save_title.startswith("FASTEST: SAVING"))
         v = strategy_view(fastest(60.0, 2080.0), estimate(laps_done=4))
         self.assertIn("ONLY IF YOU SAVE", v.save_note)
+
+
+class TestHowToDriveTheStint(unittest.TestCase):
+    def strategy(self, limit, hard=3.2, stops=1, save=False, **kw):
+        return SimpleNamespace(limit_per_lap=limit, hard_per_lap=hard,
+                               stops_left=stops, following_save=save,
+                               now_per_lap=3.0, next_limit=None, **kw)
+
+    def test_push_only_when_the_plan_holds_driven_hard(self):
+        from lmufuel.strategy import stint_calls
+        self.assertEqual(stint_calls(self.strategy(3.21)), ("push", "push"))
+        self.assertEqual(stint_calls(self.strategy(3.19)), ("hold", "hold"))
+        self.assertEqual(stint_calls(self.strategy(3.3, stops=0)), ("push", None))
+        self.assertEqual(stint_calls(self.strategy(3.3, stops=2, save=True)),
+                         ("save", "save"))
+
+    def test_a_stricter_word_at_once_an_easier_one_after_a_minute(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        push, hold = self.strategy(3.4), self.strategy(3.0)
+        self.assertEqual(eng._steady_calls(0.0, push)[0], "push")
+        self.assertEqual(eng._steady_calls(1.0, hold)[0], "hold")
+        self.assertEqual(eng._steady_calls(2.0, push)[0], "hold")
+        self.assertEqual(eng._steady_calls(30.0, hold)[0], "hold")
+        self.assertEqual(eng._steady_calls(40.0, push)[0], "hold")
+        self.assertEqual(eng._steady_calls(80.0, push)[0], "hold")
+        self.assertEqual(eng._steady_calls(101.0, push)[0], "push")
+
+
+if __name__ == "__main__":
+    unittest.main()

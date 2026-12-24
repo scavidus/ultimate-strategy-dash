@@ -20,9 +20,12 @@ from .racelog import RaceLog
 from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
-                       cover_price, lowest_burn, plan_fastest)
+                       cover_price, lowest_burn, plan_fastest, stint_calls)
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
 from .weather import SHOWER, pace_ahead
+
+# How to drive a stint, from free to strict: `_steady_calls`.
+CALLS = {"push": 0, "hold": 1, "save": 2}
 
 
 @dataclass
@@ -334,6 +337,8 @@ class Engine:
         self._save_since: Optional[float] = None
         self._save_called = False
         self._skipping = False      # saving to skip the last stop
+        self._calls: tuple = (None, None)   # as shown: this stint, the next
+        self._easier_since: list = [None, None]
         # The lap after the flag a save is asked for, its odds, and if it is.
         self._cover_lap, self._cover_odds, self._cover_at = 0, 0.0, 0.0
         self._covering = False
@@ -1086,7 +1091,38 @@ class Engine:
         plan.or_laps = self._other_lap(plan, done, kw.get("on_the_clock", False))
         self._pit_lap = (done + g.stop_laps[0] if g is not None and g.stop_laps
                          and not g.following_save else 0)
+        if g is not None:
+            g.calls = self._steady_calls(now, g)
         return plan
+
+    def _steady_calls(self, now: float, g) -> tuple:
+        """PUSH, HOLD or SAVE for this stint and the next, as shown.
+
+        The flag hops a lap and saving brings your burn down, and with them the
+        word went back and forth every lap. A stricter one is shown at once, an
+        easier one only when it has stood for a minute; a new stint starts afresh.
+        """
+        snap = self._last_snapshot
+        me = snap.player if snap is not None else None
+        if me is not None and me.in_pits:
+            self._calls, self._easier_since = (None, None), [None, None]
+        found = list(stint_calls(g, tuple(c == "hold" for c in self._calls)))
+        if self._skipping and found[0] == "hold":
+            found[0] = "save"           # it holds because you are saving
+        for i, call in enumerate(found):
+            was = self._calls[i]
+            if call is None or was is None or CALLS[call] >= CALLS[was]:
+                self._easier_since[i] = None
+                continue
+            since = self._easier_since[i]
+            if since is None or now < since:
+                since = self._easier_since[i] = now
+            if now - since < self.SAVE_STEADY:
+                found[i] = was
+            else:
+                self._easier_since[i] = None
+        self._calls = tuple(found)
+        return self._calls
 
     def _likely_count(self, plan: StopPlan, done: int, on_the_clock: bool) -> int:
         """Laps to move the flag by to have it where the odds put it."""

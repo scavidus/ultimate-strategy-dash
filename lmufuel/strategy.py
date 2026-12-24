@@ -482,6 +482,11 @@ class Strategy:
     # The last stop if you come in at the stop being planned, when that is
     # sooner than the planned one. Takes over on pit entry: `made_now`.
     if_now: Optional[LastStop] = None
+    # What a lap costs you pushing, and the most the stint after the next
+    # stop may burn a lap: what `stint_calls` goes by.
+    hard_per_lap: float = 0.0
+    next_limit: Optional[float] = None
+    calls: Optional[tuple] = None       # as called, held steady by the app
     # As you drive now and, if one can be held, the save that drops a stop.
     options: tuple = ()
     best: int = 0              # the fastest of them, by index
@@ -546,6 +551,32 @@ class Strategy:
         if self.stops_left:
             return self.pit_per_lap or self.now_per_lap, "plan"
         return self.limit_per_lap, "free"
+
+
+# A HOLD stands until there is this much more room than a push takes.
+HOLD_ROOM = 1.01
+
+
+def stint_calls(g: Strategy, held: tuple = (False, False)) -> tuple:
+    """How to drive (this stint, the next): "push", "hold" or "save"; None for
+    a stint there is not. Fuel only.
+
+    "hold": the plan works at the burn you are on, but not pushing: that would
+    cost a stop, or run you short. `held`: which of the two said so before.
+    """
+    def call(limit: float, was: bool) -> str:
+        return ("hold" if limit < g.hard_per_lap * (HOLD_ROOM if was else 1.0)
+                else "push")
+
+    now = "save" if g.following_save else call(g.limit_per_lap, held[0])
+    if not g.stops_left:
+        return now, None
+    limit = g.next_limit if g.next_limit is not None else g.limit_per_lap
+    # The last fill holds the race driven hard if the tank does: saving up to
+    # that stop is then no reason to save after it.
+    if g.following_save and (g.stops_left > 1 or limit < g.now_per_lap):
+        return now, "save"
+    return now, call(limit, held[1])
 
 
 # What saving fuel costs in lap time: seconds a lap for each 1% less burn.
@@ -1466,6 +1497,12 @@ def plan_stop(
             setattr(strategy, name, replace(
                 it, fill_to=safe, laps=laps, fill_to_exact=exact,
                 laps_exact=laps_exact))
+    strategy.hard_per_lap = hard.fuel_per_lap
+    last = strategy.last_stop
+    if last is not None and strategy.stops_left == 1:
+        strategy.next_limit = ((last.fill_to - settings.finish_reserve)
+                               / max(1e-6, _laps_of_fuel_needed(
+                                   rec_laps, last.crossing, settings)))
 
     return StopPlan(
         strategy=strategy,

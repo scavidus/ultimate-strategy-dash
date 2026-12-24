@@ -84,7 +84,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                 1031 tests. UI tests need a display and skip without one.
+tests/                 1036 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -625,6 +625,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     short 15 times, by up to 8.6 %VE. A short fill in a replay is a bug.
     A save that skips the last stop aims for the whole reserve (`saving_target`,
     `FuelSettings.skipping`); a plain no-stop is still called on `finish_reserve`.
+32. **PUSH, HOLD or SAVE on the timeline, this stint and the next** (the owner,
+    24 Dec 2026: PUSH, and the next stint always shown). `stint_calls`; held
+    steady by `Engine._steady_calls`: stricter at once, easier after a minute.
+    PUSH only when the plan holds at `_hard_burn` (rule 31). Beside the stop's
+    lap when a stint is too short on the line. On PUSH the burn limit is left
+    out until within 2% of it: it read as being asked to save. HOLD was added to the
+    two words asked for, and kept by the owner.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the

@@ -189,6 +189,31 @@ def burn_target(plan, est) -> Optional[str]:
     return f"{target * by.burn_ratio if by and by.by_fuel else target:.2f}"
 
 
+def stint_words(plan, est) -> tuple:
+    """PUSH, HOLD or SAVE for this stint and the next, for the timeline; None
+    where there is nothing to say: no such stint, or no race."""
+    g = plan.strategy
+    if g is None or plan.race_end.on_the_clock:
+        return None, None
+    from .strategy import stint_calls
+    now, then = g.calls or stint_calls(g)
+    return "save" if burn_too_high(plan, est) else now, then
+
+
+def save_gain(g) -> str:
+    """What the save being followed wins: "saves a stop, 30 s"."""
+    if not g.following_save or not g.options:
+        return ""
+    o = g.options[g.best]
+    fewer = g.options[0].stops - o.stops
+    if fewer < 1:
+        return ""
+    # To five seconds: it is an estimate, and it moves every lap.
+    won = 5 * round(-o.net_seconds / 5)
+    return (f"saves {'a stop' if fewer == 1 else f'{fewer} stops'}"
+            + (f", {won} s" if won > 0 else ""))
+
+
 def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
               level: str = "") -> Goal:
     """What the big panel says. `box` is None on track, else `box_state`."""
@@ -210,6 +235,12 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
         return Goal("")
     target = burn_target(plan, est)
     most = f"burn {target} or less" if target else ""
+    # Free to push, a limit reads as being asked to save. Only near it.
+    last = getattr(est, "limit_last_lap", None) or 0.0
+    drive = stint_words(plan, est)[0]
+    if drive == "push" and last < 0.98 * g.target_per_lap[0]:
+        most = ""
+    gain = save_gain(g)
     if g.stops_left == 0:
         at = dict(number=laps_likely_text(plan),
                   unit=laps_word(laps_likely_text(plan)),
@@ -224,8 +255,10 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
                 most, f"extra lap: pit lap {lap_number(est, last)}")))
         if burn_too_high(plan, est):
             return Goal("save fuel to the flag", note=most, tone="bad", **at)
-        if g.only_if_saving:
-            return Goal("no stop if you save", note=most, tone="save", **at)
+        if g.only_if_saving or drive == "save":
+            return Goal("no stop if you save", tone="save", note=most
+                        if "extra lap" in most else
+                        "  -  ".join(filter(None, (most, gain))), **at)
         return Goal("no stop - to the flag", note=most or "fuel to spare",
                     tone="good", **at)
     if not g.stop_laps:
@@ -256,6 +289,8 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
                          f"window open to lap {lap_number(est, owed[1])}")
         elif opens < crossing:          # else it is the lap already up there
             notes.append(f"window opens lap {lap_number(est, opens)}")
+    if gain and most:
+        notes, most = [], f"{most}  -  {gain}"      # the pins show the stops
     away = f"{max(0.0, crossing - est.my_fraction):.1f}"
     return Goal("save fuel - pit in" if g.following_save else
                 "obligatory stop in" if owed is not None else "pit in",
