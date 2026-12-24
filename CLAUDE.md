@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1063 tests. UI tests need a display and skip without one.
+tests/                   1067 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -501,6 +501,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     from published guidance (0.1-0.3 s per lifted corner), NOT measured on
     the owner's car** - sources in `strategy.SAVE_COST_PER_PERCENT`; replace it
     when the owner times a lift-and-coast lap.
+    **One stop left, the save is for BOTH stints** (8.13.1, `plan_fastest`): the
+    option's burn is fuel over laps, but what is aboard at the stop is lost to a
+    fill that only goes to full. So the burn is the stint after the stop's (whole
+    reserve kept), or the one that makes the stop a lap later if that is more;
+    under the limit, no save. This stint's target is never under `pit_per_lap`
+    (mode "hold" when that is your burn), and `Strategy.next_short` says SAVE on
+    the next stint of a plan without a save.
     **The call is steady** (`Engine._steady_plan`): a save is followed only
     after standing 60 s (`SAVE_STEADY`) a tenth of a lap (`SAVE_ROOM`) inside the
     limit, and dropped at once beyond it. The advice changed 24 times in that

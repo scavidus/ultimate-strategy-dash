@@ -56,6 +56,18 @@ class TestTheFigure(unittest.TestCase):
         f = engine(setup(duration=7200.0)).start_fuel()
         self.assertEqual((f.litres, f.full), (105, True))
 
+    def test_a_full_tank_promises_no_lap_it_may_not_do(self):
+        from usd.startfuel import start_fuel
+        from usd.strategy import CarTiming, FuelSettings
+        f = start_fuel(duration=7200.0, burn=2.5, pace=100.0, capacity=75.0,
+                       leader=CarTiming(0.0, 100.0), opening=0.5, harder=1.15,
+                       settings=FuelSettings(fuel_per_lap=2.5,
+                                             tank_capacity=75.0), mc_runs=100)
+        self.assertTrue(f.full)
+        # 30 at the game's burn; the litres are for 15% more and the start.
+        self.assertEqual(f.covered, 25)
+        self.assertLessEqual((f.covered + 0.5) * 2.5 * 1.15, 75.0)
+
     def test_without_an_obligatory_stop(self):
         f = engine(setup(pit_window=None)).start_fuel()
         self.assertIsNone(f.window)

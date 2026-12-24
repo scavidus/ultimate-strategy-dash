@@ -10,6 +10,26 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.13.1 — 2026-12-24
+
+From a review of the whole app: its calculations, its logic and its screens.
+
+- **A save that takes a stop away asks what each stint really needs.** The burn
+  shown was the fuel there is over the laps there are. But what is still in the
+  tank when you come in is lost: the fill only goes to full. So the stint after
+  the stop needed more saving than was shown, and sometimes more than the game's
+  +3 allows: that ended in a splash, saved for nothing. Now the burn is one both
+  stints can do, and a save the second stint cannot make is not called.
+- **This stint is never asked to save past its pit lap.** Reaching it as you
+  drive now, the timeline says HOLD now and SAVE after the stop, and the goal
+  reads plain PIT IN.
+- **SAVE instead of HOLD on the next stint** when a full tank does not do it at
+  the burn you are on, also with no save called.
+- **A splash in the last laps is for hard driving too.** Nearly dry with a lap
+  or two to go, the fill was for the burn of the moment, not for your hardest
+  laps and 4% like every other fill: up to half a lap's worth less.
+- **START WITH on a full tank** counts its laps at the burn the litres are for.
+
 ## 8.13.0 — 2026-12-24
 
 - **`START WITH` in Le Mans Ultimate too**, until you press Drive: litres, or

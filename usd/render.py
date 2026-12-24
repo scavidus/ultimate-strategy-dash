@@ -295,7 +295,8 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     if gain and most:
         notes, most = [], f"{most}  -  {gain}"      # the pins show the stops
     away = f"{max(0.0, crossing - est.my_fraction):.1f}"
-    return Goal("save fuel - pit in" if g.following_save else
+    return Goal("save fuel - pit in" if g.following_save
+                and g.target_per_lap[1] == "save" else
                 "obligatory stop in" if owed is not None else "pit in",
                 away, laps_word(away),
                 f"lap {lap_number(est, crossing)}",

@@ -1753,11 +1753,30 @@ class TestTheDisplayFollowsTheFastestPlan(unittest.TestCase):
 
     def test_the_options_and_your_burn_stay_the_flat_out_ones(self):
         flat, p = plan(96.0, 7100.0).strategy, fastest(96.0, 7100.0).strategy
-        self.assertEqual(p.options, flat.options)
+        self.assertEqual(p.options[0], flat.options[0])
+        self.assertEqual([o.stops for o in p.options],
+                         [o.stops for o in flat.options])
         self.assertEqual(p.best, flat.best)
         self.assertEqual(p.now_per_lap, flat.now_per_lap)
-        self.assertEqual(p.target_per_lap,
-                         (flat.options[flat.best].target_per_lap, "save"))
+        # This stint: no less than makes the lap of its stop.
+        burn, mode = p.target_per_lap
+        self.assertEqual(mode, "save")
+        self.assertGreaterEqual(burn, p.options[p.best].target_per_lap)
+        self.assertLess(burn, p.now_per_lap)
+
+    def test_the_burn_asked_for_does_the_stint_after_the_stop_too(self):
+        # 2.96 was the fuel there is over the laps there are. What is aboard
+        # at the stop is lost to a fill that only goes to full, so the stint
+        # after it needed 2.93: asked for after the stop, or not reachable.
+        flat, p = plan(96.0, 7100.0).strategy, fastest(96.0, 7100.0).strategy
+        even = flat.options[flat.best].target_per_lap
+        burn = p.options[p.best].target_per_lap
+        self.assertLess(burn, even)
+        self.assertGreaterEqual(p.next_limit, burn)
+        # And it is still the faster way, by less than the even figure said.
+        self.assertLess(flat.options[flat.best].net_seconds,
+                        p.options[p.best].net_seconds)
+        self.assertLess(p.options[p.best].net_seconds, 0.0)
 
     def test_flat_out_fastest_leaves_the_plan_alone(self):
         flat = plan(96.0, 7100.0, save_cost=2.0)
@@ -2031,7 +2050,7 @@ class TestASaveIsNeverStatedAsFact(unittest.TestCase):
         g = fastest(96.0, 7100.0, max_save_laps=1.0).strategy
         self.assertEqual(len(g.options), 1)
         self.assertFalse(g.following_save)
-        g = fastest(96.0, 7600.0, max_save_laps=4.0).strategy
+        g = fastest(96.0, 7500.0, max_save_laps=4.0).strategy
         self.assertEqual(len(g.options), 2)
         self.assertLess(g.options[1].stops, g.options[0].stops)
         # No saving allowed at all: driving as now is the only option.
@@ -2051,7 +2070,9 @@ class TestHowToDriveTheStint(unittest.TestCase):
     def strategy(self, limit, hard=3.2, stops=1, save=False, **kw):
         return SimpleNamespace(limit_per_lap=limit, hard_per_lap=hard,
                                stops_left=stops, following_save=save,
-                               now_per_lap=3.0, next_limit=None, **kw)
+                               now_per_lap=3.0,
+                               **{"next_short": False, "next_limit": None,
+                                  "target_per_lap": (limit, "save"), **kw})
 
     def test_push_only_when_the_plan_holds_driven_hard(self):
         from usd.strategy import stint_calls
@@ -2060,6 +2081,17 @@ class TestHowToDriveTheStint(unittest.TestCase):
         self.assertEqual(stint_calls(self.strategy(3.3, stops=0)), ("push", None))
         self.assertEqual(stint_calls(self.strategy(3.3, stops=2, save=True)),
                          ("save", "save"))
+
+    def test_a_stint_too_long_for_a_full_tank_says_save(self):
+        # Flat out, one stop, but what is aboard at the stop is lost to a fill
+        # that only goes to full: HOLD stood there for a stint that needs less.
+        from usd.strategy import stint_calls
+        self.assertEqual(stint_calls(self.strategy(3.3, next_short=True)),
+                         ("push", "save"))
+        # Saving, but this stint makes its stop lap as you drive now.
+        self.assertEqual(stint_calls(self.strategy(
+            3.3, save=True, target_per_lap=(3.0, "hold"), next_limit=2.9)),
+            ("hold", "save"))
 
     def test_a_stricter_word_at_once_an_easier_one_after_a_minute(self):
         eng = Engine(Config(source="sim", log_races=False))

@@ -489,6 +489,8 @@ class Strategy:
     # stop may burn a lap: what `stint_calls` goes by.
     hard_per_lap: float = 0.0
     next_limit: Optional[float] = None
+    # That stint does not make the likely flag at the burn you are on.
+    next_short: bool = False
     # Last stint: the burn that leaves `AIM_LEFT` at the line (`aim_burn`).
     aim_per_lap: Optional[float] = None
     calls: Optional[tuple] = None       # as called, held steady by the app
@@ -552,6 +554,13 @@ class Strategy:
                 # stop still in the race, where the flag can be a lap off.
                 return self.limit_per_lap, "save"
             o = self.options[self.best] if self.options else self.save
+            if self.following_save and self.stops_left == 1 and self.pit_per_lap:
+                # No less than makes the lap of the stop: what is saved past
+                # that stays in the tank, under a fill that only goes to full.
+                most = max(o.target_per_lap, self.pit_per_lap)
+                if most >= self.now_per_lap * (1.0 - 1e-3):
+                    return self.now_per_lap, "hold"
+                return most, "save"
             return o.target_per_lap, "save"
         if self.hold_per_lap is not None:
             return min(self.hold_per_lap, self.pit_per_lap
@@ -611,12 +620,18 @@ def stint_calls(g: Strategy, held: tuple = (False, False)) -> tuple:
                 else "push")
 
     now = "save" if g.following_save else call(g.limit_per_lap, held[0])
+    if g.following_save and g.target_per_lap[1] == "hold":
+        now = "hold"                    # the saving is all after the stop
     if not g.stops_left:
         return now, None
     limit = g.next_limit if g.next_limit is not None else g.limit_per_lap
     # The last fill holds the race driven hard if the tank does: saving up to
     # that stop is then no reason to save after it.
     if g.following_save and (g.stops_left > 1 or limit < g.now_per_lap):
+        return now, "save"
+    # What is left in the tank at the stop is lost: the fill only goes to full.
+    # So a stint after it can ask for less than you burn with no save called.
+    if g.next_short:
         return now, "save"
     return now, call(limit, held[1])
 
@@ -1516,7 +1531,9 @@ def plan_stop(
     def enough(level: float, laps: int, crossing: int) -> tuple[float, int]:
         """(the level that is enough driven hard, the laps it gives)"""
         gives = laps_on_fill(level, crossing, settings)
-        if not stopping or level <= 0 or laps <= crossing:
+        # Any stop in the plan, also the one for a tank that is all but dry
+        # with a lap to go: that splash was for the burn of the moment.
+        if not plan_delays or level <= 0 or laps <= crossing:
             return level, gives
         need = (_laps_of_fuel_needed(laps, crossing, hard) * hard.fuel_per_lap
                 + hard.reserve)
@@ -1529,7 +1546,7 @@ def plan_stop(
     fill_exact, fill_laps_exact = enough(fill_level(add), laps_to_flag,
                                          laps_before_stop)
     fill_safe, fill_laps_safe = enough(fill_safe, more, laps_before_stop)
-    if stopping:
+    if plan_delays:
         rec_add = max(rec_add, fill_safe - max(fuel_at_stop, 0.0))
     for name in ("last_stop", "if_now"):
         it = getattr(strategy, name)
@@ -1546,6 +1563,9 @@ def plan_stop(
         strategy.next_limit = ((last.fill_to - settings.finish_reserve)
                                / max(1e-6, _laps_of_fuel_needed(
                                    rec_laps, last.crossing, settings)))
+        likely = _laps_of_fuel_needed(laps_to_flag, last.crossing, settings)
+        strategy.next_short = (last.fill_to - settings.finish_reserve
+                               < likely * settings.fuel_per_lap * (1.0 - 1e-3))
 
     return StopPlan(
         strategy=strategy,
@@ -1894,9 +1914,51 @@ def plan_fastest(allow_save: bool = True, wins_by: float = 0.0,
                 kwargs.get("save_cost", 0.0), wins_by))):
         plan.strategy = replace(g, options=g.options[:1], best=0)
         return plan
-    saving = plan_stop(**{**kwargs, "keep_stop": 0, "settings": replace(
-        settings, fuel_per_lap=o.target_per_lap, skipping=o.stops == 0)})
+    def at(burn: float) -> StopPlan:
+        return plan_stop(**{**kwargs, "keep_stop": 0, "settings": replace(
+            settings, fuel_per_lap=burn, skipping=o.stops == 0)})
+
+    saving = at(o.target_per_lap)
     sg = saving.strategy
+    after = None
+    if (sg is not None and sg.stops_left == o.stops == 1 and sg.last_stop
+            and sg.next_limit is not None):
+        # The stint after the stop, with the whole reserve left of its fill:
+        # nobody hits a figure to the hundredth (`saving_target`).
+        fill = sg.last_stop.fill_to
+        after = sg.next_limit * (fill - settings.reserve) / max(
+            1e-6, fill - settings.finish_reserve)
+    if after is not None and after < o.target_per_lap * (1.0 - 1e-3):
+        # The option's burn is the fuel there is over the laps there are. But
+        # laps are whole: what is aboard at the stop is lost to a fill that
+        # only goes to full, and the stint after it has to save more. Asked
+        # for the even figure, that showed after the stop, and beyond the
+        # limit it ended in a splash, saved for nothing. So the burn both
+        # stints can do: that of the stint after this stop lap, or the one
+        # that makes the stop a lap later if that is more.
+        me = kwargs["me"]
+        later = ((kwargs["fuel_now"] - settings.pit_lane_fuel)
+                 / max(1e-6, sg.last_stop.crossing + 1 - me.lap_fraction))
+        burn = min(o.target_per_lap,
+                   max(after, later) * (1.0 - 1e-4))
+        distance = max(0.0, plan.recommended_laps - me.lap_fraction)
+        cost = kwargs.get("save_cost", SAVE_COST_PER_PERCENT)
+        lost = ((o.target_per_lap - burn) / settings.fuel_per_lap * 100.0
+                * cost * distance)
+        o2 = SaveOption(settings.tank_capacity * (
+            1.0 / burn - 1.0 / settings.fuel_per_lap), 1, burn,
+            o.net_seconds + lost)
+        saving = at(burn) if burn > 0 else saving
+        sg = saving.strategy
+        if (sg is None or sg.stops_left != 1 or sg.next_limit is None
+                or sg.next_limit < burn * (1.0 - 1e-3) or o2.net_seconds >= 0
+                or (wins_by > 0 and not _clear_win(
+                    o2, settings.fuel_per_lap, distance, cost, wins_by))):
+            plan.strategy = replace(g, options=g.options[:1], best=0)
+            return plan
+        opts = tuple(o2 if x is o else x for x in g.options)
+        g, o = replace(g, options=opts), o2
+        plan.strategy = g
     if (sg is None or sg.stops_left != o.stops
             # The flag can be a lap further without the stop, and the burn
             # for it lower than the option's: never below the limit either.

@@ -297,7 +297,7 @@ def main() -> int:
     # Before it has learnt enough to say anything.
     shoot("manual-waiting.png",
           Readout(ok=False, status="waiting for energy per lap, your lap time",
-                  source="rest: localhost:6397",
+                  source="rest: 127.0.0.1:6397",
                   pit_lane_text="29s Spa-Francorchamps", pit_lane_known=True))
     return 0
 

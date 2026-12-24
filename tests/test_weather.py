@@ -171,7 +171,7 @@ class TestASaveHasToBeWorthIt(unittest.TestCase):
     def plan(self, **kw):
         me = CarTiming(lap_fraction=0.5, lap_time=100.0, laps_done=3)
         return plan_fastest(
-            now=300.0, time_remaining=7100.0, me=me,
+            now=300.0, time_remaining=7000.0, me=me,
             leader=CarTiming(lap_fraction=0.5, lap_time=100.0),
             fuel_now=96.0, i_am_leader=True, seed=1, settings=FuelSettings(
                 fuel_per_lap=2.9, tank_capacity=100.0, reserve=0.5,

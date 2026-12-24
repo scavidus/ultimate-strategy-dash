@@ -76,7 +76,9 @@ def start_fuel(*, duration: float, burn: float, pace: float, leader: CarTiming,
               minutes=round(duration / 60.0), min_stop=settings.min_stop,
               window=window and (round(window[0] / 60), round(window[1] / 60)))
     if need(likely) + settings.finish_reserve > capacity:
-        return StartFuel(math.floor(capacity), covered=int(capacity / burn),
+        # At the burn the litres are for, as below: not laps it may not do.
+        does = (capacity - settings.finish_reserve) / (burn * harder) - opening
+        return StartFuel(math.floor(capacity), covered=max(0, int(does)),
                          enough=math.floor(capacity), full=True, **kw)
     # An extra lap the tank cannot hold is not covered: say what it does.
     while safe > likely and need(safe) + settings.finish_reserve > capacity:

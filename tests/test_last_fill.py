@@ -130,5 +130,30 @@ class TestCovered(unittest.TestCase):
         self.assertEqual(risk_label(p)[0], "EXTRA LAP UNLIKELY")
 
 
+class TestASplashIsForHardLapsToo(unittest.TestCase):
+    """Running short must never happen: found by the review of 24 Dec 2026."""
+
+    def test_nearly_dry_with_a_lap_to_go(self):
+        # The stop is there because the tank does not reach the flag at all,
+        # not by the timeline: its fill was for the burn of the moment, 4.58.
+        from usd.strategy import _laps_of_fuel_needed
+        s = FuelSettings(fuel_per_lap=3.98, tank_capacity=100.0, reserve=0.8,
+                         refuel_rate=4.4, refuel_overhead=3.0,
+                         pit_lane_loss=41.7, safe_per_lap=4.38,
+                         pit_loss_sigma=4.0)
+        p = plan_stop(
+            now=1000.0, time_remaining=109.7, fuel_now=8.81, settings=s,
+            leader=CarTiming(0.917, 91.24, pit_stops_uncertain=True,
+                             laps_done=2),
+            me=CarTiming(0.539, 102.46), seed=1, mc_runs=300,
+            sigma_leader=2.07, sigma_me=1.96, stay_out_chance=0.05)
+        last = p.strategy.last_stop
+        self.assertEqual(p.strategy.stops_left, 1)
+        hard = (_laps_of_fuel_needed(p.recommended_laps, last.crossing, s)
+                * s.safe_per_lap + s.reserve)
+        for fill in (last.fill_to, last.fill_to_exact):
+            self.assertGreaterEqual(fill, hard - 1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()
