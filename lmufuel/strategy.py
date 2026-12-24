@@ -263,6 +263,13 @@ class FuelSettings:
     # What a lap costs you driving normally, 0 when not known yet. What a
     # save is measured from: see `lowest_burn`.
     normal_per_lap: float = 0.0
+    # What a lap may cost AFTER the last stop, 0 = as now: the fills are for
+    # this, so that pushing home never runs it dry. `safe_more_laps`: laps on
+    # top of the count that SAFE holds, for a wet track that may yet quicken.
+    safe_per_lap: float = 0.0
+    safe_more_laps: int = 0
+    # Saving to skip a stop: the burn asked for keeps the whole `reserve`.
+    skipping: bool = False
     # How far the lane time may be off, one sigma, in seconds. It goes into
     # the odds: a stop that turns out ten seconds quicker than planned moves
     # your crossing ten seconds, and that is more than lap-time scatter ever
@@ -328,11 +335,18 @@ class StopPlan:
     # The tank cannot take the extra lap at THIS stop, but can at the planned
     # one further on. Nothing is wrong then, so nothing on screen is red.
     waiting_covers: bool = False
+    # Following a save that takes the only stop away: the plan with that stop.
+    if_stopping: Optional["StopPlan"] = None
 
     def made_now(self) -> "StopPlan":
         """This plan once you come in: the stop is this one, whatever lap it
         was planned for, and what does not fit now does not fit. With more
-        stops to come it is the last of them that has to hold it."""
+        stops to come it is the last of them that has to hold it. In after
+        all while saving to skip the stop - for tyres, say - it is filled to
+        drive on without saving: a second or two, against the rest of the
+        race on a tank kept short."""
+        if self.if_stopping is not None:
+            return self.if_stopping.made_now()
         return replace(self, waiting_covers=(
             self.waiting_covers and not self.is_last_stop), strategy=(
             self.strategy.made_now() if self.strategy is not None else None))
@@ -553,6 +567,16 @@ SAVE_COST_PER_PERCENT = 0.08
 # Save Target +3 is a full tank made to last three laps longer than normal.
 # The owner's limit (16 Dec 2026).
 MAX_SAVE_LAPS_PER_STINT = 3.0
+
+
+def saving_target(fuel_now: float, distance: float, s: FuelSettings,
+                  floor: float) -> float:
+    """The burn that takes this tank `distance` laps to the flag, for a driver
+    asked to save. It aims to have the whole reserve left, since nobody hits a
+    figure to the hundredth and there is no stop left to put it right; near
+    the floor, as much of it as can be kept."""
+    keep = min(s.reserve, max(s.finish_reserve, fuel_now - floor * distance))
+    return (fuel_now - keep) / distance
 
 
 def lowest_burn(s: FuelSettings, max_save_laps: float) -> float:
@@ -1025,6 +1049,7 @@ def plan_stop(
     keep_stop: int = 0,
     keep_room: float = 0.0,
     pit_window: Optional[tuple[float, float]] = None,
+    cover_to: int = 0,
 ) -> StopPlan:
     """The whole calculation: predict the flag, then fuel for it.
 
@@ -1033,7 +1058,8 @@ def plan_stop(
     crossing the stop was planned on: a later one only counts as in reach
     with `keep_room` laps to spare. `pit_window` is there while an obligatory
     stop is still to be made: (seconds until it opens, until it closes). That
-    stop is made, fuel or no fuel, and inside the window.
+    stop is made, fuel or no fuel, and inside the window. `cover_to`: the
+    crossing the tank has to reach, whatever its odds.
 
     There is a loop here because the answers feed each other - more fuel means
     a longer stop, a longer stop means you cross the line later, and crossing
@@ -1230,6 +1256,7 @@ def plan_stop(
         rec_laps = max(rec_laps, laps_at_confidence(dist, confidence))
     if p_extra > 0.0:
         rec_laps = max(rec_laps, laps_to_flag + 1)
+    cover_laps = max(cover_laps, cover_to)
     rec_laps = max(rec_laps, cover_laps)
     rec_add, _, rec_limited = _add_for(rec_laps, laps_before_stop, fuel_at_stop, settings)
 
@@ -1273,12 +1300,17 @@ def plan_stop(
         return (max(0.0, laps - me.lap_fraction) * settings.fuel_per_lap
                 + settings.finish_reserve)
 
-    laps_to_reach = laps_to_flag if p_extra <= stay_out_chance else rec_laps
+    laps_to_reach = (max(laps_to_flag, cover_to)
+                     if p_extra <= stay_out_chance else rec_laps)
     reaches = owed is None and fuel_now >= to_line(laps_to_reach) - 1e-9
     short_if_extra = reaches and fuel_now < to_line(rec_laps) - 1e-9
     plan_delays = delays if stopping else {}
-    if (not stopping and not reaches and distribution_available
-            and fuel_now >= to_line(laps_to_flag) - 1e-9):
+    # A tank that does not reach the flag at all is a stop too, though that
+    # stop may itself take away the lap it is for: the car in front comes round
+    # first. Left out, the plan said no stop and the car ran dry on that lap
+    # (a simulated 4 h at Spa, 24 Dec 2026).
+    if (not stopping and not reaches and (distribution_available or phantom)
+            and (phantom or fuel_now >= to_line(laps_to_flag) - 1e-9)):
         plan_delays = stop_delays(rec_laps, laps_before_stop, fuel_at_stop,
                                   rec_add, settings)
         pit_loss = plan_delays[laps_before_stop]
@@ -1397,18 +1429,48 @@ def plan_stop(
                 setattr(strategy, name, replace(
                     it, fill_to=covering(it.crossing, it.fill_to)))
 
+    # Running short must never happen (the owner, 24 Dec 2026). A fill for the
+    # burn of the last few laps did, in 15 of 124 real last stints: saving up to
+    # the stop and pushing after it is 13% more. So both fills are for the
+    # hardest you have driven; RISKY gambles on the lap count, never the burn.
+    # Nor does a fill count on saving where the tank has the room.
+    hard = replace(settings, fuel_per_lap=max(settings.fuel_per_lap,
+                                              settings.safe_per_lap))
+    safe_laps = rec_laps
+    if rec_laps < fill_laps and slack.get(laps_to_flag, math.inf) < FILL_CUSHION:
+        safe_laps = fill_laps
+
+    def enough(level: float, laps: int, crossing: int) -> tuple[float, int]:
+        """(the level that is enough driven hard, the laps it gives)"""
+        gives = laps_on_fill(level, crossing, settings)
+        if not stopping or level <= 0 or laps <= crossing:
+            return level, gives
+        need = (_laps_of_fuel_needed(laps, crossing, hard) * hard.fuel_per_lap
+                + hard.reserve)
+        if settings.tank_capacity > 0:
+            need = min(need, settings.tank_capacity)
+        level = max(level, need)
+        return level, max(gives, laps_on_fill(level, crossing, hard))
+
+    more = safe_laps + settings.safe_more_laps
+    fill_exact, fill_laps_exact = enough(fill_level(add), laps_to_flag,
+                                         laps_before_stop)
+    fill_safe, fill_laps_safe = enough(fill_safe, more, laps_before_stop)
+    if stopping:
+        rec_add = max(rec_add, fill_safe - max(fuel_at_stop, 0.0))
     for name in ("last_stop", "if_now"):
         it = getattr(strategy, name)
         if it is not None:
+            safe, laps = enough(it.fill_to, more, it.crossing)
+            exact, laps_exact = enough(it.fill_to_exact, laps_to_flag, it.crossing)
             setattr(strategy, name, replace(
-                it, laps=laps_on_fill(it.fill_to, it.crossing, settings),
-                laps_exact=laps_on_fill(it.fill_to_exact, it.crossing,
-                                        settings)))
+                it, fill_to=safe, laps=laps, fill_to_exact=exact,
+                laps_exact=laps_exact))
 
     return StopPlan(
         strategy=strategy,
-        fill_laps=laps_on_fill(fill_safe, laps_before_stop, settings),
-        fill_laps_exact=laps_on_fill(fill_level(add), laps_before_stop, settings),
+        fill_laps=fill_laps_safe,
+        fill_laps_exact=fill_laps_exact,
         race_end=race_end,
         laps_to_flag=laps_to_flag,
         laps_before_stop=laps_before_stop,
@@ -1417,8 +1479,9 @@ def plan_stop(
         fuel_needed=needed,
         add=add,
         fill_to=fill_safe,
-        fill_to_exact=fill_level(add),
-        fill_to_one_more=fill_level(add_more),
+        fill_to_exact=fill_exact,
+        fill_to_one_more=enough(fill_level(add_more), laps_to_flag + 1,
+                                laps_before_stop)[0],
         add_one_more_lap=add_more,
         add_one_less_lap=add_less,
         extra_lap_litres=add_more - add,
@@ -1492,8 +1555,16 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     def distance(laps: int) -> float:
         return max(1e-6, laps - me.lap_fraction)
 
+    floor = lowest_burn(s, max_save_laps) - 1e-9
+
+    def most_per_lap(k: int, laps: int) -> float:
+        if k == 0:
+            return saving_target(fuel_now, distance(laps), s, floor)
+        return budget(k) / distance(laps)
+
     spare = max(0.0, budget(stops_left) / b - distance(rec_laps))
-    limit = budget(stops_left) / distance(rec_laps)
+    limit = (most_per_lap if s.skipping else
+             lambda k, laps: budget(k) / distance(laps))(stops_left, rec_laps)
     hold = limit if spare < 1.0 else None
 
     def stretch_for(k: int) -> tuple[float, float]:
@@ -1503,7 +1574,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             return 0.0, b
         kept = {c: delays[c] for c in ordered[:k]}
         laps_k = timeline(kept).my_laps_remaining + margin
-        target = budget(k) / distance(laps_k)
+        target = most_per_lap(k, laps_k)
         if target >= b:
             return 0.0, target
         if target <= 0:
@@ -1512,7 +1583,6 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
             return distance(laps_k) - budget(0) / b, target
         return s.tank_capacity / target - s.tank_capacity / b, target
 
-    floor = lowest_burn(s, max_save_laps) - 1e-9
     fewest = 0 if owed is None else 1       # no saving that one away
 
     # Saving the last stop away also leaves the damage unrepaired. That is
@@ -1555,7 +1625,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
         k = stops_left - 1
         kept = {c: delays[c] for c in ordered[:k]}
         laps_k = timeline(kept).my_laps_remaining + margin
-        target = budget(k) / distance(laps_k)
+        target = most_per_lap(k, laps_k)
         if target >= b:
             stretch = 0.0
         elif k == 0:
@@ -1663,7 +1733,35 @@ def _without_stopping(g: Strategy, kwargs: dict, floor: float,
     return SaveOption(further, 0, target, lost - g.stop_seconds)
 
 
-def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
+# A save is only called when it wins clearly: by this many seconds, with
+# saving costing this much more than `save_cost` says, which nobody has
+# measured on this car. Over 24 h at Le Mans it asked for 7% all race and
+# lost 25 s by it; over 6 h it won 8 s, or lost 7 at a slightly higher cost.
+SAVE_WINS_BY = 15.0
+SAVE_COST_DOUBT = 1.25
+
+
+def _clear_win(o: SaveOption, now: float, distance: float, save_cost: float,
+               by: float) -> bool:
+    lost = max(0.0, 1.0 - o.target_per_lap / now) * 100.0 * save_cost * distance
+    return o.net_seconds + (SAVE_COST_DOUBT - 1.0) * lost <= -by
+
+
+def cover_price(laps: int, fuel_now: float, me: CarTiming, s: FuelSettings,
+                floor: float, save_cost: float) -> Optional[tuple[float, float]]:
+    """(seconds of saving that carry this tank `laps` crossings on, seconds a
+    stop for them would take); None when it reaches that far already, or no
+    saving gets it there."""
+    distance = max(1e-6, laps - me.lap_fraction)
+    target = saving_target(fuel_now, distance, s, floor)
+    if target >= s.fuel_per_lap or target < floor:
+        return None
+    saving = (1.0 - target / s.fuel_per_lap) * 100.0 * save_cost * distance
+    return saving, s.pit_lane_loss + service_time(s.fuel_per_lap, s)[0]
+
+
+def plan_fastest(allow_save: bool = True, wins_by: float = 0.0,
+                 max_save_stops: Optional[int] = None, **kwargs) -> StopPlan:
     """plan_stop, then - when saving fuel is the fastest way to the flag -
     the same plan again at the burn that saving asks for.
 
@@ -1678,10 +1776,14 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
     count - it is built at exactly the limit, so rounding can tip it - the
     flat-out plan stands and the card says flat out.
 
-    Without `allow_save` the plan is the one for how you drive now.
+    Without `allow_save` the plan is the one for how you drive now. With
+    `wins_by` a save has to win by that many seconds, doubt about its cost
+    included, and with `max_save_stops` it has to leave no more stops: over
+    more than that a yellow, rain or a repair undoes it.
     """
-    if (latest_stop_crossing(kwargs["fuel_now"], kwargs["me"].lap_fraction,
-                             kwargs["settings"]) >= LATER_LAPS
+    if (not kwargs.get("cover_to")
+            and latest_stop_crossing(kwargs["fuel_now"], kwargs["me"].lap_fraction,
+                                     kwargs["settings"]) >= LATER_LAPS
             and 0.0 < kwargs.get("stay_out_chance", 0.0) < LATER_CHANCE):
         kwargs.update(stay_out_chance=LATER_CHANCE, by_the_odds=True)
     plan = plan_stop(**kwargs)
@@ -1702,8 +1804,15 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
         return plan
     o = g.options[g.best]
     settings = kwargs["settings"]
+    if ((max_save_stops is not None and o.stops > max_save_stops)
+            or (wins_by > 0 and not _clear_win(
+                o, settings.fuel_per_lap,
+                max(0.0, plan.recommended_laps - kwargs["me"].lap_fraction),
+                kwargs.get("save_cost", 0.0), wins_by))):
+        plan.strategy = replace(g, options=g.options[:1], best=0)
+        return plan
     saving = plan_stop(**{**kwargs, "keep_stop": 0, "settings": replace(
-        settings, fuel_per_lap=o.target_per_lap)})
+        settings, fuel_per_lap=o.target_per_lap, skipping=o.stops == 0)})
     sg = saving.strategy
     if (sg is None or sg.stops_left != o.stops
             # The flag can be a lap further without the stop, and the burn
@@ -1722,4 +1831,7 @@ def plan_fastest(allow_save: bool = True, **kwargs) -> StopPlan:
                               following_save=True, flat_stops=g.stops_left,
                               flat_fill=(plan.fill_to, plan.fill_to_exact,
                                          plan.fill_laps))
+    if saving.strategy.only_if_saving:
+        saving.if_stopping = replace(plan, strategy=replace(
+            g, options=g.options[:1], best=0, save=None))
     return saving

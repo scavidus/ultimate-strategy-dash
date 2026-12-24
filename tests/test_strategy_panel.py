@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 from tools.testscreen import corner
@@ -1911,13 +1912,22 @@ class TestBurnTooHighToFinish(unittest.TestCase):
             refuel_rate=2.4, refuel_overhead=3.0, pit_lane_loss=30.0,
             pit_exit_fraction=0.05, pit_lane_fuel=0.3, pit_loss_sigma=5.0,
             normal_per_lap=7.0544)
-        p = plan_fastest(now=0.0, time_remaining=1042.97,
-                         leader=CarTiming(0.60227, 99.36, 2, 40.0),
-                         me=CarTiming(0.2331, 112.772), fuel_now=69.856,
-                         settings=s, sigma_leader=0.8, sigma_me=0.8,
-                         mc_runs=300, seed=3)
-        self.assertEqual(p.strategy.stops_left, 0)
-        self.assertLess(p.left_at_flag, 0)
+        race = dict(now=0.0, time_remaining=1042.97,
+                    leader=CarTiming(0.60227, 99.36, 2, 40.0),
+                    me=CarTiming(0.2331, 112.772), fuel_now=69.856,
+                    settings=s, sigma_leader=0.8, sigma_me=0.8,
+                    mc_runs=300, seed=3)
+        # Since 24 Dec 2026 that is a save, or without one the stop.
+        p = plan_fastest(**race)
+        self.assertTrue(p.strategy.only_if_saving)
+        self.assertEqual(plan_fastest(allow_save=False, **race)
+                         .strategy.stops_left, 1)
+        # In all the same, it is filled as if there had been no save.
+        self.assertFalse(p.made_now().strategy.following_save)
+        self.assertGreater(p.made_now().fill_laps, p.laps_to_flag - 2)
+        # And should it come up all the same: red.
+        p = replace(p, left_at_flag=-4.0, strategy=replace(
+            p.strategy, following_save=False, flat_stops=0))
         e = self.est(None)
         self.assertIn(": burning 7.05 %VE", burn_too_high(p, e))
         self.assertEqual(goal_view(p, e).tone, "bad")

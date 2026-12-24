@@ -10,6 +10,34 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.10.0 — 2026-12-24
+
+Rain, long races and close calls, from a review of forty races of 20 minutes
+to 24 hours, and checked against real LMU races:
+
+- **The last fill never counts on you saving.** SAFE and RISKY are both for the
+  hardest five laps you have driven in the race, plus 4%, not for the burn of
+  the last few laps. In real races drivers who saved up to the stop and pushed
+  after it came out up to 9 %VE short. It costs a second or two at the pumps.
+  RISKY still gambles, but only on the lap count.
+- **Saving to skip a stop aims to keep the reserve** (1 %VE) at the flag, and the
+  target no longer eases off once your burn has come down.
+- **Rain is in the plan** (LMU). The dash reads how wet the track is and keeps
+  wet and dry laps apart, lap time and burn both. Before, a dry lap time was
+  carried into the rain and wet laps were taken for fuel saving.
+- **On a drying track the fill is for dry laps**: more of them, and each costs
+  more. A shower in a dry race is planned to last half an hour.
+- **Long races: saving only when it clearly pays.** A save has to win 15
+  seconds even if it costs a quarter more than thought, and is not asked for
+  with more than three stops left after it. Until then: just drive.
+- **Close calls: a little saving early.** When a lap your tank does not reach
+  is a real chance, and saving for it costs less than the likely stop, the
+  dash asks for it early and then keeps to it.
+- **In for tyres while saving to skip the stop**: the fill is now for driving
+  on without saving.
+- With no races of yours at a track, the game's own figure is your normal burn.
+- Fixed: a tank that did not quite reach the flag could read as no stop.
+
 ## 8.9.0 — 2026-12-24
 
 RaceRoom's minimum pit stop time, and what a fourth race at Zandvoort showed:

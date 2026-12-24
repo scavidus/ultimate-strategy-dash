@@ -180,6 +180,10 @@ class Snapshot:
     expected_energy: float = 0.0
     expected_fuel: float = 0.0
     scheduled_stops: int = 0
+    # How wet the driving line is on average and how hard it rains, 0-1; None
+    # when the game does not say (RaceRoom).
+    wetness: Optional[float] = None
+    raining: Optional[float] = None
 
     cars: list[CarSnapshot] = field(default_factory=list)
 

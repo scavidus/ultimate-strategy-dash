@@ -9,7 +9,7 @@ the last one.**
 
 ![The overlay](docs/overlay.png)
 
-**Version 8.9.0.** What changed in each version:
+**Version 8.10.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -231,6 +231,9 @@ your class, the overall one under it. No cup for practice or qualifying.
   before 6.0.0, every lap you saved moved the target further away, until it
   was out of reach. A save has to stand for a minute before it is called,
   and is dropped at once when it goes out of reach.
+- **It asks only when it clearly pays**: 15 seconds won, even if saving costs a
+  quarter more than `fuel_save_cost` says, and no more than three stops left
+  after it. Further from the flag a yellow, rain or a repair undoes it: just drive.
 - **Your normal burn** is what that is counted from, and the dash works it
   out itself: from your earlier sessions at the track in that class (the
   highest steady burn of each, kept in `learned.json`). Until it has three,
@@ -238,8 +241,9 @@ your class, the overall one under it. No cup for practice or qualifying.
   one for 27 combinations, from your own TinyPedal laps (TinyPedal itself is
   not needed). Burn more today and it rises at once; burn less and it stays.
   Events at double or triple fuel use are told apart by what you are burning.
-  **On a track neither knows, no saving is asked for** until you have driven a
-  session there; a practice run is enough.
+  On a track neither knows, LMU's own expected burn is used. Without that
+  either, **no saving is asked for** until you have driven a session there; a
+  practice run is enough. Wet laps are kept apart: they cost less.
 
   What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
   less burn. The default, **0.08** (5% less burn = 0.4 s a lap), comes from
@@ -336,6 +340,18 @@ has to be covered, by saving a little or with a stop — **but only once the
 last chance to stop is near** (two laps of fuel left). Until then, up to 35%,
 the goal stays `NO STOP`, with the fallback under it: `EXTRA LAP: PIT LAP 35`.
 The odds settle as the flag comes near, and a stop can still be made then.
+The exception is a lap that a little saving would reach: when that costs less
+than the stop times its odds, the dash asks for it early, `NO STOP IF YOU SAVE`,
+and keeps to it until the odds are as good as gone.
+
+## Rain (LMU)
+
+LMU says how wet the racing line is, and the dash keeps wet and dry laps apart.
+When it turns, the plan goes over to the other lap times and burn: yours if you
+have driven them, else worked out from the cars that have. On a drying track the
+rest of the race is planned dry, so a fill made then is enough for dry laps. In
+a race that has been dry for the most part, rain is planned to last half an
+hour. When to change tyres is up to you. RaceRoom does not say how wet it is.
 
 Both are **levels to fill to**, because that is what LMU's pit menu asks for.
 
@@ -867,6 +883,9 @@ thing as text.
    accounts for it.)
 3. **Energy.** Laps from pit exit to the flag, times your measured %VE per
    lap, plus reserve, minus what is still aboard when you reach the pumps.
+   The fill itself is worked out from the hardest five laps in a row you have
+   driven in this race, plus 4%: you may push after the stop. On a wet track
+   SAFE also holds the laps it takes if the line starts to dry.
    Litres are that figure times the fuel ratio.
 4. **Confidence.** Lap times are not constant, so a few thousand runs are
    simulated using the spread of your own and the leader's recent laps. That

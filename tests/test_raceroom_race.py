@@ -171,7 +171,7 @@ class TestAMinimumStop(unittest.TestCase):
         self.assertEqual(a.race_end, b.race_end)
 
     def test_litres_are_free_while_waiting(self):
-        kw = {**self.WINDOW, "fuel": 34.0}
+        kw = {**self.WINDOW, "fuel": 34.5}
         self.assertTrue(drive(3.3, **kw).readout().plan.tank_does)
         self.assertFalse(drive(3.3, min_stop=60.0, **kw).readout().plan.tank_does)
         # No time for them in a stop that is hardly held.

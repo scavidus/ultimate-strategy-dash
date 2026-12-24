@@ -324,6 +324,12 @@ def _num(value: Any, default: float = 0.0) -> float:
     return f if f == f else default   # reject NaN
 
 
+def share(value: Any) -> Optional[float]:
+    """A figure from 0 to 1, or None for anything else."""
+    val = _num(value, -1.0)
+    return val if 0.0 <= val <= 1.0 else None
+
+
 class PercentScale:
     """Works out once whether a field is a 0-1 fraction or a 0-100 percentage.
 
@@ -922,6 +928,8 @@ class LmuRestSource(TelemetrySource):
             repair_choice=self.repair_choice,
             expected_energy=self.expected_usage[0],
             expected_fuel=self.expected_usage[1],
+            wetness=share(session.get("averagePathWetness")),
+            raining=share(session.get("raining")),
             cars=cars,
             source="rest",
         )

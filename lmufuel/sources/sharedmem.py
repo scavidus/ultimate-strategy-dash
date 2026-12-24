@@ -26,6 +26,7 @@ from ..config import capacity_for_class
 from ..model import CarSnapshot, Snapshot, ends_on_the_clock
 from .base import SourceError, TelemetrySource
 from .raceclock import RaceClock
+from .rest import share
 
 MAX_VEHICLES = 128
 TELEMETRY_MMAP = "$rFactor2SMMP_Telemetry$"
@@ -522,6 +523,9 @@ class LmuSharedMemorySource(TelemetrySource):
             fuel_capacity=capacity,
             fuel_capacity_from=capacity_from,
             scheduled_stops=scheduled,
+            wetness=share((float(info.mMinPathWetness)
+                           + float(info.mMaxPathWetness)) / 2.0),
+            raining=share(float(info.mRaining)),
             cars=cars,
             source="sharedmem",
         )

@@ -66,6 +66,7 @@ lmufuel/render.py        the "advice" (what to do) + all text formatting. Testab
 lmufuel/tracks.py        per-track pit lane time, matched loosely from the reported track name
 lmufuel/racelog.py       one JSON line per couple of seconds of what each plan was built from
 lmufuel/burns.py         normal burn per track and class: base figures, until the owner's own take over
+lmufuel/weather.py       is the line wet, is it drying, and the lap times of the rest of the race
 lmufuel/startfuel.py     START WITH: the fuel for a RaceRoom race, on its setup screen
 lmufuel/learned.py       normal burns, race pace, lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
@@ -74,6 +75,7 @@ tools/shots.py             captures docs/manual-*.png from the real overlay (Win
 tools/testscreen.py        puts test and screenshot windows on the AOC above the racing screens
 tools/icon.py              draws lmufuel/dash.ico from ui.CAR; rebuild it when the car changes
 tools/shortcut.py          what make-shortcut.bat runs
+tools/scenarios.py         whole races driven by the screen's advice: run before and after a strategy change
 tools/burns.py             made lmufuel/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
 lmufuel/ui.py            the tkinter overlay. Thin shell over render.py.
@@ -82,7 +84,7 @@ lmufuel/windowless.py    no terminal under pythonw: prints go to app.log, a cras
 lmufuel/sources/         rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 lmufuel/config.py        settings (%APPDATA%\lmufuel\config.json)
-tests/                 1005 tests. UI tests need a display and skip without one.
+tests/                 1031 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -609,6 +611,29 @@ These were each arrived at the hard way. Do not relax them without asking.
     leaves `ServiceLearner.last_visit` and `LaneLossLearner.last_attempt`
     (kept + why), written once to the race log as `stop_note`/`lane_note`
     - never as `lane`, which is the lane in force.
+
+27. **Wet and dry laps are kept apart** (24 Dec 2026): pace, burn and the normal
+    burn (key suffix `|wet`). `turn()` swaps them, the lap it turns on is
+    neither, and `stand_in` serves until there is a lap. The first lap of a
+    shower, on slicks, can be half as slow again: `LEAST_DRY_FACTOR` bounds it
+    (14 real races: 4-14%). Without the bound the count was 12 laps out.
+    `WET_FROM`/`DRY_UNDER` are chosen, not measured; the race log has `wetness`.
+31. **Running short must NEVER happen** (the owner, 24 Dec 2026). It outranks
+    any time won. A fill is for `FuelSettings.safe_per_lap` (`Engine._hard_burn`:
+    the hardest five laps in a row this session, + 4%), RISKY too: that gambles
+    on the lap count only. In 124 real last stints the burn of the last laps was
+    short 15 times, by up to 8.6 %VE. A short fill in a replay is a bug.
+    A save that skips the last stop aims for the whole reserve (`saving_target`,
+    `FuelSettings.skipping`); a plain no-stop is still called on `finish_reserve`.
+28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
+    to be called; once called it stands while it is still the fastest.
+29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the
+    stop times its averaged odds costs more than the saving, let go only when
+    next to nothing is left of them. The count hops; the advice must not.
+30. **Run `tools/scenarios.py` before and after any strategy change.** A race
+    that runs dry is a bug whatever the total says. LMU's result files
+    (`UserData/Log/Results`) hold real races to replay; in them `et` is when a
+    lap STARTS, and `isPlayer` is any human. Never copy names out of them.
 
 ## The leader's stops
 

@@ -8,7 +8,8 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Optional
 
-from .burns import built_in, expected_burn, mixed_burn, normal_burn
+from .burns import (built_in, expected_burn, game_normal, mixed_burn,
+                    normal_burn)
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
 from .estimator import PAUSED, Estimate, Estimator
@@ -18,8 +19,10 @@ from .model import RaceSetup, Snapshot, ends_on_the_clock
 from .racelog import RaceLog
 from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
-from .strategy import CarTiming, FuelSettings, StopPlan, plan_fastest
+from .strategy import (SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
+                       cover_price, lowest_burn, plan_fastest)
 from .tracks import PIT_LANE_LENGTH_M, match_track, net_lane_loss
+from .weather import SHOWER, pace_ahead
 
 
 @dataclass
@@ -325,9 +328,15 @@ class Engine:
         self._burn_known: list = []
         self._game_burn = 0.0          # what the game expected at the start
         self.normal_from = ""          # "own", "built in" or not known
-        self._burn_top = self._burn_at = 0.0
+        self._burn_tops: dict = {}      # the most burnt this session, by key
+        self._burns_known: dict = {}
+        self._burn_at = 0.0
         self._save_since: Optional[float] = None
         self._save_called = False
+        self._skipping = False      # saving to skip the last stop
+        # The lap after the flag a save is asked for, its odds, and if it is.
+        self._cover_lap, self._cover_odds, self._cover_at = 0, 0.0, 0.0
+        self._covering = False
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
@@ -606,6 +615,8 @@ class Engine:
                 or est.my_laps_completed < self.NORMAL_BURN_LAPS):
             return
         race = snap.session_type.startswith("RACE")
+        if est.wet:
+            return                      # no lap time to start a dry race on
         if race and (est.leader_pace_estimated or est.laps_are_a_guess
                      or not est.leader_pace):
             return
@@ -838,10 +849,15 @@ class Engine:
         session = (key, snap.session_type)
         if (session != self._burn_session
                 or est.session_elapsed < self._burn_at - 30.0):
-            self._burn_session, self._burn_top = session, 0.0
+            self._burn_session, self._burn_tops = session, {}
             self._game_burn = 0.0
-            self._burn_known = self.learned.normal_burn(key)
+            self._burns_known = {}
         self._burn_at = est.session_elapsed
+        # A lap in the wet costs less: kept apart, or it is taken for saving.
+        key += "|wet" if est.wet else ""
+        if key not in self._burns_known:
+            self._burns_known[key] = self.learned.normal_burn(key)
+        self._burn_known = self._burns_known[key]
         return key
 
     def _normal_burn(self, est: Estimate, snap: Optional[Snapshot]) -> float:
@@ -859,12 +875,73 @@ class Engine:
         key = self._burns_before(est, snap)
         if (not est.energy_provisional
                 and est.limit_samples >= self.NORMAL_BURN_LAPS
-                and burn > self._burn_top + 5e-4):
-            self.learned.note_normal_burn(key, burn, new=not self._burn_top)
-            self._burn_top = burn
-        base = built_in(track, est.my_class, unit, burn, est.burn_ratio)
-        normal, self.normal_from = normal_burn(self._burn_known, base, burn)
+                and burn > self._burn_tops.get(key, 0.0) + 5e-4):
+            self.learned.note_normal_burn(key, burn,
+                                          new=key not in self._burn_tops)
+            self._burn_tops[key] = burn
+        # The table and the game's figure are for the dry. In the wet, with no
+        # earlier race in it, the most you burnt in it today.
+        base = None if est.wet else built_in(track, est.my_class, unit, burn,
+                                             est.burn_ratio)
+        known = self._burn_known
+        if est.wet and not known and key in self._burn_tops:
+            known = [self._burn_tops[key]]
+        normal, self.normal_from = normal_burn(known, base, burn)
+        if not normal and not est.wet:
+            normal = game_normal(self._game_burn, burn)
+            self.normal_from = "game" if normal else ""
         return normal
+
+    def _weather_ahead(self, est: Estimate, pace: float,
+                       burn: float) -> tuple[float, float]:
+        """(factor on every lap time, burn a lap) for the rest of a wet race."""
+        ahead = pace_ahead(est.time_remaining, pace, est.dry_factor,
+                           est.drying, est.shower)
+        dry = self._dry_burn(est)
+        if dry <= burn:
+            return ahead, burn
+        if est.drying:
+            return ahead, dry
+        laps = est.time_remaining / (pace * ahead)
+        if ahead >= 1.0 or laps * burn > est.limit_capacity:
+            return ahead, burn          # more stops to come: the next is wet
+        # The last fill has to do for both parts of what is left.
+        wet_laps = SHOWER / pace
+        return ahead, (wet_laps * burn + (laps - wet_laps) * dry) / laps
+
+    # On top of the hardest you have driven: in 117 real last stints four went
+    # over it by more than 2%, one by more than 4% (24 Dec 2026).
+    HARDER = 1.04
+    # A wet line that starts to dry quickens this much before anyone changes
+    # tyres (Interlagos, 60 cars): SAFE holds those laps too.
+    WET_MAY_QUICKEN = 0.05
+
+    def _hard_burn(self, est: Estimate, burn: float, normal: float) -> float:
+        """What a lap may cost once you push: what the last fill is for."""
+        e = self.estimator
+        tracker = {"%VE": e.energy, "L": e.fuel}.get(est.limit_unit, e.tank)
+        if self.cfg.manual_energy_per_lap:
+            known = burn                    # you said what a lap costs
+        else:
+            # Too few laps yet to know: what you normally burn here.
+            known = tracker.hardest or normal
+        return self.HARDER * max(burn, known,
+                                 self._dry_burn(est) if est.wet else 0.0)
+
+    def _dry_burn(self, est: Estimate) -> float:
+        """What a lap costs in the dry, while it is wet; 0.0 if not known."""
+        e = self.estimator
+        tracker = {"%VE": e.energy, "L": e.fuel}.get(est.limit_unit, e.tank)
+        if tracker.other_burn:
+            return tracker.other_burn
+        snap = self._last_snapshot
+        if snap is None:
+            return 0.0
+        return expected_burn(
+            self.learned.normal_burn(
+                f"{snap.track_name}|{est.my_class}|{est.limit_unit}"),
+            snap.track_name, est.my_class, est.limit_unit,
+            0.0, self._game_burn)[0]
 
     def _earlier_paces(self, est: Estimate, snap: Snapshot) -> None:
         """RaceRoom gives no lap times on the grid: those of earlier races here
@@ -908,7 +985,12 @@ class Engine:
         burn, source = expected_burn(
             self._burn_known, snap.track_name, est.my_class, est.limit_unit,
             measured or 0.0, self._game_burn)
-        if measured and not est.energy_provisional:
+        # No lap yet since it dried: what it holds is the wet laps' burn.
+        dried = bool(measured) and burn > 0 and not (
+            est.limit_samples or est.energy_provisional)
+        if est.wet and measured:
+            est.burn_measured = measured        # the earlier burns are dry ones
+        elif measured and not est.energy_provisional and not dried:
             est.burn_measured = measured
             by = mixed_burn(measured, est.limit_samples, burn) / measured
             # Both, or the litres per %VE would change with it.
@@ -948,6 +1030,8 @@ class Engine:
                         at > 0.5 and gone < 0.25 * getattr(est, f"{who}_pace")):
                     setattr(est, f"{who}_fraction", 0.0)
 
+    # The most stops a save may leave to be called: further out, just drive.
+    SAVE_STOPS = 3
     # Seconds a save has to be the way to go before it is called.
     SAVE_STEADY = 60.0
     # The game's target is a lap to REACH, and its stint is a little over the
@@ -988,7 +1072,7 @@ class Engine:
         plan = self._called_plan(**kw)
         shift = self._likely_count(plan, done, kw.get("on_the_clock", False))
         if shift:
-            kept = self._save_since, self._save_called
+            kept = self._save_since, self._save_called, self._skipping
             other = self._called_plan(count_shift=shift, **kw)
             a, b = plan.strategy, other.strategy
             # Only the count may change with it, never the call.
@@ -996,7 +1080,7 @@ class Engine:
                     and a.following_save == b.following_save):
                 plan = other
             else:
-                self._save_since, self._save_called = kept
+                self._save_since, self._save_called, self._skipping = kept
         g = plan.strategy
         self._flag_lap = done + plan.laps_to_flag
         plan.or_laps = self._other_lap(plan, done, kw.get("on_the_clock", False))
@@ -1030,6 +1114,55 @@ class Engine:
         self._either = pair
         return other
 
+    # The chance of the lap this tank does not reach is averaged over this many
+    # seconds. A save for it is dropped once the stop, times those odds, is
+    # under this share of what is left to save: near the end that is next to
+    # nothing, and so is the reason to let go.
+    COVER_OVER = 180.0
+    COVER_DROP = 0.1
+
+    def _cover_the_lap(self, plan: StopPlan, now: float, limit: float,
+                       kw: dict) -> Optional[StopPlan]:
+        """No stop, unless there is one lap more: the plan that saves for it.
+
+        In 45 minutes at Monza the odds of that lap stood at 10 to 50% for most
+        of the race. The call came and went with them, and it ended in a stop
+        a few seconds of saving would have spared. So a little saving early,
+        when the stop times its odds costs more than the saving does, and then
+        until those odds are as good as gone.
+        """
+        done, g = kw["me"].laps_done, plan.strategy
+        # A frame with a stop in it, the tank a hair short, is no reason to drop
+        # what has been saved for all along.
+        if (g is None or g.stops_left > (1 if self._covering else 0)
+                or kw.get("on_the_clock") or kw.get("pit_window") is not None
+                or not plan.distribution_available
+                or kw["settings"].repair_time > 0 or limit <= 0):
+            self._cover_lap, self._covering = 0, False
+            return None
+        s, flag = kw["settings"], done + plan.laps_to_flag
+        reach = self._cover_lap
+        if not reach or flag > reach or flag < reach - 1:
+            reach, self._cover_odds, self._covering = flag + 1, 0.0, False
+            self._cover_at = now
+        odds = 1.0 if flag >= reach else plan.extra_lap_probability
+        by = 1.0 - math.exp(-max(0.0, now - self._cover_at) / self.COVER_OVER)
+        self._cover_odds += (odds - self._cover_odds) * by
+        self._cover_lap, self._cover_at = reach, now
+        price = cover_price(reach - done, kw["fuel_now"], kw["me"], s,
+                            lowest_burn(s, limit), kw.get("save_cost", 0.0))
+        if price is None:
+            return None
+        risk = self._cover_odds * price[1]
+        self._covering = risk > price[0] * (self.COVER_DROP if self._covering
+                                            else 1.0)
+        if not self._covering:
+            return None
+        saving = plan_fastest(now=now, max_save_laps=limit,
+                              cover_to=reach - done, **kw)
+        g = saving.strategy
+        return saving if g is not None and not g.stops_left else None
+
     def _called_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         """The plan, with a save called only once it has stood for a minute.
 
@@ -1038,11 +1171,29 @@ class Engine:
         back dozens of times in 18 minutes (the owner, 16 Dec 2026). It is
         dropped at once when it would take more than the limit.
         """
+        plan = self._call_plan(now=now, max_save_laps=max_save_laps, **{
+            **kw, "settings": replace(kw["settings"], skipping=self._skipping)})
+        g = plan.strategy
+        # Until there is a stop in the plan again. Saving brings your burn down,
+        # and then the tank reads as enough: the target must not rise with it.
+        self._skipping = g is not None and not g.stops_left and (
+            self._skipping or g.only_if_saving)
+        return plan
+
+    def _call_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         called = self._save_called
         limit = max_save_laps
         if limit > 0:
             limit += self.SAVE_SLACK - (0.0 if called else self.SAVE_ROOM)
-        plan = plan_fastest(now=now, max_save_laps=limit, **kw)
+        # Once called it stands, unless it is no longer the fastest at all.
+        plan = plan_fastest(now=now, max_save_laps=limit,
+                            wins_by=0.0 if called else SAVE_WINS_BY,
+                            max_save_stops=None if called else self.SAVE_STOPS,
+                            **kw)
+        covered = self._cover_the_lap(plan, now, limit, kw)
+        if covered is not None:
+            self._save_since, self._save_called = now, True
+            return covered
         g = plan.strategy
         # Reaching the flag as you drive now counts as well. At the limit your
         # burn is a hair over it one lap and under it the next, and the call
@@ -1060,6 +1211,12 @@ class Engine:
 
     def _readout(self) -> Readout:
         cfg = self.cfg
+        snap = self._last_snapshot
+        if snap is not None and self.estimator.sky.wet:
+            me = snap.player
+            known = self.learned.race_pace(
+                f"{snap.track_name}|{me.car_class}") if me is not None else None
+            self.estimator.dry_pace_known = known[0] if known else None
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
 
         self._before_the_first_lap(est, self._last_snapshot)
@@ -1203,8 +1360,25 @@ class Engine:
         tyre_seconds, _ = self.tyre_time_for(tyre_count)
         snap = self._last_snapshot
         repair = snap.repair_booked if snap is not None else None
+        # From here on `energy_per_lap` and the lap times are those of the race
+        # still to come, which on a drying line are not today's.
+        ahead = 1.0
+        if est.wet and not timed:
+            ahead, energy_per_lap = self._weather_ahead(
+                est, my_pace, energy_per_lap)
+            if ahead < 1.0:
+                background.append(
+                    "the track is drying - planned on dry laps" if est.drying else
+                    "wet now - planned dry again half an hour from now")
+        normal = self._normal_burn(est, self._last_snapshot)
+        may_come = 0
+        if est.wet and not est.drying and not timed:
+            may_come = math.ceil(est.time_remaining / (my_pace * ahead)
+                                 * self.WET_MAY_QUICKEN - 0.25)
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
+            safe_per_lap=self._hard_burn(est, energy_per_lap, normal),
+            safe_more_laps=max(0, may_come),
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
             reserve=cfg.reserve_energy if est.uses_energy else cfg.reserve_litres,
             refuel_rate=est.refuel_rate,
@@ -1221,16 +1395,17 @@ class Engine:
                                or cfg.pit_loss_uncertainty <= 0 else
                                max(cfg.pit_loss_uncertainty,
                                    cfg.pit_loss_uncertainty_unknown)),
-            normal_per_lap=self._normal_burn(est, self._last_snapshot),
+            normal_per_lap=normal,
         )
-        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace,
+        me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace * ahead,
                        laps_done=est.my_laps_completed)
         # Everybody's energy goes in at the same rate; ours is measured.
         per_percent = (est.refuel_seconds_per_percent if est.uses_energy
                        else 1.0 / DEFAULT_REFUEL_RATE)
         leader = me if timed or est.i_am_leader else opponent_timing(
             cfg, lane, per_percent, fraction=est.leader_fraction,
-            pace=leader_pace, laps=est.leader_laps_completed,
+            pace=leader_pace * ahead if leader_pace else leader_pace,
+            laps=est.leader_laps_completed,
             stops=est.leader_stops_estimated,
             uncertain=est.leader_stops_uncertain,
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
@@ -1245,8 +1420,8 @@ class Engine:
         contest = not timed and (est.i_am_leader
                                  or est.leader_stops_basis in ("energy", "set", "obliged"))
         rivals = tuple(opponent_timing(
-            cfg, lane, per_percent, fraction=c.fraction, pace=c.pace,
-            laps=c.laps, stops=c.stops, uncertain=c.uncertain,
+            cfg, lane, per_percent, fraction=c.fraction,
+            pace=c.pace * ahead if c.pace else c.pace, laps=c.laps, stops=c.stops, uncertain=c.uncertain,
             margin=c.margin, per_lap=c.per_lap, spent=c.spent,
             service=self._obliged_service(est, snap),
             at_least=snap.min_stop if snap is not None else 0.0)

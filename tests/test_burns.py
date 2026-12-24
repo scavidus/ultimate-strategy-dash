@@ -139,10 +139,10 @@ class TestTheEngine(unittest.TestCase):
         self.engine = Engine(Config(source="rest", log_races=False))
 
     def burn(self, per_lap, track="New Track", elapsed=1000.0, samples=5,
-             session="RACE1"):
+             session="RACE1", wet=False):
         est = NS(limit_per_lap=per_lap, limit_unit="%VE", my_class="GT3",
                  session_elapsed=elapsed, energy_provisional=False,
-                 limit_samples=samples, burn_ratio=None)
+                 limit_samples=samples, burn_ratio=None, wet=wet)
         return self.engine._normal_burn(
             est, NS(track_name=track, session_type=session))
 

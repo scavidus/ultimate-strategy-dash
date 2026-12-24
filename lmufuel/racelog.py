@@ -176,6 +176,12 @@ class RaceLog:
             out["track"] = snap.track_name
             out["session"] = snap.session_type
             # Damage: what the game says it takes, and what the menu is set to.
+            # The limits in `weather` are chosen: this is to set them by.
+            if snap.wetness is not None:
+                out["wetness"] = round(snap.wetness, 3)
+                out["raining"] = _r(snap.raining, 3)
+                out["wet"] = ("drying" if est is not None and est.drying else
+                              bool(est is not None and est.wet))
             out["repair_s"] = snap.repair_seconds
             out["repair_set"] = snap.repair_choice
             # What the game expects a lap to use: how good is that, per track?

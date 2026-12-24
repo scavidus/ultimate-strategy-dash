@@ -105,6 +105,13 @@ def normal_burn(own: Iterable[float], base: Optional[float],
     return max(normal, live), "own" if normal in mine else "built in"
 
 
+def game_normal(game: float, live: float) -> float:
+    """The game's expected burn as your normal one, where you have none of
+    your own; 0.0 when it does not go with what you burn. It was 5% under a
+    normal burn at Watkins Glen: near enough to count a save from."""
+    return max(game, live) if game and fits(game, live) else 0.0
+
+
 def expected_burn(own: Iterable[float], track: str, car_class: str, unit: str,
                   live: float = 0.0, game: float = 0.0) -> tuple[float, str]:
     """(what a lap here is likely to cost, "earlier" or "game"), before one

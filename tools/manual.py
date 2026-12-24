@@ -253,7 +253,9 @@ def reading_it(pdf: Pdf) -> None:
         "expected count and nothing more. Both are shown only while the chance "
         "of that extra lap is 5% or less, which is when the gamble is a real "
         "option. Above that you get SAFE alone - the app is not going to offer "
-        "you a bet it thinks you lose one time in five.")
+        "you a bet it thinks you lose one time in five. Both are for the "
+        "hardest five laps in a row you have driven in the race, plus 4%, so "
+        "that pushing after the stop does not run you dry.")
     shot(pdf, "manual-safe.png",
          "A coin flip on the lap count: RISKY is withheld and only the safe "
          "level is offered.")
@@ -276,7 +278,10 @@ def reading_it(pdf: Pdf) -> None:
                "seconds a lap per 1% less burn - 0.08 by default (5% less burn "
                "costs 0.4 s a lap), from published lift-and-coast guidance "
                "rather than your car, until you time your own. A save that "
-               "removes your last stop reads NO STOP IF YOU SAVE, in blue.")
+               "removes your last stop reads NO STOP IF YOU SAVE, in blue. "
+               "It has to win 15 seconds even if saving costs a quarter "
+               "more, and leave no more than three stops: further from the "
+               "flag, just drive.")
     pdf.bullet("Never more than the game's own Save Target at +3 "
                "(fuel_save_max_laps): three laps on what a tank normally "
                "lasts. Counted from the burn of the moment, as it once was, "
@@ -287,8 +292,13 @@ def reading_it(pdf: Pdf) -> None:
                "track counts as one more - there is one for 27 combinations of "
                "track and class, from your own laps. Events at double or triple "
                "fuel use are told apart by what you are burning. On a track "
-               "neither knows, no saving is asked for until you have driven "
-               "a session there; a practice run is enough.")
+               "neither knows, LMU's own expected burn is used; without that "
+               "no saving is asked for until you have driven a session there.")
+    pdf.bullet("Rain (LMU): wet and dry laps are kept apart, lap time and burn "
+               "both. On a drying track the rest is planned dry, so the fill "
+               "is enough for dry laps. In a race that has been mostly dry, "
+               "rain is planned to last half an hour. When to change tyres is "
+               "up to you.")
     pdf.bullet("The burn gauge - small, in the goal's top right corner. "
                "On the left your last clean lap, on the right "
                "how far that is off the target. On the line under them the "
@@ -426,7 +436,9 @@ def reading_it(pdf: Pdf) -> None:
         "5% it has to be covered, by saving a little or with a stop - but "
         "only once the last chance to stop is near. Until then, up to 35%, the "
         "goal stays NO STOP, with the fallback under it: EXTRA LAP: PIT LAP "
-        "35. The odds settle as the flag comes near.")
+        "35. The odds settle as the flag comes near. When a little saving "
+        "reaches that lap for less than the likely stop costs, it is asked for "
+        "early and kept up.")
     shot(pdf, "manual-finish.png",
          "NEED TO FINISH: the energy the run to the line costs, not a level "
          "to set in a pit menu you are not going to open.")

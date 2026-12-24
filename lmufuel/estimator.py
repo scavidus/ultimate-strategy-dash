@@ -17,6 +17,7 @@ from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel, actual_ratio,
                      MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
                      ServiceLearner, StopRecord, same_spot, MAX_STOP_GAP)
 from .model import CarSnapshot, Snapshot
+from .weather import LEAST_DRY_FACTOR, Sky
 
 # A lap this much slower than the car's own median is traffic, a yellow or an
 # in-lap, not pace. Ignore it when estimating how fast the car is running.
@@ -236,6 +237,14 @@ class ClockMonitor:
         return False, f"race clock runs at {abs(rate):.2f}x real time"
 
 
+# A wet line changes by the lap, so only the last few laps on it count.
+WET_LAPS = 3
+
+
+def recent_wet(values, wet: bool) -> list:
+    return list(values)[-WET_LAPS:] if wet else list(values)
+
+
 @dataclass
 class PaceTracker:
     """Recent representative lap times for one car."""
@@ -261,10 +270,32 @@ class PaceTracker:
     stops_reported: int = -1
     _stops_seen: Optional[int] = None
     opening_only: bool = False      # `laps` holds the race's first lap alone
+    # Wet laps and dry laps apart: `laps` holds those of now, `kept` the others.
+    wet: bool = False
+    kept: Optional[tuple] = None
+    carry: Optional[float] = None   # the pace before it turned wet or dry
+    stand_in: Optional[float] = None    # that, for now, until there is a lap
+    _mixed_lap: bool = False
 
     def __post_init__(self) -> None:
         self.laps = deque(maxlen=self.window)
         self.measured = deque(maxlen=self.window)
+
+    def turn(self, wet: bool) -> None:
+        """The line has turned wet, or dry: other laps count from here. The
+        lap it happened on is neither."""
+        if wet == self.wet:
+            return
+        self.carry = self.stand_in = self.pace
+        now = self.kept or (deque(maxlen=self.window), deque(maxlen=self.window))
+        self.kept = (self.laps, self.measured)
+        self.laps, self.measured = now
+        self.wet, self._mixed_lap, self.opening_only = wet, True, False
+
+    @property
+    def other_pace(self) -> Optional[float]:
+        """The lap time in the dry when it is wet now, and the other way."""
+        return statistics.median(self.kept[0]) if self.kept and self.kept[0] else None
 
     def update(self, car: CarSnapshot, session_elapsed: Optional[float] = None) -> None:
         # The game's own count going up is a stop, full stop - more certain
@@ -289,8 +320,8 @@ class PaceTracker:
         # A lap just completed.
         crossed = car.laps_completed - self._last_lap_count
         self._last_lap_count = car.laps_completed
-        clean = not self._lap_was_dirty and crossed == 1
-        self._lap_was_dirty = car.in_pits
+        clean = not (self._lap_was_dirty or self._mixed_lap) and crossed == 1
+        self._lap_was_dirty, self._mixed_lap = car.in_pits, False
         if clean and car.last_lap_time and car.last_lap_time > 0:
             # The opening lap, from the grid and in the pack, is seconds off
             # the pace: it stands in only until there is another. Kept, it
@@ -354,8 +385,9 @@ class PaceTracker:
     def clean_laps(self) -> list[float]:
         if not self.laps:
             return []
-        med = statistics.median(self.laps)
-        return [t for t in self.laps if t <= med * OUTLIER_FACTOR]
+        laps = recent_wet(self.laps, self.wet)
+        med = statistics.median(laps)
+        return [t for t in laps if t <= med * OUTLIER_FACTOR]
 
     @property
     def reported_pace(self) -> Optional[float]:
@@ -366,8 +398,9 @@ class PaceTracker:
     def measured_pace(self) -> Optional[float]:
         if not self.measured:
             return None
-        med = statistics.median(self.measured)
-        clean = [t for t in self.measured if t <= med * OUTLIER_FACTOR]
+        laps = recent_wet(self.measured, self.wet)
+        med = statistics.median(laps)
+        clean = [t for t in laps if t <= med * OUTLIER_FACTOR]
         return statistics.median(clean) if clean else None
 
     @property
@@ -390,6 +423,8 @@ class PaceTracker:
         reported, measured = self.reported_pace, self.measured_pace
         if reported is not None and measured is not None:
             return measured if self.pace_mismatch else reported
+        if reported is None and measured is None:
+            return self.stand_in
         return reported if reported is not None else measured
 
     @property
@@ -457,6 +492,16 @@ class ConsumptionTracker:
     # the "burn too high to finish" warning is judged on. Quicker to react
     # than the six-lap median the plan uses, and steadier than one lap.
     recent: deque = field(default_factory=lambda: deque(maxlen=3))
+    # Wet and dry apart, as `PaceTracker` has them.
+    wet: bool = False
+    kept: Optional[deque] = None
+    stand_in: Optional[float] = None
+    _mixed_lap: bool = False
+    # The most `HARD_LAPS` laps in a row have cost this session, wet or dry:
+    # what you can burn again after a stop. One lap alone is noise.
+    HARD_LAPS: ClassVar[int] = 5
+    run: deque = field(default_factory=lambda: deque(maxlen=5))
+    hardest: Optional[float] = None
 
     # How far into a lap before a part-lap reading is worth anything. Early in
     # a lap the figure swings wildly with a single corner.
@@ -475,8 +520,22 @@ class ConsumptionTracker:
         self._last_lap_count = None
         self._fuel_at_crossing = None
         self._dirty_lap = False
-        self.last_burn = None
+        self.last_burn = self.hardest = None
         self.recent.clear()
+        self.run.clear()
+
+    def turn(self, wet: bool) -> None:
+        if wet == self.wet:
+            return
+        self.stand_in = self.per_lap
+        self.burns, self.kept = self.kept or deque(maxlen=self.window), self.burns
+        self.recent.clear()
+        self.wet, self._mixed_lap = wet, True
+
+    @property
+    def other_burn(self) -> Optional[float]:
+        """A lap in the dry when it is wet now, and the other way."""
+        return statistics.median(self.kept) if self.kept else None
 
     @property
     def recent_burn(self) -> Optional[tuple[float, int]]:
@@ -502,12 +561,17 @@ class ConsumptionTracker:
         if crossed_one and self._fuel_at_crossing is not None:
             burn = self._fuel_at_crossing - level
             # A rise means a refuel; an absurd drop means bad data.
-            if 0.05 < burn < 60.0 and not car.in_pits:
+            if 0.05 < burn < 60.0 and not car.in_pits and not self._mixed_lap:
                 self.burns.append(burn)
+                self.run.append(burn)
+                if len(self.run) == self.HARD_LAPS:
+                    self.hardest = max(self.hardest or 0.0,
+                                       statistics.mean(self.run))
                 if not self._dirty_lap:
                     self.last_burn = burn
                     self.recent.append(burn)
         self._last_lap_count = car.laps_completed
+        self._mixed_lap = False
         # The first crossing only establishes the baseline.
         self._fuel_at_crossing = level
         self._dirty_lap = car.in_pits
@@ -515,8 +579,8 @@ class ConsumptionTracker:
     @property
     def per_lap(self) -> Optional[float]:
         if not self.burns:
-            return None
-        return statistics.median(self.burns)
+            return self.stand_in
+        return statistics.median(recent_wet(self.burns, self.wet))
 
     def provisional(self, lap_fraction: float) -> Optional[float]:
         """A first estimate from the lap currently in progress.
@@ -613,6 +677,12 @@ class Estimate:
     leader_pace_opening: bool = False
     # Lap times from earlier races here stand in for either.
     pace_from_earlier: bool = False
+    # The driving line is wet; it is drying; it is a shower in a dry race; and
+    # a dry lap over a wet one, None when not known (`weather`).
+    wet: bool = False
+    drying: bool = False
+    shower: bool = False
+    dry_factor: Optional[float] = None
     # Laps both your pace and the leader's rest on, the fewer of the two.
     pace_laps: int = 0
     # Your place in your class, how many cars that has, and the field.
@@ -945,6 +1015,10 @@ class Estimator:
         self._stop_watched = False          # ...or seen not to be made yet
         self._axles: set[str] = set()       # tyres changed at the stop under way
         self.clock = ClockMonitor()
+        self.sky = Sky()
+        # Your dry lap here from an earlier race, set by the engine: what a
+        # drying line goes back to when this race has had no dry lap.
+        self.dry_pace_known: Optional[float] = None
         self._laps_at_zero: dict[int, int] = {}
         self._zero_at: Optional[float] = None
         self.flag_fallen = False
@@ -966,7 +1040,7 @@ class Estimator:
 
     def _tracker(self, slot: int) -> PaceTracker:
         if slot not in self.pace:
-            self.pace[slot] = PaceTracker()
+            self.pace[slot] = PaceTracker(wet=self.sky.wet)
         return self.pace[slot]
 
     @staticmethod
@@ -985,7 +1059,8 @@ class Estimator:
 
     def _burn(self, slot: int) -> ConsumptionTracker:
         if slot not in self.car_energy:
-            self.car_energy[slot] = ConsumptionTracker(window=LEADER_BURN_LAPS)
+            self.car_energy[slot] = ConsumptionTracker(
+                window=LEADER_BURN_LAPS, wet=self.sky.wet)
         return self.car_energy[slot]
 
     def _new_session(self) -> None:
@@ -1001,6 +1076,7 @@ class Estimator:
         self._before_pits.clear()
         for tracker in (self.energy, self.tank, self.fuel):
             tracker.new_session()
+        self.sky.new_session()
         self.refuel.new_session()
         self.service.new_session()
         self.lane.new_session()
@@ -1044,6 +1120,10 @@ class Estimator:
                 snap.session_elapsed + NEW_SESSION_REWIND < previous.session_elapsed):
             self._new_session()
         self.last = snap
+        if self.sky.update(snap.session_elapsed, snap.wetness, snap.raining):
+            for tracker in (*self.pace.values(), *self.car_energy.values(),
+                            self.energy, self.tank, self.fuel):
+                tracker.turn(self.sky.wet)
         self._note_obligatory_stop(snap)
         for car in snap.cars:
             # A reading of exactly nothing is no reading. The REST API gives
@@ -1057,6 +1137,7 @@ class Estimator:
             # flag, and tracking a whole grid buys nothing.
             if car.energy_pct is not None and 0 < car.place_overall <= LEADER_POOL:
                 self._burn(car.slot_id).update(car, car.energy_pct)
+        self._stand_ins(snap)
         leader = snap.leader
         self.clock.update(
             snap.session_time_remaining, snap.session_elapsed,
@@ -1319,6 +1400,34 @@ class Estimator:
                     margin=math.inf, spent=self._lost_in_pits(car, pace)))
         return found
 
+    def _dry_over_wet(self, snap: Snapshot) -> Optional[float]:
+        """A dry lap over a wet one: from the cars that have driven both, else
+        from your own dry lap here in an earlier race. None if not known."""
+        both = [(t.other_pace / t.pace if t.wet else t.pace / t.other_pace)
+                for t in self.pace.values() if t.laps and t.other_pace and t.pace]
+        if both:
+            return max(LEAST_DRY_FACTOR, min(1.0, statistics.median(both)))
+        me = snap.player
+        mine = self.pace.get(me.slot_id) if me is not None else None
+        if mine is None:
+            return None
+        wet = mine.pace if mine.wet else mine.carry
+        for dry in (self.dry_pace_known, me.estimated_lap_time):
+            if wet and dry and 0.7 * wet < dry < wet:
+                return max(LEAST_DRY_FACTOR, dry / wet)
+        return None
+
+    def _stand_ins(self, snap: Snapshot) -> None:
+        """No lap since it turned: the pace of before, made dry or wet."""
+        waiting = [t for t in self.pace.values() if t.carry and not t.laps]
+        if not waiting:
+            return
+        by = self._dry_over_wet(snap) or 1.0
+        for t in waiting:
+            # Turned wet with nobody round yet, `by` is 1 or an earlier
+            # shower's: too many laps rather than too few.
+            t.stand_in = t.carry / by if t.wet else t.carry * by
+
     def estimate(self, leader_stops_override: Optional[int] = None) -> Estimate:
         snap = self.last
         if snap is None:
@@ -1422,6 +1531,10 @@ class Estimator:
         # lap 16 of a race that went 18 (23 Dec 2026).
         est.my_pace_opening = my_tr.opening_only
         est.leader_pace_opening = ld_tr.opening_only
+        est.wet, est.drying = self.sky.wet, self.sky.drying
+        est.shower = self.sky.shower
+        if est.wet:
+            est.dry_factor = self._dry_over_wet(snap)
         est.opening_lap_only = my_tr.opening_only or ld_tr.opening_only
         est.laps_are_a_guess = est.opening_lap_only
         self._place_in_class(est, snap, me)
