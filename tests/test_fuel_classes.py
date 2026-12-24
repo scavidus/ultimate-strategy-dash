@@ -274,7 +274,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
         # Both class strings are confirmed from real grids, and they differ
         # by 12 litres - a fifth of a tank. "LMP2" is a fragment of
         # "LMP2_ELMS", so this only works because the longer key wins.
-        self.assertEqual(self.cap("LMP2", {}), (63.0, "LMP2 spec"))
+        self.assertEqual(self.cap("LMP2", {}), (75.0, "LMP2 spec"))
         self.assertEqual(self.cap("LMP2_ELMS", {}), (75.0, "LMP2_ELMS spec"))
 
     def test_the_users_own_figure_can_correct_ours(self):
@@ -291,7 +291,7 @@ class TestWhichTankGoesWithWhichCar(unittest.TestCase):
             with self.subTest(litres=bad):
                 # ...and it falls through to what we know, not to the junk.
                 self.assertEqual(self.cap("LMP2", {"LMP2": bad}, 80.0),
-                                 (63.0, "LMP2 spec"))
+                                 (75.0, "LMP2 spec"))
                 self.assertEqual(self.cap("GTE", {"GTE": bad}, 80.0),
                                  (80.0, "config"))
 

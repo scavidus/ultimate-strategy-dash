@@ -68,15 +68,13 @@ on: it cannot watch the game from another machine.
 -----------
    LE MANS ULTIMATE
 
-   Tank size, LMP2 and LMP3 only. The game does not give it, so the app goes
-   by the class name:
+   Before the race, until you press Drive, the dash says START WITH and the
+   litres, or the %VE for a car that has it. It works in a first race too:
+   the game gives a burn and a lap time for your car.
 
-     LMP2         63 L   confirmed - the car itself reported it
-     LMP2_ELMS    75 L   believed, not measured
-     LMP3        100 L   believed, not measured
-
-   Check the Tank line of the console (run.bat --console). If it is wrong, or
-   the app does not know your class, read the figure off the car's garage
+   Tank size, LMP2 and LMP3 only: read from the game. The Tank line of the
+   console (run.bat --console) then says (car). If it says anything else and
+   the size is wrong, read the figure off the car's garage
    screen and put it in the config, keyed by any part of the class name:
 
      "tank_capacities": {"LMP2 Pro": 70.0}

@@ -114,6 +114,11 @@ class RaceSetup:
     pit_window: Optional[tuple[float, float]] = None
     # Seconds that stop has to last from pit lane entry to exit; 0.0 for none.
     min_stop: float = 0.0
+    unit: str = "L"                 # what `capacity`, `fuel` and the burn are in
+    # Set by LMU only, which has a grid to look at: the game's own lap time
+    # for your car, and every class in the race.
+    game_pace: float = 0.0
+    classes: tuple = ()
 
 
 @dataclass

@@ -489,7 +489,8 @@ def start_lines(start) -> tuple:
         laps += f", {start.covered} covered"
     lines = [(laps, "plain")]
     if start.aboard is not None:
-        have = f"{start.aboard:.1f} L in the tank"
+        have = (f"{start.aboard:.1f} L" if start.unit == "L"
+                else f"{start.aboard:.0f}% VE") + " in the tank"
         lines.append((f"{have} - enough", "safe") if start.tank_is_enough else
                      (f"{have} - too little", "risky"))
     if start.window is not None:

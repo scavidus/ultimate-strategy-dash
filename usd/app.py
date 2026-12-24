@@ -636,8 +636,10 @@ class Engine:
 
     @property
     def setting_up(self) -> bool:
-        """On a race's setup screen, where the fuel can still be changed."""
-        return getattr(self.source, "setup", None) is not None
+        """On a race's setup screen, where the fuel can still be changed.
+        LMU has a grid by then: without a start fuel the plan is shown."""
+        s = getattr(self.source, "setup", None)
+        return s is not None and (not s.classes or self.start_fuel() is not None)
 
     def start_fuel(self) -> Optional[StartFuel]:
         """What to start the race with, on its setup screen; else None."""
@@ -649,7 +651,52 @@ class Engine:
             self._start = (s, self._start_fuel(s))
         return self._start[1]
 
+    # LMU's own burn is for a normal driver: 2.51 L where an LMP2 race took 2.9
+    # a lap, opening lap and all (Watkins Glen, 24 Dec 2026). Its lap time may
+    # be beaten too. Half a lap of fuel for the start: see `startfuel`.
+    GAME_BURN_SHORT, GAME_PACE_SLOW, OPENING_LAP = 1.15, 0.02, 0.5
+    EARLIER_BURN_SHORT = 1.10
+
+    def _start_in_lmu(self, s: RaceSetup) -> Optional[StartFuel]:
+        """Against any leader this grid may have, so never a lap too few."""
+        cfg, key = self.cfg, f"{s.track_name}|{s.car_class}"
+        burn, source = expected_burn(
+            self.learned.normal_burn(f"{key}|{s.unit}"), s.track_name,
+            s.car_class, s.unit, 0.0, s.expected_fuel)
+        known = (self.learned.race_pace(key)
+                 or self.learned.race_pace(f"{key}|practice"))
+        pace = known[0] if known else s.game_pace * (1.0 - self.GAME_PACE_SLOW)
+        if burn <= 0 or pace <= 0:
+            return None
+        lane = resolve_pit_lane(cfg, s.track_name, pace, 0.0,
+                                measured=self.learned.lane_loss(s.track_name))
+        mine = class_pace(s.car_class) or 1.0
+        quickest = min([class_pace(c) or mine for c in s.classes] + [mine]) / mine
+        litres = s.unit == "L"
+        found = [start_fuel(
+            duration=s.duration, burn=burn, pace=pace, burn_from=source,
+            leader=CarTiming(0.0, pace * quickest * (1.0 - UNKNOWN_LEADER * n / 10)),
+            capacity=s.capacity, aboard=s.fuel, mc_runs=cfg.mc_runs, unit=s.unit,
+            opening=self.OPENING_LAP,
+            harder=(self.EARLIER_BURN_SHORT if source == "earlier"
+                    else self.GAME_BURN_SHORT),
+            settings=FuelSettings(
+                fuel_per_lap=burn, tank_capacity=s.capacity,
+                reserve=cfg.reserve_litres if litres else cfg.reserve_energy,
+                refuel_rate=(cfg.refuel_litres_per_second if litres
+                             else DEFAULT_REFUEL_RATE),
+                refuel_overhead=cfg.refuel_overhead, pit_lane_loss=lane.seconds,
+                pit_exit_fraction=cfg.pit_exit_fraction,
+                pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty)))
+            for n in range(11)]
+        if None in found:
+            return None
+        most = max(found, key=lambda f: (f.full, f.covered))
+        return replace(most, laps=min(f.laps for f in found))
+
     def _start_fuel(self, s: RaceSetup) -> Optional[StartFuel]:
+        if s.classes:
+            return self._start_in_lmu(s)
         cfg, key = self.cfg, f"{s.track_name}|{s.car_class}"
         burn, source = expected_burn(
             self.learned.normal_burn(f"{key}|L"), s.track_name, s.car_class, "L",

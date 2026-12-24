@@ -10,6 +10,18 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.13.0 — 2026-12-24
+
+- **`START WITH` in Le Mans Ultimate too**, until you press Drive: litres, or
+  %VE for a car that has it. It covers the race, any likely extra lap, the
+  formation lap and the start. It works in a first race at a track, on the burn
+  and lap time the game gives for your car.
+- **The tank size of an LMP2 or LMP3 is read from the game.** The dash took an
+  LMP2 for 63 L where it held 75, so every fill in litres was a sixth too low:
+  enough to run dry.
+- **The plan stays up before the start.** It went after five seconds, because
+  the race clock stands still until you drive.
+
 ## 8.12.2 — 2026-12-24
 
 - **Races in Le Mans Ultimate are planned again.** From 6.3.0 on the dash said

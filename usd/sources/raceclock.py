@@ -36,6 +36,7 @@ from typing import Any, Callable, Optional
 from ..model import CarSnapshot
 
 GREEN = 5                     # gamePhase: below it the race has not started
+PAUSED = 9                    # gamePhase, also before you press Drive
 LONGEST_FORMATION = 1800.0    # beyond this it is a misreading
 LATEST_GREEN = 300.0          # the estimate's limit; the longest seen is 277
 EARLIEST_GREEN = 10.0         # under this it is the session's start again
@@ -69,7 +70,11 @@ class RaceClock:
         if self._last is not None and elapsed < self._last - 5.0:
             self._reset()                   # a new session
         self._last = elapsed
-        if phase is not None and 0 <= phase < GREEN:
+        # Not started, or paused before the green: a clock standing at the
+        # race's length for minutes is no broken one (24 Dec 2026).
+        waiting = phase == PAUSED and self.green is None and (
+            elapsed <= 0.0 or self._forming_at is not None)
+        if phase is not None and (0 <= phase < GREEN or waiting):
             self._forming_at, self.green = elapsed, None
             self.basis = "formation"
             return length, self.basis       # it has not started running

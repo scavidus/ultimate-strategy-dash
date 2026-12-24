@@ -16,7 +16,9 @@ from typing import Any, Iterable, Optional
 
 from ..config import capacity_for_class
 from ..energy import RATIO_MAX, RATIO_MIN, VE_FULL
-from ..model import CarSnapshot, Snapshot, ends_on_the_clock, lap_limit
+from ..estimator import limited_by_fuel
+from ..model import (CarSnapshot, RaceSetup, Snapshot, ends_on_the_clock,
+                     lap_limit)
 from .base import SourceError, TelemetrySource
 from .raceclock import RaceClock
 
@@ -159,6 +161,16 @@ def parse_pit_estimate(data: Any) -> Optional[tuple[float, float]]:
             return None
         out.append(float(v))
     return out[0], out[1]
+
+
+TANK_PATH = "/rest/garage/UIScreen/RepairAndRefuel"
+
+
+def parse_tank(data: Any) -> float:
+    """Litres the car's tank holds, by the game's refuelling page; 0.0 unknown."""
+    info = data.get("fuelInfo") if isinstance(data, dict) else None
+    litres = _num(info.get("maxFuel"), 0.0) if isinstance(info, dict) else 0.0
+    return litres if 20.0 <= litres <= 250.0 else 0.0
 
 
 def parse_expected_usage(data: Any) -> tuple[float, float]:
@@ -497,6 +509,9 @@ class LmuRestSource(TelemetrySource):
         self._repair_backoff = 2.0
         self.expected_usage = (0.0, 0.0)
         self._usage_at = -1e9
+        self._tank: tuple[Any, float] = (None, 0.0)     # (car, litres)
+        self._tank_at = -1e9
+        self.setup: Optional[RaceSetup] = None      # by the last `read`
         self._had_clock = False
         self._side: Optional[threading.Thread] = None
         # Which page answered slowest since the race log last asked, and how
@@ -652,14 +667,60 @@ class LmuRestSource(TelemetrySource):
         )
 
     def capacity_for(self, car_class: str) -> tuple[float, str]:
-        """(litres, where it came from) for the car we are driving.
-
-        This API serves no tank size at all, so it can only come from the
-        config - but one figure is one car, and a class that matches wins
-        over the single fallback.
-        """
+        """(litres, where it came from) when the game does not say it itself:
+        one figure is one car, so a class that matches wins over the single
+        fallback."""
         return capacity_for_class(car_class, self.tank_capacities,
                                   self.tank_capacity)
+
+    def tank_of(self, me: CarSnapshot) -> float:
+        """Litres in this car's full tank as the game gives them, or 0.0.
+
+        Two cars called LMP2 do not hold the same: 63 L was read at Monza in
+        September 2026 and 75 L at Watkins Glen in December. Taken for 63 every
+        fill in litres was a sixth short. Waited for once a car, because the
+        litres of a whole race rest on it; after that asked every 10 s until
+        it answers, and until the first lap is done, never later: a tank does
+        not change size.
+        """
+        car = (me.slot_id, me.car_class, me.vehicle)
+        now = time.monotonic()
+        if car != self._tank[0]:
+            self._tank, self._tank_at = (car, 0.0), -1e9
+        known = self._tank[1]
+        if now - self._tank_at < 10.0 or (known and me.laps_completed > 0):
+            return known
+        self._tank_at = now
+        try:
+            self._tank = (car, parse_tank(self.get(TANK_PATH)) or known)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+        except Exception:
+            pass
+        return self._tank[1]
+
+    def _setup(self, snap: Snapshot, session: dict) -> Optional[RaceSetup]:
+        """The race about to start, while you have not pressed Drive: the
+        clock stands at nought and the fuel can still be changed."""
+        me = snap.player
+        if (me is None or not snap.session_type.upper().startswith("RACE")
+                or snap.max_laps or snap.session_elapsed > 0
+                or snap.session_end_time <= 0 or me.laps_completed
+                or session.get("inRealtime") is not False):
+            return None
+        litres = limited_by_fuel(me.car_class, snap.virtual_energy,
+                                 me.energy_pct or 0.0)
+        capacity = snap.fuel_capacity if litres else VE_FULL
+        if capacity <= 0:
+            return None
+        return RaceSetup(
+            track_name=snap.track_name, car_class=me.car_class,
+            duration=snap.session_end_time, capacity=capacity,
+            fuel=snap.fuel if litres else snap.virtual_energy or 0.0,
+            expected_fuel=snap.expected_fuel if litres else snap.expected_energy,
+            unit="L" if litres else "%VE",
+            game_pace=max(0.0, me.estimated_lap_time),
+            classes=tuple(sorted({c.car_class for c in snap.cars})))
 
     # Seconds a reading waits for the garage pages. They answer in hundredths,
     # or they hold up the clock and the levels: those must not wait for them.
@@ -809,6 +870,7 @@ class LmuRestSource(TelemetrySource):
     def read(self) -> Optional[Snapshot]:
         if not self.standings_path:
             raise SourceError("source not opened")
+        self.setup = None
         standings = self.get(self.standings_path)
         session: dict = {}
         if self.session_path:
@@ -888,6 +950,13 @@ class LmuRestSource(TelemetrySource):
         me = next((c for c in cars if c.is_player), None)
         capacity, self.capacity_from = self.capacity_for(
             me.car_class if me is not None else "")
+        if me is not None and limited_by_fuel(
+                me.car_class, None if find_key(rows[cars.index(me)],
+                                               self.FIELDS["energy"]) is None
+                else 0.0, 0.0):
+            served = self.tank_of(me)
+            if served:
+                capacity, self.capacity_from = served, "car"
         if me is not None and rows:
             row = rows[cars.index(me)]
 
@@ -905,7 +974,7 @@ class LmuRestSource(TelemetrySource):
                 # remember that this figure is derived, not measured.
                 fuel, fuel_reported = energy * ratio, False
 
-        return Snapshot(
+        snap = Snapshot(
             session_elapsed=elapsed,
             session_end_time=end,
             session_time_remaining=max(0.0, remaining),
@@ -933,6 +1002,8 @@ class LmuRestSource(TelemetrySource):
             cars=cars,
             source="rest",
         )
+        self.setup = self._setup(snap, session)
+        return snap
 
     def validate(self) -> tuple[bool, list[str]]:
         """Check this build actually serves what the strategy needs.

@@ -34,7 +34,7 @@ RUNTIME_ONLY_SOURCES = {"sim"}
 # manufacturer belongs in the user's `tank_capacities`, where a wrong figure
 # is at least their own. A class the game reports a tank for never reaches
 # this table at all.
-TANK_CAPACITY_BY_CLASS = {"LMP2": 63.0, "LMP2_ELMS": 75.0, "LMP3": 100.0}
+TANK_CAPACITY_BY_CLASS = {"LMP2": 75.0, "LMP2_ELMS": 75.0, "LMP3": 100.0}
 
 
 def _match(car_class: str, table: dict) -> tuple[int, float, str]:

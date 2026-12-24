@@ -66,7 +66,7 @@ usd/tracks.py            per-track pit lane time, matched loosely from the repor
 usd/racelog.py           one JSON line per couple of seconds of what each plan was built from
 usd/burns.py             normal burn per track and class: base figures, until the owner's own take over
 usd/weather.py           is the line wet, is it drying, and the lap times of the rest of the race
-usd/startfuel.py         START WITH: the fuel for a RaceRoom race, on its setup screen
+usd/startfuel.py         START WITH: the fuel (or %VE) for the race, before it starts
 usd/learned.py           normal burns, race pace, lane loss per track + tyre-stop time per class, kept between races (learned.json)
 tools/                   build-time only, never imported by the app:
 tools/minipdf.py           a small PDF writer + PNG reader (stdlib, no libraries)
@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1050 tests. UI tests need a display and skip without one.
+tests/                   1063 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -115,13 +115,14 @@ These were each arrived at the hard way. Do not relax them without asking.
      single figure. Keys match as fragments of the reported class, longest
      first. A capacity the game reports (`mFuelCapacity`) beats all of it —
      the one number nobody had to type.
-   - **"The LMP2 tank" is not one number.** `LMP2` is **63 L** (confirmed:
-     the car reported it at Monza); `LMP2_ELMS` is **75 L** and `LMP3` is
-     **100 L**, both believed rather than measured. This shipped for one
-     commit with both LMP2 types at 75 — the regulation figure, asserted in
-     good faith, wrong by a fifth of a tank for one of them. `LMP2` is a
-     fragment of `LMP2_ELMS`, so they only resolve apart because the longer
-     key wins; keep that property if the matcher is ever touched.
+   - **"The LMP2 tank" is not one number.** The car reported 63 L at Monza (Sep
+     2026) and 75 L at Watkins Glen (24 Dec 2026, class `LMP2`, an Oreca). Planned
+     as 63, every fill in litres was a sixth short, so it is READ:
+     `rest.tank_of`, `fuelInfo.maxFuel` of `RepairAndRefuel`, once a car and
+     never after the first lap. The table is the fallback and errs large: a tank
+     taken for too small gives too few litres. Only for cars without VE: what a
+     known tank would switch on for a GT3 (litres "reported", so FUEL LIMITS and
+     SET RATIO off them) has not been tried live.
    - Only add a class to `TANK_CAPACITY_BY_CLASS` when **every** car in it
      carries the same tank, and only on a figure from telemetry or from
      someone reading that exact car's garage screen. Never from a spec sheet
@@ -809,6 +810,13 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   8.12.1 (`model.lap_limit`). The replays start after the reader and never saw it:
   `tests/test_lmu_race.py` drives a race through the game's own pages. Anything
   new that can refuse to plan belongs in there.
+- **Before you press Drive** `gamePhase` is 9 (paused), `currentEventTime` 0,
+  `inRealtime` false (24 Dec 2026). `RaceClock` counts that as formation, or the
+  plan went after 5 s; `rest._setup` makes START WITH of it (`_start_in_lmu`: any
+  leader up to 10% quicker than the grid's fastest class, 15% on the game's burn,
+  half a lap for the start: 99% of 5,000 stored opening laps). The formation lap
+  took 0.9 L and the race 11.8 L for 4 laps, against 2.51 a lap by the game.
+  Raced on it the same day: 17 L asked for, 11.5 L used, 5.6 L left after 4 laps.
 - **Other LMP2s' `fuelFraction` is live** (Watkins Glen, 24 Dec 2026): 19 of 19 cars,
   24% on the grid of a 5-minute race, 3.6% a lap.
 - **127.0.0.1, never "localhost"** (16 Dec 2026). The game listens on IPv4

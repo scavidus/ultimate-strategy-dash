@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.12.2.** What changed in each version:
+**Version 8.13.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -28,7 +28,7 @@ game tells, and what its pit menu asks for:
 | races against the clock | yes | yes, "time + 1 lap" too |
 | races over a number of laps | no | no: the dash says so |
 | obligatory stop, pit window, minimum stop time | not read | yes |
-| fuel to start the race with | no | yes, `START WITH` on the setup screen |
+| fuel to start the race with | `START WITH`, before you press Drive | `START WITH`, on the setup screen |
 | plan on the grid | from the burn of earlier races, a built-in one or the game's estimate | from the burn and lap times of earlier races there |
 | the other cars' fuel | read: the leader's stops are worked out | not given: worked out from your own tank |
 | tyres in the pit menu | read all the time | read once you have asked for the pits |
@@ -75,24 +75,23 @@ margins. The maths never knew which unit it was in.
 ### How big the tank is
 
 RaceRoom reports the car's own tank, so there is nothing to look up. Le Mans
-Ultimate's REST API does not, so there the app knows the tanks of the two
-classes that need one:
+Ultimate gives it on its refuelling page. When that page does not answer, the
+app goes by the class:
 
 | class the game reports | tank | |
 |---|---|---|
-| `LMP2` | **63 L** | confirmed — the car itself reported it |
+| `LMP2` | **75 L** | read from the game in December 2026; 63 L in September |
 | `LMP2_ELMS` | **75 L** | believed, not measured |
 | `LMP3` | **100 L** | believed, not measured |
 
-"The LMP2 tank" is not one number: the two types differ by 12 litres, a fifth
-of a tank. If you race a car in the bottom two rows, check that the console
-(`run.bat --console`) says the right number before trusting a stint. Its `Tank`
-line says which tank the plan was built on:
+The size changes with the car and the game version, so look at the `Tank` line
+of the console (`run.bat --console`) if litres look wrong. It says which tank
+the plan was built on:
 
 | | |
 |---|---|
-| `tank 105 L (car)` | the game reported it: always in RaceRoom |
-| `tank 63 L (LMP2 spec)` | the figure for that class above |
+| `tank 105 L (car)` | the game reported it: normal in both games |
+| `tank 75 L (LMP2 spec)` | the figure for that class above |
 | `tank 75 L (LMP2)` | your own `tank_capacities` entry matched |
 | `tank 75 L (config)` | nothing could say what *this* car holds, so the class-agnostic `tank_capacity` stood in. The app warns you |
 

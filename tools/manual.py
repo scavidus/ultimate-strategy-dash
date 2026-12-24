@@ -108,7 +108,7 @@ GAMES = [
     ("The fill is", "the level to fill TO", "the litres to ADD"),
     ("\"Time + 1 lap\"", "-", "yes"),
     ("Obligatory stop", "not read", "pit window, tyres, minimum time"),
-    ("Fuel at the start", "no", "START WITH, on the setup screen"),
+    ("Fuel at the start", "START WITH, before you press Drive", "START WITH, on the setup screen"),
     ("The leader's stops", "from their own energy", "reasoned from your tank"),
     ("Tyres to change", "from the pit menu", "from the pit menu, once you ask for the pits"),
     ("Repair time", "yes", "not given by the game"),
@@ -233,6 +233,11 @@ def lemans(pdf: Pdf) -> None:
     pdf.bullet("An obligatory stop, its window or a minimum stop time is not "
                "read. Watch those yourself.")
 
+    pdf.bullet("Until you press Drive the dash says START WITH: the whole race "
+               "and any likely extra lap, or a full tank. In litres, or in %VE. "
+               "From your own earlier races there, else from the burn and lap "
+               "time the game gives for your car, with 15% more burn.")
+
     pdf.subheading("The fuel ratio")
     pdf.para(
         "It is not something you set the plan with. It is the fuel the car "
@@ -251,14 +256,13 @@ def lemans(pdf: Pdf) -> None:
         "same maths, same rules, different unit.")
     shot(pdf, "manual-litres.png",
          "Fill to 26 litres, which is 34% of a 75 litre tank.")
-    pdf.para("The game does not give the tank size, so it goes by the class "
-             "name:")
-    pdf.para("LMP2  63 L (confirmed)    LMP2_ELMS  75 L    LMP3  100 L",
+    pdf.para("The tank size is read from the game. When it gives none, the "
+             "class name decides:")
+    pdf.para("LMP2  75 L    LMP2_ELMS  75 L    LMP3  100 L",
              "F2", 9.5, indent=14)
     pdf.para(
-        "The last two are believed rather than measured: check the Tank line "
-        "of the console before trusting a stint. If one is wrong, or the app "
-        "does not know your class, read the figure off the car's garage screen "
+        "The Tank line of the console says (car) when the game gave it. If it "
+        "does not and the size is wrong, or the app does not know your class, read the figure off the car's garage screen "
         "and put it in the config, keyed by any part of the class name:")
     pdf.para('"tank_capacities": {"LMP2 Pro": 70.0}', "F2", 9, indent=14)
     pdf.para("Without a size it plans in PERCENT OF THE TANK, labelled % TANK "

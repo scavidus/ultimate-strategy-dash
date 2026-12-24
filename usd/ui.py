@@ -1003,8 +1003,8 @@ class Overlay(tk.Tk):
                 x = c.bbox(tag)[2] + self._pad(6)
                 small = self.f_title
                 c.create_text(x, caps_top(small, y + cap - self._cap_height(small) / 2),
-                              text="L", font=small, fill=colour, anchor="nw",
-                              tags="unit")
+                              text="L" if view.unit == "L" else "% VE", font=small,
+                              fill=colour, anchor="nw", tags="unit")
             y += cap + gap
 
     def _set_waiting(self, status: str, finish=None) -> None:
