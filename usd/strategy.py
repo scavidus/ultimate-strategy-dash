@@ -879,18 +879,32 @@ def _first_after(now: float, car: CarTiming, zero_hour: float,
     `noise[k-1]` is how late the scatter has made the car by its k-th
     crossing; beyond the list the last one stands.
     """
-    t = now + (1.0 - car.lap_fraction) * car.lap_time
-    stops = [(lap, max(0.0, d + jitter)) for lap, d in delays.items() if d]
-    owed = sum(d for _, d in stops)
+    # Run some hundred thousand times a second by the odds, so written out.
+    lap_time = car.lap_time
+    t = now + (1.0 - car.lap_fraction) * lap_time
+    stops = []
+    owed = 0.0
+    for lap, d in delays.items():
+        if d:
+            d += jitter
+            if d < 0.0:
+                d = 0.0
+            stops.append((lap, d))
+            owed += d
+    known = len(noise)
     k = 1
     while True:
-        at = (t + (k - 1) * car.lap_time
-              + sum(d for lap, d in stops if lap <= k)
-              + (noise[min(k, len(noise)) - 1] if noise else 0.0))
+        spent = 0.0
+        for lap, d in stops:
+            if lap <= k:
+                spent += d
+        at = (t + (k - 1) * lap_time + spent
+              + (noise[(k if k < known else known) - 1] if known else 0.0))
         if at >= zero_hour or k >= _MAX_LAPS:
             return car.laps_done + k, at
         # In strides while that cannot step over it, then lap by lap.
-        k += max(1, int((zero_hour - at - owed) / car.lap_time) - 2)
+        stride = int((zero_hour - at - owed) / lap_time) - 2
+        k += stride if stride > 1 else 1
 
 
 def _ahead(a: tuple[int, float], b: Optional[tuple[int, float]]) -> bool:
@@ -925,7 +939,14 @@ def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
     """A plausible lap time: normal, clipped so one bad draw cannot run away."""
     if sigma <= 0:
         return mean
-    return min(max(rng.gauss(mean, sigma), mean * 0.90), mean * 1.35)
+    lap = rng.gauss(mean, sigma)
+    low, high = mean * 0.90, mean * 1.35
+    return low if lap < low else high if lap > high else lap
+
+
+# The odds worked out last, by everything they were asked with.
+ODDS_KEPT = 8
+_ODDS_KNOWN: dict = {}
 
 
 def lap_count_distribution(
@@ -974,6 +995,19 @@ def lap_count_distribution(
     """
     leader.validate()
     me.validate()
+    # One plan asks the same question more than once: with the stop and
+    # without, flat out and saving. With a fixed seed the answer is the same.
+    asked = None if seed is None else (
+        now, time_remaining, leader, me, sigma_leader, sigma_me,
+        tuple((my_stop_delays or {}).items()), runs, seed, sigma_pit_loss,
+        on_the_clock, tuple(rivals), contest, i_am_leader)
+    if asked in _ODDS_KNOWN:
+        dist, least = _ODDS_KNOWN[asked]
+        if slack is not None:
+            slack.update(least)
+        return dict(dist)
+    if slack is None:
+        slack = {}
     rng = random.Random(seed)
     zero_hour = now + max(time_remaining, 0.0)
     my_stop_delays = my_stop_delays or {}
@@ -998,7 +1032,7 @@ def lap_count_distribution(
         return extra
 
     def stop(delays: dict[int, float], lap: int, jitter: float) -> float:
-        planned = delays.get(lap, 0.0)
+        planned = delays.get(lap) if delays else None
         return max(0.0, planned + jitter) if planned else 0.0
 
     counts: dict[int, int] = {}
@@ -1050,10 +1084,14 @@ def lap_count_distribution(
             lap += 1
             t += _sample_lap(rng, me.lap_time, sigma_me) + stop(my_stop_delays, lap, jitter_me)
         counts[lap] = counts.get(lap, 0) + 1
-        if slack is not None:
-            slack[lap] = min(slack.get(lap, math.inf), t - flag)
+        slack[lap] = min(slack.get(lap, math.inf), t - flag)
 
-    return {laps: n / runs for laps, n in sorted(counts.items())}
+    dist = {laps: n / runs for laps, n in sorted(counts.items())}
+    if asked is not None:
+        while len(_ODDS_KNOWN) >= ODDS_KEPT:
+            _ODDS_KNOWN.pop(next(iter(_ODDS_KNOWN)))
+        _ODDS_KNOWN[asked] = (dict(dist), dict(slack))
+    return dist
 
 
 def laps_at_confidence(dist: dict[int, float], confidence: float) -> int:
@@ -1485,6 +1523,30 @@ def plan_stop(
             f"{leader.pit_stops_remaining}) - press L to set"
         )
 
+    def later_stop_adds_a_lap() -> bool:
+        """Is the count only this low because of a stop a car in front owes?
+
+        When they make it is a guess. One planned before the clock ran out came
+        a lap later: the count stood at 100%, the burn asked for used the spare
+        up, and there was a lap more to do (a simulated 45 minutes at Monza,
+        25 Dec 2026). So each of them without it, and all of them.
+        """
+        if on_the_clock or (i_am_leader and not contest):
+            return False
+        front = (leader, *rivals) if contest else (leader,)
+        owing = [n for n, car in enumerate(front) if car.pit_stops_remaining > 0]
+        for free in ([owing] if len(owing) == 1 else
+                     [owing, *([n] for n in owing)] if owing else []):
+            cars = [replace(car, pit_stops_remaining=0) if n in free else car
+                    for n, car in enumerate(front)]
+            end = _shifted(predict_race_end(
+                now, time_remaining, cars[0], me, my_stop_delays=plan_delays,
+                i_am_leader=i_am_leader, rivals=tuple(cars[1:]),
+                contest=contest), count_shift, me.lap_time)
+            if end.my_laps_remaining > laps_to_flag:
+                return True
+        return False
+
     strategy = _strategy(
         timeline=timeline, delays=plan_delays,
         fuel_now=fuel_now, me=me, s=settings, laps_to_flag=laps_to_flag,
@@ -1612,6 +1674,7 @@ def plan_stop(
         extra_lap_probability=p_extra,
         extra_lap_covered=rec_laps > laps_to_flag and not rec_limited,
         lap_certain=(distribution_available and p_extra <= 0.0
+                     and not later_stop_adds_a_lap()
                      and slack.get(laps_to_flag, 0.0)
                      > 5.0 + SURE_PACE * max(0.0, time_remaining)),
         recommended_limited=rec_limited,

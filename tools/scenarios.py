@@ -45,6 +45,8 @@ from usd.sources.base import TelemetrySource                    # noqa: E402
 RATE, OVERHEAD, TYRES, COST = 2.5, 3.0, 13.0, 0.08
 LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
 M, H = 60, 3600
+# Seconds the opening lap costs, up to this place: 392 real LMU races.
+START = ((1, 5.6), (5, 7.1), (15, 9.9), (99, 14.8))
 ALWAYS = 9e9
 IN_AT, OUT_AT = 0.97, 0.03      # where on the lap the pit lane begins and ends
 
@@ -93,6 +95,8 @@ class World(TelemetrySource):
         for n, c in enumerate(self.cars):
             c.new_lap(self.rng[c.slot])
             c.delay = n * 0.6 + (1 if n else 0)
+            lost = next((s for to, s in START if n < to), START[-1][1])
+            c.noise += max(0.0, lost - c.delay)     # the gap is part of it
         self.lane = resolve_pit_lane(Config(), race["track"], mine["lap"],
                                      0.0).seconds + LANE_OFF
         rows = [r for r in BURNS.get((race["track"], "GT3"), ()) if r[0] == 1]

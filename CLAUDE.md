@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1074 tests. UI tests need a display and skip without one.
+tests/                   1078 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -646,6 +646,15 @@ These were each arrived at the hard way. Do not relax them without asking.
     24 Dec 2026: at most 1% at the line). `aim_burn`, `AIM_LEFT`, mode "aim".
     `StopPlan.lap_certain` is stricter than LAP COUNT SURE (`SURE_PACE`: no extra
     lap even 4% quicker): two real races were SURE at the last stop and wrong.
+34. **The opening lap is never a pace as it stands** (25 Dec 2026):
+    `normal_from_opening` takes off what a start costs by place (392 real races:
+    5.6 s for P1, 14.8 behind P15). Raw, the count was 2+ laps short a quarter of
+    the time all through lap two. No save is called off it either
+    (`Engine._first_lap_pace`): a call stands, and one lap is a coin flip.
+    `lap_certain` also needs the count to hold when a stop a front car still owes
+    comes later (`later_stop_adds_a_lap`): "certain" releases the spare fuel.
+    `_ODDS_KNOWN` keeps the last odds by ALL their inputs: a new argument of
+    `lap_count_distribution` must go into that key.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the

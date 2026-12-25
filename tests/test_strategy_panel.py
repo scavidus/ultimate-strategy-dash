@@ -2160,6 +2160,40 @@ class TestUsingUpWhatIsLeft(unittest.TestCase):
                              p.distribution_available
                              and p.extra_lap_probability <= 0.0)
 
+    def test_odds_asked_for_again_are_the_same_odds(self):
+        from usd import strategy as S
+        def ask(remaining=900.0):
+            slack = {}
+            return S.lap_count_distribution(
+                0.0, remaining, CarTiming(0.4, 94.5, 1, 34.0),
+                CarTiming(0.3, 109.5), 0.7, 0.6, runs=200, seed=3,
+                slack=slack), slack
+        S._ODDS_KNOWN.clear()
+        first = ask()
+        ask()[0].clear()                # yours to change, not the kept one
+        self.assertEqual(ask(), first)
+        self.assertEqual(len(S._ODDS_KNOWN), 1)
+        for n in range(20):
+            ask(1000.0 + 50 * n)
+        self.assertLessEqual(len(S._ODDS_KNOWN), S.ODDS_KEPT)
+        self.assertEqual(ask(), first)
+
+    def test_a_stop_the_leader_still_owes_is_never_certain(self):
+        """Made at the next crossing it brings the flag down there; made a
+        lap later there is a lap more, with the spare fuel used up."""
+        def certain(stops):
+            return plan_stop(
+                now=0.0, time_remaining=20.0,
+                leader=CarTiming(0.9 if stops else 0.6, 100.0, stops, 34.0),
+                me=CarTiming(0.4, 100.0), fuel_now=20.0, settings=SETTINGS,
+                sigma_leader=0.5, sigma_me=0.5, mc_runs=300, seed=3)
+        owing, not_owing = certain(1), certain(0)
+        for p in (owing, not_owing):
+            self.assertEqual(p.laps_to_flag, 1)
+            self.assertEqual(p.extra_lap_probability, 0.0)
+        self.assertFalse(owing.lap_certain)
+        self.assertTrue(not_owing.lap_certain)
+
 
 if __name__ == "__main__":
     unittest.main()

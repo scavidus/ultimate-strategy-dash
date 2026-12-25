@@ -10,6 +10,23 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.13.3 — 2026-12-25
+
+- **The lap count is right sooner.** After one lap the opening lap was taken as
+  your pace and the leader's, and a standing start in the pack is 6 to 13% slower
+  than a normal lap. The count then stood two or three laps short until the next
+  one. What a start costs is now taken off, by place, as measured in 392 real
+  races. In races up to 45 minutes the count was two or more laps short in 26% of
+  that stretch and is now in 2%; when it is wrong it is mostly a lap too many.
+- **No fuel save is called off the opening lap.** A call stands once made, and one
+  lap is too little to make it on. It waits for the second.
+- **The spare fuel is not released too early.** On the last stint AIM FOR lets
+  you use up what is left once the lap count is certain. It was called certain
+  while a car in front still had a stop to make, and that stop coming later than
+  expected can add a lap. Now the count has to hold either way.
+- **Lighter.** The same odds are no longer worked out twice for one plan, which
+  takes half to two thirds off the work. The figures are the same.
+
 ## 8.13.2 — 2026-12-24
 
 From a review of the code itself. Nothing changes in the advice.

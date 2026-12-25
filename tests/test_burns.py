@@ -190,6 +190,17 @@ class TestTheCallIsSteady(unittest.TestCase):
         self.assertFalse(self.plan(59.0, 7100.0).following_save)
         self.assertTrue(self.plan(61.0, 7100.0).following_save)
 
+    def test_no_save_is_called_off_the_opening_lap(self):
+        """It stands once called: a race was saved for a lap that the next
+        lap's pace ruled out (a simulated 44 minutes at Monza, 25 Dec 2026)."""
+        self.engine._first_lap_pace = True
+        for now in (0.0, 61.0, 122.0):
+            self.assertFalse(self.plan(now, 7100.0).following_save)
+        self.assertFalse(self.engine._covering)
+        self.engine._first_lap_pace = False     # the minute starts here
+        self.assertFalse(self.plan(123.0, 7100.0).following_save)
+        self.assertTrue(self.plan(184.0, 7100.0).following_save)
+
     def test_a_flicker_starts_the_minute_again(self):
         self.plan(0.0, 7100.0)
         self.plan(40.0, 9000.0)                 # out of reach: no save

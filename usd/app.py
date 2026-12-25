@@ -342,6 +342,7 @@ class Engine:
         # The lap after the flag a save is asked for, its odds, and if it is.
         self._cover_lap, self._cover_odds, self._cover_at = 0, 0.0, 0.0
         self._covering = False
+        self._first_lap_pace = False    # nothing but opening laps to go by
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
@@ -1276,6 +1277,13 @@ class Engine:
         return plan
 
     def _call_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
+        if self._first_lap_pace:
+            # A call stands once made, and off one lap it was a coin flip: a
+            # whole race saved for a lap that the next one ruled out.
+            self._save_since, self._save_called = None, False
+            self._cover_lap, self._covering = 0, False
+            return plan_fastest(allow_save=False, now=now,
+                                max_save_laps=max_save_laps, **kw)
         called = self._save_called
         limit = max_save_laps
         if limit > 0:
@@ -1315,6 +1323,7 @@ class Engine:
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
 
         self._before_the_first_lap(est, self._last_snapshot)
+        self._first_lap_pace = est.opening_lap_only
 
         # Manual overrides stand in for anything telemetry has not learnt yet.
         # The per-lap override is in whatever unit the car is limited by.

@@ -2,7 +2,7 @@
 import unittest
 
 from usd.estimator import (ConsumptionTracker, Estimator, PaceTracker,
-                               estimate_remaining_stops)
+                           estimate_remaining_stops, normal_from_opening)
 from usd.model import CarSnapshot, Snapshot
 
 TRACK = 5000.0
@@ -28,9 +28,18 @@ class TestPaceTracker(unittest.TestCase):
         t = PaceTracker()
         t.update(car(laps=0))
         t.update(car(laps=1, last=99.0))
-        self.assertAlmostEqual(t.pace, 99.0)
+        self.assertLess(t.pace, 99.0)           # less what a start costs
         t.update(car(laps=2, last=90.0))
         self.assertAlmostEqual(t.pace, 90.0)
+
+    def test_an_opening_lap_costs_more_further_back(self):
+        """Taken as the pace, it left the lap count two or three short."""
+        paces = [normal_from_opening(120.0, place) for place in (1, 4, 10, 30)]
+        self.assertEqual(paces, sorted(paces, reverse=True))
+        self.assertTrue(all(100.0 < p < 116.0 for p in paces), paces)
+        # No place known: the least, and a short lap loses no more than a share.
+        self.assertEqual(normal_from_opening(120.0, 0), paces[0])
+        self.assertGreaterEqual(normal_from_opening(60.0, 30), 51.0)
 
     def test_pit_lap_is_excluded(self):
         t = PaceTracker()
