@@ -1913,10 +1913,12 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
 
 # While a stop can still be made later, an extra lap up to this likely is no
 # reason to plan one. The odds settle as the flag comes near; a stop called
-# early cannot be taken back. From the last laps it can be made on,
-# `stay_out_chance` decides.
+# early cannot be taken back. On the last lap it can be made on, and only then,
+# `stay_out_chance` decides. That began a lap sooner (3) until 25 Dec 2026: 90
+# minutes at Monza ended in a splash, 50 s, for a lap that did not come, with
+# the tank good for one lap more and the leader a second from settling it.
 LATER_CHANCE = 0.35
-LATER_LAPS = 3
+LATER_LAPS = 2
 
 
 def _without_stopping(g: Strategy, kwargs: dict, floor: float,

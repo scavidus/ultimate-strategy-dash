@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1088 tests. UI tests need a display and skip without one.
+tests/                   1089 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -193,8 +193,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
    as NEED TO FINISH / IF EXTRA LAP. **While a stop can still be made
-   `LATER_LAPS` (3) crossings on, the limit is `LATER_CHANCE` (35%)** (16 Dec
-   2026): at Watkins Glen the 5% rule asked for a stop thirty laps early over
+   `LATER_LAPS` (2) crossings on, the limit is `LATER_CHANCE` (35%)** (16 Dec
+   2026; 3 until 25 Dec 2026, which called a splash with a lap in hand): at Watkins Glen the 5% rule asked for a stop thirty laps early over
    a 20% chance, on a race +3 made without one. The goal then names the
    fallback lap. Skipping the stop gains its time, which can itself add a
    lap: `_without_stopping` takes the odds from a plan WITHOUT the stop, and

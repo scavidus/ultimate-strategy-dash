@@ -10,6 +10,18 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.18.0 — 2026-12-25
+
+- **Fewer splash & dash stops in the last laps.** A stop only for a possible extra
+  lap is now called on the last lap you can still make it on. It was called a
+  lap sooner, while the leader could still settle it: in a simulated 90 minutes at
+  Monza that cost 50 s for a lap that never came. Until that last lap the dash
+  shows NO STOP and names the lap to pit on if the extra lap comes.
+- **EXTRA LAP: PIT LAP names the right lap.** It was never later than the lap
+  before the flag, also when the tank holds one more.
+- An extra lap with a chance over 5% is still always covered. No simulated race
+  ran dry, also when the extra lap was forced after the dash had waited.
+
 ## 8.17.0 — 2026-12-25
 
 - **Correction: AI cars do not lose 10 s more at a stop**, as 8.15.0 said. Human

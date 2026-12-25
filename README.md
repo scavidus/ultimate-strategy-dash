@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.17.0.** What changed in each version:
+**Version 8.18.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -332,8 +332,8 @@ already reaches the likely flag and the chance is 5% or less (the same
 `split_threshold`), the goal is `NO STOP - TO THE FLAG`: a stop costs half a minute.
 If the lap comes after all you have to save fuel, so the card shows what it
 would take (`IF EXTRA LAP`) and the laps left turn yellow. Above 5% the lap
-has to be covered, by saving a little or with a stop — **but only once the
-last chance to stop is near** (two laps of fuel left). Until then, up to 35%,
+has to be covered, by saving a little or with a stop — **but only on the last
+lap you can still stop on**. Until then, up to 35%,
 the goal stays `NO STOP`, with the fallback under it: `EXTRA LAP: PIT LAP 35`.
 The odds settle as the flag comes near, and a stop can still be made then.
 The exception is a lap that a little saving would reach: when that costs less

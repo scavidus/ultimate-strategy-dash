@@ -252,8 +252,10 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
                        f"lap {lap_number(est, plan.laps_to_flag)}"))
         if (plan.extra_lap_probability > 0.05 and plan.laps_to_flag > 1
                 and plan.laps_of_fuel < plan.laps_to_flag + 1 - est.my_fraction):
-            # No stop for a lap that may never come, but where it would be.
-            last = min(plan.latest_possible_stop, plan.laps_to_flag - 1)
+            # No stop for a lap that may never come, but where it would be: the
+            # end of the likely last lap, if the tank holds it. The plan waits
+            # until then too (`LATER_LAPS`), and the note must not say sooner.
+            last = min(plan.latest_possible_stop, plan.laps_to_flag)
             most = "  -  ".join(filter(None, (
                 most, f"extra lap: pit lap {lap_number(est, last)}")))
         if burn_too_high(plan, est):

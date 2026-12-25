@@ -261,22 +261,34 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
         from tests.test_strategy_panel import estimate
         goal = goal_view(p, estimate(laps_done=5))
         self.assertEqual(goal.lap, "lap 36")
-        self.assertIn("extra lap: pit lap 35", goal.note)
+        # At the end of the likely last lap, not a lap sooner: the tank holds it.
+        self.assertEqual(p.latest_possible_stop, 31)
+        self.assertIn("extra lap: pit lap 36", goal.note)
 
-    def test_at_the_last_chance_to_stop_it_is_covered(self):
+    def no_stops(self, fuel):
+        """The odds of a lap more, in every race here planned without a stop."""
         from usd.strategy import plan_fastest
-        seen = 0
+        odds = []
         for tenths in range(600, 2200, 10):
             p = plan_fastest(
-                now=0.0, time_remaining=tenths / 10.0, fuel_now=5.9,
+                now=0.0, time_remaining=tenths / 10.0, fuel_now=fuel,
                 leader=CarTiming(0.04, 95.4), me=CarTiming(0.1, 110.2),
                 settings=replace(SETTINGS, fuel_per_lap=2.80), seed=1,
                 sigma_leader=1.5, sigma_me=1.5, mc_runs=200,
                 stay_out_chance=0.05, max_save_laps=3.0)
             if p.strategy.stops_left == 0 and p.laps_to_reach == p.laps_to_flag:
-                seen += 1
-                self.assertLessEqual(p.extra_lap_probability, 0.05)
-        self.assertGreater(seen, 0)
+                odds.append(p.extra_lap_probability)
+        self.assertTrue(odds)
+        return odds
+
+    def test_on_the_last_lap_you_can_stop_on_it_is_covered(self):
+        self.assertLessEqual(max(self.no_stops(4.2)), 0.05)
+
+    def test_with_a_lap_more_in_the_tank_it_waits(self):
+        # Two crossings on: the stop can be made a lap from now as well.
+        odds = self.no_stops(5.9)
+        self.assertGreater(max(odds), 0.05)
+        self.assertLessEqual(max(odds), 0.35)
 
     def test_the_ratio_does_not_bend_a_known_burn(self):
         for ratio in (0.97, 0.98, 0.99):
