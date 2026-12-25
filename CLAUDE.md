@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1091 tests. UI tests need a display and skip without one.
+tests/                   1092 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes

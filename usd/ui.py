@@ -417,7 +417,9 @@ ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dash.ico")
 # PUSH, HOLD and SAVE on the timeline: this stint, and the next.
 STINT_COLOURS = {"push": (FG, DIM), "hold": (RISKY, RISKY), "save": (STRAT, STRAT)}
 # What stands at the ends of the bar at the bottom.
-BAR_NAMES = ("\u22121 LAP", "+1 LAP")
+# An en dash: the font has no minus sign (U+2212), and the one Windows puts in
+# its place is wider than the plus, so the two ends were not alike.
+BAR_NAMES = ("\u20131 LAP", "+1 LAP")
 
 
 def caps(text: str) -> str:

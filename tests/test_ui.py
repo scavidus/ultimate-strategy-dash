@@ -442,6 +442,17 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertFalse(hasattr(self.app, "tile_earlier"))
         self.assertFalse(hasattr(self.app, "lbl_margin"))
 
+    def test_the_names_at_the_bars_ends_mirror_each_other(self):
+        """As far from the bar, and from the window's edge, on both sides."""
+        self.app._render(self.live())
+        self.app.update()
+        c = self.app.canvas
+        a0, _, a1, _ = c.bbox("minus")
+        b0, _, b1, _ = c.bbox("plus")
+        w = c.winfo_width()
+        self.assertAlmostEqual(a0, w - b1, delta=2)
+        self.assertAlmostEqual(a1, w - b0, delta=2)
+
     def test_no_stop_left_shows_the_laps_in_the_tank(self):
         self.app._render(self.live(fuel=90.0))
         self.app.update()

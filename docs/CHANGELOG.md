@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.18.2 — 2026-12-25
+
+- **-1 LAP and +1 LAP at the ends of the bar are now even.** The minus sign was wider
+  than the plus, which left more room beside +1 LAP. The bar and the timeline over it
+  are a few pixels longer at both ends.
+
 ## 8.18.1 — 2026-12-25
 
 - **Le Mans Ultimate: the chance of an extra lap is right in the rain.** On a wet track
