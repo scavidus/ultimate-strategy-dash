@@ -21,7 +21,8 @@ from .racelog import RaceLog
 from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
-                       cover_price, lowest_burn, plan_fastest, stint_calls, aim_burn)
+                       cover_price, drift_for, lowest_burn, plan_fastest, stint_calls,
+                       aim_burn)
 from .tracks import (COLD_OUT_LAP, PIT_LANE_LENGTH_M, class_lane, cold_tyres,
                      lmu_stop_loss, match_track, net_lane_loss)
 from .weather import SHOWER, pace_ahead
@@ -1567,7 +1568,9 @@ class Engine:
                                or cfg.pit_loss_uncertainty <= 0 else
                                max(cfg.pit_loss_uncertainty,
                                    cfg.pit_loss_uncertainty_unknown)),
-            normal_per_lap=normal, pace_drift=True,
+            normal_per_lap=normal,
+            # On a drying line the rest is planned dry already.
+            pace_drift=drift_for(est.time_remaining, est.wet and not est.drying),
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace * ahead,
                        laps_done=est.my_laps_completed)

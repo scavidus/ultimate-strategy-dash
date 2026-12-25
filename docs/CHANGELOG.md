@@ -10,6 +10,17 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.18.1 — 2026-12-25
+
+- **Le Mans Ultimate: the chance of an extra lap is right in the rain.** On a wet track
+  everybody usually gets quicker towards the end, which can add a lap. The dash used
+  its figures for the dry: in 75 drives in real rain races "under 2%" came true 18% of
+  the time. With figures measured in the rain it is 1%. In the wet you will see EXTRA
+  LAP POSSIBLE and "27 OR 28" more often, LAP COUNT SURE later, and now and then a last
+  fill 3 to 5% higher.
+- Nothing changes in the dry, where the odds were checked and are right, or in
+  RaceRoom, which does not say how wet it is.
+
 ## 8.18.0 — 2026-12-25
 
 - **Fewer splash & dash stops in the last laps.** A stop only for a possible extra

@@ -310,6 +310,19 @@ class TestWholeRaces(unittest.TestCase):
         self.assertEqual(out["stops"], 1, out)
         self.assertLess(out["vs_flat"], 10.0)
 
+    def test_the_odds_go_over_to_the_wet_figures_with_the_rain(self):
+        from unittest import mock
+        from usd import app
+        asked = []
+
+        def note(remaining, wet, real=app.drift_for):
+            asked.append((remaining, wet))
+            return real(remaining, wet)
+        with mock.patch.object(app, "drift_for", note):
+            self.drive("W01")                       # an hour, rain from 20'
+        self.assertFalse(any(wet for left, wet in asked if left > 41 * 60))
+        self.assertTrue(all(wet for left, wet in asked if 0 < left < 35 * 60))
+
     def test_a_race_that_fits_the_tank_is_not_saved_in(self):
         out = self.drive("N01")
         self.assertEqual((out["stops"], out["saving"]), (0, 0.0))

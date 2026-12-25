@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.18.0.** What changed in each version:
+**Version 8.18.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -370,7 +370,8 @@ dry laps apart. When it turns, the plan goes over to the other lap times and
 burn: yours if you have driven them, else worked out from the cars that have. On
 a drying track the rest of the race is planned dry, so a fill made then is enough
 for dry laps. In a race that has been dry for the most part, rain is planned to
-last half an hour. When to change tyres is up to you.
+last half an hour. A wet track usually gets quicker, so an extra lap is more often
+possible there than in the dry. When to change tyres is up to you.
 
 **RaceRoom** does not say how wet it is, so nothing changes by itself there.
 

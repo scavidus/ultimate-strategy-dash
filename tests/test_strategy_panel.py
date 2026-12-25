@@ -2191,7 +2191,7 @@ class TestUsingUpWhatIsLeft(unittest.TestCase):
     def test_a_pace_that_is_off_does_not_average_out(self):
         """Lap-by-lap scatter all but vanishes over thirty laps; the pace of a
         stint does not (223 dry races, 25 Dec 2026)."""
-        from usd.strategy import lap_count_distribution, pace_drift
+        from usd.strategy import Drift, lap_count_distribution, pace_drift
         self.assertLess(pace_drift(-1.0), 1.0)
         self.assertGreater(pace_drift(1.0) - 1.0, 1.0 - pace_drift(-1.0))
         self.assertEqual(pace_drift(9.0), pace_drift(1.64))      # bounded
@@ -2201,8 +2201,29 @@ class TestUsingUpWhatIsLeft(unittest.TestCase):
                     leader=CarTiming(0.0, 100.0), me=CarTiming(0.92, 100.0))
         likely = max(lap_count_distribution(**args).items(), key=lambda x: x[1])
         self.assertGreater(likely[1], 0.98)
-        drifting = lap_count_distribution(drift=True, **args)
+        drifting = lap_count_distribution(drift=Drift(), **args)
         self.assertLess(drifting[likely[0]], 0.95)
+
+    def test_a_wet_track_may_still_get_quicker(self):
+        """In the rain the pace grows, for you and the leader alike, and the
+        more so the longer there is to go (20 races, 25 Dec 2026)."""
+        from usd.strategy import (Drift, drift_for, lap_count_distribution,
+                                  pace_drift)
+        self.assertEqual(drift_for(3000.0, False), Drift())
+        soon, late = drift_for(3000.0, True), drift_for(600.0, True)
+        for z in (-2.0, -1.0, 0.0):
+            self.assertLess(pace_drift(z, soon.table), pace_drift(z, late.table))
+            self.assertLess(pace_drift(z, late.table), pace_drift(z))
+        self.assertGreater(late.shared, Drift().shared)
+        # You cross 60 s after the flag, thirty laps on: certain in the dry.
+        args = dict(now=0.0, time_remaining=2990.0, sigma_leader=0.3,
+                    sigma_me=0.3, runs=1500, seed=1,
+                    leader=CarTiming(0.0, 100.0), me=CarTiming(0.4, 100.0))
+        dry = lap_count_distribution(drift=Drift(), **args)
+        wet = lap_count_distribution(drift=soon, **args)
+        likely = max(dry, key=dry.get)
+        more = lambda d: sum(p for n, p in d.items() if n > likely)
+        self.assertGreater(more(wet), more(dry) + 0.05)
 
     def test_odds_asked_for_again_are_the_same_odds(self):
         from usd import strategy as S

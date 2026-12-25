@@ -279,9 +279,9 @@ class FuelSettings:
     # does. Zero means "trust the figure exactly", which the pure maths
     # defaults to and the app never does.
     pit_loss_sigma: float = 0.0
-    # Let the odds carry a pace that is off all the way (`PACE_DRIFT`). Off in
+    # Let the odds carry a pace that is off all the way (`Drift`). Off in
     # the pure maths, on in the app.
-    pace_drift: bool = False
+    pace_drift: Optional[Drift] = None
 
     @property
     def finish_reserve(self) -> float:
@@ -971,14 +971,43 @@ PACE_DRIFT = ((-2.33, -1.7), (-1.64, -0.85), (-1.0, -0.35), (0.0, 0.25),
 DRIFT_SHARED = 0.25
 
 
-def pace_drift(z: float) -> float:
+# The same in the wet, where it does grow with the time left: the line gets
+# quicker. From 20 drives in real rain races (25 Dec 2026), against the pace planned
+# with. On the dry figures "under 2%" came true 18% of the time in the rain.
+WET_DRIFT_SOON = ((-2.33, -3.3), (-1.64, -2.5), (-1.0, -1.7), (0.0, -0.5),
+                  (1.0, 0.4), (1.64, 1.5))
+WET_DRIFT_LONG = ((-2.33, -8.5), (-1.64, -6.0), (-1.0, -4.7), (0.0, -2.0),
+                  (1.0, 0.6), (1.64, 2.7))
+WET_SOON, WET_LONG = 20 * 60.0, 40 * 60.0       # seconds left for each
+# One track for everybody: you and the leader quicken together (0.57 to 0.90).
+WET_DRIFT_SHARED = 0.8
+
+
+@dataclass(frozen=True)
+class Drift:
+    """How far the pace may be off, all the way to the flag."""
+    table: tuple = PACE_DRIFT
+    shared: float = DRIFT_SHARED
+
+
+def drift_for(remaining: float, wet: bool) -> Drift:
+    if not wet:
+        return Drift()
+    part = min(1.0, max(0.0, (remaining - WET_SOON) / (WET_LONG - WET_SOON)))
+    # In steps, so the odds do not change with every second on the clock.
+    part = round(part * 10) / 10
+    return Drift(tuple((z, a + (b - a) * part) for (z, a), (_, b)
+                       in zip(WET_DRIFT_SOON, WET_DRIFT_LONG)), WET_DRIFT_SHARED)
+
+
+def pace_drift(z: float, table: tuple = PACE_DRIFT) -> float:
     """The factor on a lap time for a race `z` sigmas from the usual one."""
-    if z <= PACE_DRIFT[0][0]:
-        return 1.0 + PACE_DRIFT[0][1] / 100.0
-    for (z0, a), (z1, b) in zip(PACE_DRIFT, PACE_DRIFT[1:]):
+    if z <= table[0][0]:
+        return 1.0 + table[0][1] / 100.0
+    for (z0, a), (z1, b) in zip(table, table[1:]):
         if z <= z1:
             return 1.0 + (a + (b - a) * (z - z0) / (z1 - z0)) / 100.0
-    return 1.0 + PACE_DRIFT[-1][1] / 100.0
+    return 1.0 + table[-1][1] / 100.0
 
 
 # The odds worked out last, by everything they were asked with.
@@ -1002,7 +1031,7 @@ def lap_count_distribution(
     contest: bool = False,
     i_am_leader: bool = False,
     slack: Optional[dict[int, float]] = None,
-    drift: bool = False,
+    drift: Optional[Drift] = None,
 ) -> dict[int, float]:
     """P(you have to complete N more laps), over everything that is uncertain.
 
@@ -1021,7 +1050,7 @@ def lap_count_distribution(
       lands on the other side of your crossing in a good share of those;
     - their tyres, which cannot be seen: changed in half the runs;
     - with `drift`, the pace itself, yours and that of the front: it is off by
-      the same share on every lap to come (`PACE_DRIFT`).
+      the same share on every lap to come (`Drift`).
 
     With `contest` the flag goes to whoever leads at the end of each run
     (`predict_race_end`). The lap-time scatter is then shared by the cars at
@@ -1089,9 +1118,9 @@ def lap_count_distribution(
         pace, my_pace = leader.lap_time, me.lap_time
         if drift:
             z = rng.gauss(0.0, 1.0)
-            pace *= pace_drift(z)
-            my_pace *= pace_drift(DRIFT_SHARED * z + math.sqrt(
-                1.0 - DRIFT_SHARED ** 2) * rng.gauss(0.0, 1.0))
+            pace *= pace_drift(z, drift.table)
+            my_pace *= pace_drift(drift.shared * z + math.sqrt(
+                1.0 - drift.shared ** 2) * rng.gauss(0.0, 1.0), drift.table)
         part = 1.0 - leader.lap_fraction
         driven = part * _sample_lap(rng, pace, sigma_leader)
         late = driven - part * leader.lap_time

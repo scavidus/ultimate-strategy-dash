@@ -228,8 +228,9 @@ def lemans(pdf: Pdf) -> None:
     pdf.bullet("Rain is in the plan: wet and dry laps are kept apart, lap time "
                "and burn both. On a drying track the rest is planned dry, so "
                "the fill is enough for dry laps. In a race that has been mostly "
-               "dry, rain is planned to last half an hour. When to change tyres "
-               "is up to you.")
+               "dry, rain is planned to last half an hour. A wet track usually "
+               "gets quicker, so an extra lap is more often possible there "
+               "than in the dry. When to change tyres is up to you.")
     pdf.bullet("An obligatory stop, its window or a minimum stop time is not "
                "read. Watch those yourself.")
 

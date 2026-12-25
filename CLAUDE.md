@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1089 tests. UI tests need a display and skip without one.
+tests/                   1091 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -661,8 +661,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     `PACE_DRIFT`, `FuelSettings.pace_drift`, off in the pure maths, on in the app.
     Scatter drawn lap by lap averages out over a stint; real pace does not: 3 or 48
     laps on, it strays by the same share. Without it "0.5 to 2%" came true 15% of
-    the time in the replays, with it 6%. Check odds against what happened
-    (`replay.py`, `pred`), not only fills.
+    the time in the replays, with it 2.0% in the dry (361 drives). Check odds against what
+    happened (`replay.py`, `pred`), not only fills, and only where
+    `distribution_available`: counting the rest too gave a false "6-8%".
+    **The wet has its own table** (8.18.1, `drift_for`): a wet track quickens, 2% at the
+    median and up to 9% with over 20 minutes to go, you and the leader together. On the
+    dry one "under 2%" came true 18% of the time there; now 1%, also with the table
+    from one half of the races on the other. Not on a drying line: planned dry already.
     **A leader who is short saves rather than stops** (`saves_it_home`): by the
     share of the burn to be saved, 0-2% 90%, 9% half, over 15% none. It was a coin
     flip within 0.6 laps and a certain stop beyond. Owing one stop only, and not
