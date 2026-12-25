@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.14.0.** What changed in each version:
+**Version 8.15.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -220,7 +220,7 @@ your class, the overall one under it. No cup for practice or qualifying.
   before 6.0.0, every lap you saved moved the target further away, until it
   was out of reach. A save has to stand for a minute before it is called,
   and is dropped at once when it goes out of reach.
-- **It asks only when it clearly pays**: 15 seconds won, even if saving costs a
+- **It asks only when it clearly pays**: 12 seconds won, even if saving costs a
   quarter more than `fuel_save_cost` says, and no more than three stops left
   after it. Further from the flag a yellow, rain or a repair undoes it: just drive.
 - **Your normal burn** is what that is counted from, and the dash works it
@@ -619,7 +619,7 @@ run.bat --write-config
 | `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
 | `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default 2.0; your stops refine it (RaceRoom's crew does about 4.4) |
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
-| `refuel_overhead` | Fixed crew seconds on any stop that takes energy. Default 3.0 |
+| `refuel_overhead` | Fixed crew seconds on any stop that takes energy. `null` (default): 0.5 in Le Mans Ultimate, 3 in RaceRoom |
 | `pit_lane_energy` | %VE used crawling through the lane |
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
@@ -689,20 +689,25 @@ at 100% scaling, which leaves it the right size and blurry.
 
 The time a stop costs is the service plus the lane — slowing to the limit,
 crawling its length, getting back up to speed — and the lane is a property of
-the circuit. `usd/tracks.py` knows it for Sebring, Spa, Le Mans, Imola,
-Sao Paulo, Fuji, Bahrain and Portimao, worked out from the lane length at a
-60 km/h limit plus 6.6 s to slow and 8.8 s to accelerate: 36 s at Spa, 51 s at
-Le Mans. The track is recognised from the name the game reports, however it
-is spelled; the title bar shows the figure in force (`PITLANE 36s`) and the
-console where it came from (`Pit lane 36s Spa-Francorchamps`).
+the circuit.
+
+**In Le Mans Ultimate it is measured** for 20 layouts, from the stops of human
+GT3 drivers in 699 of the game's result files: 30 s at Le Mans, 21 at Spa, 49 on
+Spa's endurance layout. A Hypercar loses about 2 s more. AI cars lose about 10 s
+more, and the game does not say who is one, so other cars are given 5 s more and
+as much doubt. Four of the layouts rest on a single race.
+
+Elsewhere, and in RaceRoom, `usd/tracks.py` has the lane's length for Sebring,
+Spa, Le Mans, Imola, Sao Paulo, Fuji, Bahrain and Portimao, at a 60 km/h limit
+plus 6.6 s to slow and 8.8 s to accelerate. The title bar shows the figure in
+force (`PITLANE 20s`) and the console where it came from.
 
 **Your own stops beat the table.** Each stop is timed from the line before
 it to the line after it, against the same laps at your pace, less the time
 standing still: what is left is the lane, as you drive it. The figure is
 remembered per track between races (`learned.json`, next to the config), and
 from your first stop at a track it is the one in force — `PITLANE 29s` on
-screen, `29s measured x2` in the console. At Watkins Glen, which the table does not know, every stop was being
-charged 45 s for a lane that cost 29-30. It works whichever side of the box
+screen, `29s measured x2` in the console. It works whichever side of the box
 the line is on. If the lap into the pits was slow before you reached the pit
 entry — a pause, a spin, crawling while you set up the stop — the clock starts
 at the pit entry instead, so the stop is still measured; only the braking
@@ -715,7 +720,7 @@ measures it. The odds then allow for more doubt about the lane
 (`pit_loss_uncertainty_unknown`). Adding the lane length under `pit_lane_lengths`, keyed by any
 fragment of the reported name, fixes it from the start.
 
-The table holds the time *spent* in the lane; what goes into the plan is the
+The table of lengths gives the time *spent* in the lane; what goes into the plan is the
 time **lost**, which is a few seconds less because the lane replaces a stretch
 of circuit you would have driven anyway — about 7s of the 36 at Spa. The
 difference matters in the direction that hurts: charging the full figure puts
@@ -1024,8 +1029,9 @@ In both games:
 - It does not know what damage costs you a lap, or about penalties and safety
   cars.
 - The pit lane time comes from your own stops once you have made one at a track.
-  Before that it is worked out from the lane's length, or a general figure on a
-  track the app does not know.
+  Before that it is what other drivers lost there (Le Mans Ultimate, 20 layouts),
+  worked out from the lane's length, or a general figure on a track the app does
+  not know.
 
 In Le Mans Ultimate:
 

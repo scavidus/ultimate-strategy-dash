@@ -41,8 +41,10 @@ from usd.config import Config                                   # noqa: E402
 from usd.model import CarSnapshot, Snapshot                     # noqa: E402
 from usd.render import burn_target                              # noqa: E402
 from usd.sources.base import TelemetrySource                    # noqa: E402
+from usd.tracks import lmu_stop_loss                            # noqa: E402
 
-RATE, OVERHEAD, TYRES, COST = 2.5, 3.0, 13.0, 0.08
+RATE, TYRES, COST = 2.5, 13.0, 0.08
+AI_LANE = 10.0
 LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
 M, H = 60, 3600
 # Seconds the opening lap costs, up to this place: 392 real LMU races.
@@ -102,8 +104,15 @@ class World(TelemetrySource):
             c.delay = n * 0.6 + (1 if n else 0)
             lost = next((s for to, s in START if n < to), START[-1][1])
             c.noise += max(0.0, lost - c.delay)     # the gap is part of it
-        self.lane = resolve_pit_lane(Config(), race["track"], mine["lap"],
-                                     0.0).seconds + LANE_OFF
+        # What a stop really costs, whatever the dash makes of it. In half the
+        # LMU races the others are AI, and those lose more at a stop.
+        stop = None if race.get("raceroom") else lmu_stop_loss(race["track"])
+        self.crew = 0.5 if not race.get("raceroom") else 3.0
+        self.lane = (stop - self.crew if stop is not None else
+                     resolve_pit_lane(Config(), race["track"], mine["lap"],
+                                      0.0).seconds) + LANE_OFF
+        self.ai = AI_LANE if not race.get("raceroom") and (
+            sum(map(ord, race["name"])) + seed) % 2 else 0.0
         rows = [r for r in BURNS.get((race["track"], "GT3"), ()) if r[0] == 1]
         self.ratio = rows[0][1] / rows[0][2] if rows else 0.85
         self.flag = self.pitted = False
@@ -186,8 +195,8 @@ class World(TelemetrySource):
             c.lap_normal += normal * (1 - IN_AT) * dt / way_in
             if c.timer <= 0:
                 c.phase, c.at = "box", 1.0
-                c.before = OVERHEAD / 2
-                c.after = OVERHEAD / 2 + (TYRES if c.tyres else 0) + c.repair
+                c.before = self.crew / 2
+                c.after = self.crew / 2 + (0.0 if c.me else self.ai) + (TYRES if c.tyres else 0) + c.repair
                 self._line(c, self.t)
                 c.at = 0.005
         elif c.phase == "box":
@@ -201,7 +210,7 @@ class World(TelemetrySource):
             else:
                 c.phase, c.timer = "out", way_out
                 c.stops, c.repair = c.stops + 1, 0.0
-                c.lost += self.lane + OVERHEAD + (TYRES if c.tyres else 0)
+                c.lost += self.lane + self.crew + (TYRES if c.tyres else 0)
         else:
             c.timer -= dt
             c.at = OUT_AT - (OUT_AT - 0.005) * max(0.0, c.timer) / way_out
@@ -339,7 +348,7 @@ def drive(race: dict, seed: int = 0, every: float = 0.0, miss: float = 0.997,
         level -= burn
     if race.get("window"):
         fewest = max(1, fewest)
-    flat = (fewest * (world.lane + OVERHEAD + tyres)
+    flat = (fewest * (world.lane + world.crew + tyres)
             + max(0.0, sum(me.normal) - start) / RATE)
     cost = me.lost + me.added / RATE + me.saving
     return dict(name=race["name"], seed=seed, laps=me.laps, stops=me.stops,

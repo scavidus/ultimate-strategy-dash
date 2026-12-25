@@ -127,7 +127,8 @@ class Config:
     # Community baseline: about 0.4 s to take on 1% of VE, so a full 100% fill
     # is roughly 40 s of flow. Your own stops refine this as they are seen.
     refuel_seconds_per_percent: float = 0.40
-    refuel_overhead: float = 3.0      # crew seconds either side of the fill
+    # Crew seconds either side of the fill. null = by game: `crew_seconds`.
+    refuel_overhead: Optional[float] = None
     pit_lane_energy: float = 0.3      # %VE used crawling through the lane
     # Seconds in the lane, service excluded. Only the FALLBACK: the app knows
     # the lane time of the tracks in usd/tracks.py and uses that when it

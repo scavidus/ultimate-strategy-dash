@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.15.0 — 2026-12-25
+
+- **Measured pit stop times for 20 Le Mans Ultimate layouts**, from other
+  drivers' real stops. Before the fuel and tyres, a stop at Le Mans costs 30 s
+  where the dash planned 44, Spa 21 instead of 32, and Spa's endurance layout 49
+  instead of 32. Your own stops still come first. RaceRoom keeps its figures.
+- **Every LMU stop was planned with 3 s of crew time that is not there.** It is
+  half a second. A stop planned too long can hide a lap.
+- Other cars' stops in LMU are taken 5 s longer, with more doubt: AI cars lose
+  about 10 s more than human drivers, and the game does not say who is one.
+- Saving fuel to skip a stop is advised from 12 s won, not 15: stops counted as
+  cheaper would otherwise have added one that is not needed.
+- The race log notes the game mode, to find out whether it tells AI races apart.
+
 ## 8.14.0 — 2026-12-25
 
 - **The odds of an extra lap are closer to what happens.** They took it that

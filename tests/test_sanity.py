@@ -178,7 +178,7 @@ class TestTheStopCountdown(unittest.TestCase):
         state, seconds = eng._time_the_stop(r, 4)
         self.assertEqual(state, "before")
         self.assertAlmostEqual(
-            seconds, (r.plan.fill_to - 12.0) / 2.5 + eng.cfg.refuel_overhead
+            seconds, (r.plan.fill_to - 12.0) / 2.5 + 0.5       # LMU's crew
             + eng.cfg.tyre_change_time, places=3)
         r.pit_stop = False
         self.assertEqual(eng._time_the_stop(r, 4), ("", 0.0))

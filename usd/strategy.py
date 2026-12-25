@@ -1940,7 +1940,8 @@ def _without_stopping(g: Strategy, kwargs: dict, floor: float,
 # saving costing this much more than `save_cost` says, which nobody has
 # measured on this car. Over 24 h at Le Mans it asked for 7% all race and
 # lost 25 s by it; over 6 h it won 8 s, or lost 7 at a slightly higher cost.
-SAVE_WINS_BY = 15.0
+# It was 15 with every stop planned some 3 s too dear (25 Dec 2026).
+SAVE_WINS_BY = 12.0
 SAVE_COST_DOUBT = 1.25
 
 

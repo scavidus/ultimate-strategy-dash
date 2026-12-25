@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1080 tests. UI tests need a display and skip without one.
+tests/                   1082 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -665,6 +665,13 @@ These were each arrived at the hard way. Do not relax them without asking.
     share of the burn to be saved, 0-2% 90%, 9% half, over 15% none. It was a coin
     flip within 0.6 laps and a certain stop beyond. Owing one stop only, and not
     once in the pits. The cars in `tools/scenarios.py` do the same.
+36. **LMU's stops are measured** (25 Dec 2026, `tracks.LMU_STOP_LOSS`): human GT3
+    drivers in 699 result files, per LAYOUT by its exact name (Spa 20.7 s, Spa
+    Endurance 48.8), lane and crew in one. Under the owner's own stops, over the
+    table of lengths. Never for RaceRoom. The crew is 0.5 s in LMU, 3 in RaceRoom
+    (`crew_seconds`); 3 in both made every LMU stop too dear, which hides a lap.
+    AI cars lose some 10 s more and nothing says who is AI: another car gets
+    `OTHERS_LANE` 5 +- 5. `clock_raw` now logs `gameMode`, to see if that tells.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the
@@ -953,10 +960,8 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
 
 ## Open items
 
-- **Monza and Watkins Glen have no lane length in `tracks.py`**, and the owner
-  races at both. The lane learner now measures them from the first stop
-  (Watkins Glen: ~29-30 s by hand from the 13 Dec log); never put a guessed
-  length in the table.
+- **Never put a guessed figure in `tracks.py`.** Layouts without a measured stop
+  (Road Atlanta, Silverstone WEC, Fuji) wait for the owner's first one there.
 - `LaneLossLearner` replayed over the 5-s race log reads 34-39 s at Watkins
   Glen, because sampling that coarse under-counts the stationary time. Live,
   at 4 Hz, it should land on ~30 s: confirm against `learned.json` after the

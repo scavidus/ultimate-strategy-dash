@@ -987,7 +987,7 @@ class LmuRestSource(TelemetrySource):
             clock_from=clock_from,
             clock_raw={k: session[k] for k in (
                 "gamePhase", "timeRemainingInGamePhase", "startEventTime",
-                "maxTime") if k in session},
+                "maxTime", "gameMode") if k in session},
             max_laps=lap_limit(find_key(session, sf["max_laps"])),
             track_name=str(find_key(session, sf["track_name"], "") or ""),
             track_length=track_length,

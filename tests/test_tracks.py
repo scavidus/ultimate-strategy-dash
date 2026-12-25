@@ -136,7 +136,8 @@ class TestInTheEngine(unittest.TestCase):
         from usd.app import resolve_pit_lane
         from usd.config import Config
         cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
-        lane = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps")
+        # A lane only the table of lengths knows.
+        lane = resolve_pit_lane(cfg, "Spa-Francorchamps")
         self.assertTrue(lane.known)
         self.assertEqual(lane.basis, "Spa-Francorchamps")
         self.assertAlmostEqual(lane.seconds, 36.4)
@@ -149,7 +150,7 @@ class TestInTheEngine(unittest.TestCase):
         from usd.app import resolve_pit_lane
         from usd.config import Config
         cfg = Config(pit_lane_loss=45.0, leader_pit_loss=50.0)
-        lane = resolve_pit_lane(cfg, "Circuit of the Americas")
+        lane = resolve_pit_lane(cfg, "Nowhere Raceway")
         self.assertFalse(lane.known)
         self.assertEqual(lane.basis, "config")
         self.assertAlmostEqual(lane.seconds, 45.0)
@@ -160,11 +161,42 @@ class TestInTheEngine(unittest.TestCase):
         from usd.config import Config
         from usd.model import Snapshot
         eng = Engine(Config(source="rest", log_races=False))
-        eng._last_snapshot = Snapshot(track_name="Circuit of the Americas")
+        eng._last_snapshot = Snapshot(track_name="Nowhere Raceway")
         r = eng.readout()
-        self.assertTrue(any("pit lane time for 'Circuit of the Americas'" in w
+        self.assertTrue(any("pit lane time for 'Nowhere Raceway'" in w
                             for w in r.warnings), r.warnings)
         self.assertEqual(r.pit_lane_text, "30s config")
+
+    def test_measured_stops_in_le_mans_ultimate(self):
+        from usd.app import OTHERS_LANE, resolve_pit_lane
+        from usd.config import Config
+        cfg = Config()
+        spa = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps", 138.0, 6982.0)
+        endurance = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps Endurance")
+        # Lane and crew together are what was measured; each layout its own.
+        self.assertAlmostEqual(spa.seconds + spa.crew, 20.7)
+        self.assertAlmostEqual(endurance.seconds + endurance.crew, 48.8)
+        self.assertTrue(spa.known)
+        # Another car may be an AI car, which loses more; yours is not.
+        self.assertEqual(spa.others, OTHERS_LANE)
+        # Your own stops and your own config come first.
+        self.assertEqual(resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps",
+                                          measured=(22.0, 1)).seconds, 22.0)
+        cfg.pit_lane_lengths = {"spa": 500}
+        self.assertEqual(resolve_pit_lane(
+            cfg, "Circuit de Spa-Francorchamps").basis, "spa")
+
+    def test_raceroom_does_not_get_those(self):
+        from usd.app import R3E_CREW, resolve_pit_lane
+        from usd.config import Config
+        name = "Autodromo Enzo e Dino Ferrari"
+        lane = resolve_pit_lane(Config(), name, 103.0, 4909.0, lmu=False)
+        self.assertLess(lane.seconds, 30.0)
+        self.assertEqual((lane.crew, lane.others), (R3E_CREW, 0.0))
+        # A figure typed into the config holds in both games.
+        fixed = Config(refuel_overhead=2.0)
+        for lmu in (True, False):
+            self.assertEqual(resolve_pit_lane(fixed, name, lmu=lmu).crew, 2.0)
 
     def test_no_warning_while_the_track_is_not_yet_known(self):
         # Before the first snapshot there is no name to complain about.

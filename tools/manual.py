@@ -410,7 +410,7 @@ def reading_it(pdf: Pdf) -> None:
                "costs 0.4 s a lap), from published lift-and-coast guidance "
                "rather than your car, until you time your own. A save that "
                "removes your last stop reads NO STOP IF YOU SAVE, in blue. "
-               "It has to win 15 seconds even if saving costs a quarter "
+               "It has to win 12 seconds even if saving costs a quarter "
                "more, and leave no more than three stops: further from the "
                "flag, just drive.")
     pdf.bullet("Never more than three laps extra out of a tank "
@@ -718,7 +718,13 @@ def assumptions(pdf: Pdf) -> None:
 
     pdf.subheading("The pit lane")
     pdf.para(
-        "Worked out from the lane's length at the 60 km/h limit, plus 6.6s to "
+        "In Le Mans Ultimate it is measured for 20 layouts, from the stops of "
+        "human GT3 drivers in 699 result files: 30s at Le Mans, 21 at Spa, 49 "
+        "on Spa's endurance layout. A Hypercar loses about 2s more. AI cars "
+        "lose about 10s more and the game does not say who is one, so other "
+        "cars are given 5s more, and as much doubt.")
+    pdf.para(
+        "Elsewhere, and in RaceRoom, it is worked out from the lane's length at the 60 km/h limit, plus 6.6s to "
         "slow down and 8.8s to get back up to speed. The app knows the lengths "
         "for Sebring, Spa, Le Mans, Imola, Sao Paulo, Fuji, Bahrain and "
         "Portimao and matches the track by name, however the game spells it.")
@@ -732,8 +738,7 @@ def assumptions(pdf: Pdf) -> None:
         "less the time standing still; what is left is the lane, as you drive "
         "it. It is remembered per track between races, in learned.json next "
         "to the config, and from your first stop at a track it is the figure "
-        "in force. At Watkins Glen, which the table does not know, every stop "
-        "had been charged 45s for a lane that cost 29-30.")
+        "in force.")
     pdf.para(
         "A track it does not recognise and has never measured falls back to "
         "pit_lane_loss from your config and says so in yellow. Adding the "
@@ -853,7 +858,8 @@ def assumptions(pdf: Pdf) -> None:
 def limits(pdf: Pdf) -> None:
     pdf.heading("Limits worth knowing", 18)
     pdf.bullet("The pit lane time comes from your own stops once you have made "
-               "one at a track. Before that it is worked out from the lane's "
+               "one at a track. Before that it is what other drivers lost there "
+               "(Le Mans Ultimate, 20 layouts), worked out from the lane's "
                "length, or a general figure on a track the app does not know.")
     pdf.bullet("If the leader retires or is passed, the app follows whoever "
                "is P1 now - and it has already been watching the top five, so "

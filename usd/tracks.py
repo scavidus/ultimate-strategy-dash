@@ -40,6 +40,36 @@ PIT_LANE_LENGTH_M: dict[str, float] = {
     "Portimao": 350,
 }
 
+# What a stop costs in Le Mans Ultimate beside the fuelling, tyres and repair, in
+# seconds: the lane and the crew together. Measured (25 Dec 2026): the median
+# of human GT3 drivers' stops without tyres in 699 of the game's result files,
+# line to line against their own laps, less 0.398 s per 1% taken on. By the name
+# the game gives each layout: Spa and Spa Endurance are 28 s apart. A Hypercar
+# loses about 2 s more, an AI car about 10 (`app.OTHERS_LANE`). Not for RaceRoom:
+# its lane at Imola cost 21 s. Fuji is left out: one race, 35 to 49 s.
+LMU_STOP_LOSS: dict[str, float] = {
+    "Circuit de la Sarthe": 30.1,                       # 683 stops
+    "Bahrain International Circuit": 28.6,              # 216
+    "Autodromo Enzo e Dino Ferrari": 33.5,              # 205
+    "Autodromo Nazionale Monza": 29.0,                  # 180
+    "Circuit of the Americas": 24.4,                    # 137
+    "Circuit de Spa-Francorchamps": 20.7,               # 108
+    "Sebring International Raceway": 31.3,              # 87
+    "Paul Ricard - ELMS": 25.5,                         # 86
+    "Algarve International Circuit": 30.6,              # 66
+    "Aut\u00f3dromo Jos\u00e9 Carlos Pace": 25.8,          # 65
+    "Circuit de Spa-Francorchamps Endurance": 48.8,     # 57
+    "Lusail International Circuit": 32.2,               # 39
+    "Silverstone Grand Prix Circuit - ELMS": 23.2,      # 28
+    "Daytona International Speedway Road Course": 40.2, # 20
+    "Watkins Glen International": 27.2,                 # 17
+    "Circuit de Barcelona": 27.1,                       # 10
+    "Grand Prix of Long Beach": 39.4,                   # 9, one race
+    "Bahrain Outer Circuit": 28.0,                      # 7, one race
+    "Bahrain Endurance Circuit": 29.0,                  # 7, one race
+    "WeatherTech Raceway Laguna Seca": 20.6,            # 6, one race
+}
+
 # Fragments that identify each track, however the name is reported. Matched
 # against a normalised (lower-case, letters and digits only) track name.
 ALIASES: dict[str, tuple[str, ...]] = {
@@ -87,6 +117,13 @@ def net_lane_loss(length_m: float, lap_time: float,
         return spent
     on_track = length_m * lap_time / track_length_m
     return max(0.0, spent - on_track)
+
+
+def lmu_stop_loss(track_name: str) -> Optional[float]:
+    """The measured figure for this very layout in Le Mans Ultimate, or None."""
+    key = normalise(track_name)
+    return next((v for k, v in LMU_STOP_LOSS.items() if normalise(k) == key),
+                None) if key else None
 
 
 def match_track(track_name: str,
