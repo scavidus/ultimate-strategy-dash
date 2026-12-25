@@ -44,6 +44,8 @@ class CarTiming:
     # and one measured just past it only a splash.
     other_stops: Optional[int] = None
     other_pit_loss: Optional[float] = None
+    # How likely that other side is: even, unless their fuel says better.
+    other_chance: float = 0.5
     # The chance of one stop more than they need, when their tank is known to
     # reach the flag. Not zero: a car can always start short or be hit.
     needless_stop: float = 0.0
@@ -277,6 +279,9 @@ class FuelSettings:
     # does. Zero means "trust the figure exactly", which the pure maths
     # defaults to and the app never does.
     pit_loss_sigma: float = 0.0
+    # Let the odds carry a pace that is off all the way (`PACE_DRIFT`). Off in
+    # the pure maths, on in the app.
+    pace_drift: bool = False
 
     @property
     def finish_reserve(self) -> float:
@@ -932,7 +937,7 @@ def _other_delays(car: CarTiming, laps: int) -> Optional[dict[int, float]]:
 
 def _other_chance(car: CarTiming) -> float:
     """How often the odds take that other side."""
-    return 0.5 if car.pit_stops_uncertain else car.needless_stop
+    return car.other_chance if car.pit_stops_uncertain else car.needless_stop
 
 
 def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
@@ -942,6 +947,28 @@ def _sample_lap(rng: random.Random, mean: float, sigma: float) -> float:
     lap = rng.gauss(mean, sigma)
     low, high = mean * 0.90, mean * 1.35
     return low if lap < low else high if lap > high else lap
+
+
+# How far the laps still to come stray, on average, from the pace planned with
+# (the median of the last eight), in %: (sigmas out, %). It does not shrink with
+# the laps left, as scatter drawn lap by lap does: 85,000 runs of 3 to 48 laps
+# in 223 dry LMU races (25 Dec 2026) all gave about this. A stint has its own
+# pace, and a slow lap costs more than a quick one gains. Without it "0.5 to 5%"
+# came true one time in nine.
+PACE_DRIFT = ((-2.33, -1.7), (-1.64, -0.85), (-1.0, -0.35), (0.0, 0.25),
+              (1.0, 1.05), (1.64, 2.3))
+# You and the leader drift together only a little (measured: 0.19 to 0.31).
+DRIFT_SHARED = 0.25
+
+
+def pace_drift(z: float) -> float:
+    """The factor on a lap time for a race `z` sigmas from the usual one."""
+    if z <= PACE_DRIFT[0][0]:
+        return 1.0 + PACE_DRIFT[0][1] / 100.0
+    for (z0, a), (z1, b) in zip(PACE_DRIFT, PACE_DRIFT[1:]):
+        if z <= z1:
+            return 1.0 + (a + (b - a) * (z - z0) / (z1 - z0)) / 100.0
+    return 1.0 + PACE_DRIFT[-1][1] / 100.0
 
 
 # The odds worked out last, by everything they were asked with.
@@ -965,6 +992,7 @@ def lap_count_distribution(
     contest: bool = False,
     i_am_leader: bool = False,
     slack: Optional[dict[int, float]] = None,
+    drift: bool = False,
 ) -> dict[int, float]:
     """P(you have to complete N more laps), over everything that is uncertain.
 
@@ -981,7 +1009,9 @@ def lap_count_distribution(
     - when the leader's stop count is a guess (`pit_stops_uncertain`), half
       the runs give them one more. A stop is a quarter of a lap, so the flag
       lands on the other side of your crossing in a good share of those;
-    - their tyres, which cannot be seen: changed in half the runs.
+    - their tyres, which cannot be seen: changed in half the runs;
+    - with `drift`, the pace itself, yours and that of the front: it is off by
+      the same share on every lap to come (`PACE_DRIFT`).
 
     With `contest` the flag goes to whoever leads at the end of each run
     (`predict_race_end`). The lap-time scatter is then shared by the cars at
@@ -1000,7 +1030,7 @@ def lap_count_distribution(
     asked = None if seed is None else (
         now, time_remaining, leader, me, sigma_leader, sigma_me,
         tuple((my_stop_delays or {}).items()), runs, seed, sigma_pit_loss,
-        on_the_clock, tuple(rivals), contest, i_am_leader)
+        on_the_clock, tuple(rivals), contest, i_am_leader, drift)
     if asked in _ODDS_KNOWN:
         dist, least = _ODDS_KNOWN[asked]
         if slack is not None:
@@ -1046,8 +1076,14 @@ def lap_count_distribution(
         jitter_leader += unseen(leader, delays is one_more)
 
         # Leader runs until the first crossing on or after the hour.
+        pace, my_pace = leader.lap_time, me.lap_time
+        if drift:
+            z = rng.gauss(0.0, 1.0)
+            pace *= pace_drift(z)
+            my_pace *= pace_drift(DRIFT_SHARED * z + math.sqrt(
+                1.0 - DRIFT_SHARED ** 2) * rng.gauss(0.0, 1.0))
         part = 1.0 - leader.lap_fraction
-        driven = part * _sample_lap(rng, leader.lap_time, sigma_leader)
+        driven = part * _sample_lap(rng, pace, sigma_leader)
         late = driven - part * leader.lap_time
         noise = [late]
         t = now + driven
@@ -1055,7 +1091,7 @@ def lap_count_distribution(
         t += stop(delays, lap, jitter_leader)
         while t < zero_hour and lap < _MAX_LAPS:
             lap += 1
-            driven = _sample_lap(rng, leader.lap_time, sigma_leader)
+            driven = _sample_lap(rng, pace, sigma_leader)
             late += driven - leader.lap_time
             noise.append(late)
             t += driven + stop(delays, lap, jitter_leader)
@@ -1073,7 +1109,7 @@ def lap_count_distribution(
             leader_finish = best[1] if best is not None else math.inf
 
         # You run until your first crossing on or after that.
-        t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, me.lap_time, sigma_me)
+        t = now + (1.0 - me.lap_fraction) * _sample_lap(rng, my_pace, sigma_me)
         lap = 1
         t += stop(my_stop_delays, lap, jitter_me)
         flag = leader_finish
@@ -1082,7 +1118,7 @@ def lap_count_distribution(
                 flag = zero_hour            # the flag is yours
                 break
             lap += 1
-            t += _sample_lap(rng, me.lap_time, sigma_me) + stop(my_stop_delays, lap, jitter_me)
+            t += _sample_lap(rng, my_pace, sigma_me) + stop(my_stop_delays, lap, jitter_me)
         counts[lap] = counts.get(lap, 0) + 1
         slack[lap] = min(slack.get(lap, math.inf), t - flag)
 
@@ -1270,7 +1306,8 @@ def plan_stop(
                 mc_runs, int(mc_runs * mc_max_laps / count))), seed=seed,
             sigma_pit_loss=settings.pit_loss_sigma,
             on_the_clock=on_the_clock or (i_am_leader and not contest),
-            rivals=rivals, contest=contest, i_am_leader=i_am_leader)
+            rivals=rivals, contest=contest, i_am_leader=i_am_leader,
+            drift=settings.pace_drift)
         if not stopping and sum(
                 p for laps, p in odds.items() if laps > count) > 0.5:
             # The likely lap is the next one: show and plan that.
@@ -1359,7 +1396,7 @@ def plan_stop(
             sigma_pit_loss=settings.pit_loss_sigma,
             on_the_clock=on_the_clock or (i_am_leader and not contest),
             rivals=rivals, contest=contest, i_am_leader=i_am_leader,
-            slack=slack,
+            slack=slack, drift=settings.pace_drift,
         )
     else:
         dist = {}

@@ -40,6 +40,30 @@ LEADER_BURN_LAPS = 5
 # doubt - close enough that a safety car, a lift-and-coast or a tenth of
 # pace either way flips it. Outside it the answer is taken as known.
 STOP_MARGIN_IN_DOUBT = 0.6
+# A leader short of the flag rather saves than stops. How often one stop never
+# came, by the share of their burn they had to save for it: (%, chance). The
+# front five of the dry races in 700 LMU result files (25 Dec 2026), burn over
+# five laps as here; both halves of the races gave the same.
+SAVES_IT_HOME = ((0.0, 0.95), (2.0, 0.86), (5.0, 0.80), (7.0, 0.62), (9.0, 0.48),
+                 (12.5, 0.24), (16.0, 0.0))
+
+
+def saves_it_home(stops: int, margin: float, laps_aboard: float) -> float:
+    """The chance that a car owing one stop never makes it.
+
+    `margin`: laps of energy in hand at the flag, negative when short.
+    Owing more than one, a leader made them all often enough (96%).
+    """
+    laps = laps_aboard - margin
+    if stops != 1 or not -math.inf < margin < 0 or laps <= 0:
+        return 0.0
+    share = -100.0 * margin / laps
+    for (a, p), (b, q) in zip(SAVES_IT_HOME, SAVES_IT_HOME[1:]):
+        if share <= b:
+            return p + (q - p) * (share - a) / (b - a)
+    return 0.0
+
+
 # The shortest gap between two pit visits that is a stint rather than a
 # penalty or a return to the lane straight after a stop.
 MIN_STINT_LAPS = 4
@@ -673,8 +697,13 @@ class Rival:
     spent: float = 0.0        # seconds already lost in the stop being made
 
     @property
+    def laps_aboard(self) -> float:
+        return self.energy / self.per_lap if self.per_lap else 0.0
+
+    @property
     def uncertain(self) -> bool:
-        return abs(self.margin) < STOP_MARGIN_IN_DOUBT
+        return (abs(self.margin) < STOP_MARGIN_IN_DOUBT
+                or saves_it_home(self.stops, self.margin, self.laps_aboard) > 0)
 
 
 @dataclass
@@ -857,6 +886,11 @@ class Estimate:
     rivals: list[Rival] = field(default_factory=list)
 
     @property
+    def leader_laps_aboard(self) -> float:
+        return ((self.leader_energy or 0.0) / self.leader_energy_per_lap
+                if self.leader_energy_per_lap else 0.0)
+
+    @property
     def leader_stops_uncertain(self) -> bool:
         """Should the odds carry one more stop for the leader as a coin flip?
 
@@ -867,7 +901,10 @@ class Estimate:
         if self.i_am_leader or self.leader_stops_basis == "set":
             return False
         if self.leader_stops_basis == "energy":
-            return abs(self.leader_stop_margin_laps) < STOP_MARGIN_IN_DOUBT
+            return (abs(self.leader_stop_margin_laps) < STOP_MARGIN_IN_DOUBT
+                    or saves_it_home(self.leader_stops_estimated,
+                                     self.leader_stop_margin_laps,
+                                     self.leader_laps_aboard) > 0)
         return self.leader_stops_basis == "guess"
     in_pits: bool = False
     my_place: int = 0

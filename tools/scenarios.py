@@ -47,6 +47,9 @@ LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
 M, H = 60, 3600
 # Seconds the opening lap costs, up to this place: 392 real LMU races.
 START = ((1, 5.6), (5, 7.1), (15, 9.9), (99, 14.8))
+# How often a car short of the flag saves its way there instead of stopping, by
+# the share of its burn that takes, in %: the front five of 700 result files.
+SAVERS = ((2, .90), (6, .78), (8, .62), (10, .48), (15, .24))
 ALWAYS = 9e9
 IN_AT, OUT_AT = 0.97, 0.03      # where on the lap the pit lane begins and ends
 
@@ -64,6 +67,7 @@ class Car:
         self.fill, self.tyres, self.repair, self.target = 0.0, False, 0.0, None
         self.aim = False        # the target is to be used up, not kept under
         self.delay, self.noise = 0.0, 0.0
+        self.thrift, self.nerve = 1.0, 1.0      # share of the burn; to save or not
         # What it cost: standing and lane, fuel put in, lap time lost saving.
         self.lost = self.added = self.saving = 0.0
         self.normal, self.lap_normal = [], 0.0      # a lap's burn, not saving
@@ -93,6 +97,7 @@ class World(TelemetrySource):
         self.cars.insert(race.get("grid", len(self.cars)), self.me)
         self.rng = {c.slot: random.Random(seed * 977 + c.slot) for c in self.cars}
         for n, c in enumerate(self.cars):
+            c.nerve = random.Random(seed * 31 + c.slot).random()
             c.new_lap(self.rng[c.slot])
             c.delay = n * 0.6 + (1 if n else 0)
             lost = next((s for to, s in START if n < to), START[-1][1])
@@ -145,7 +150,8 @@ class World(TelemetrySource):
                 continue
             pace, use = self.factors(c, self.t)
             normal = burn = c.burn * use
-            saved = 0.0
+            saved = (1 - c.thrift) * 100
+            burn *= c.thrift
             if c.target and c.aim and c.target > normal:
                 burn = min(c.target * self.miss, normal * HARDEST)
             if c.target and c.target < normal:
@@ -216,7 +222,13 @@ class World(TelemetrySource):
         if not c.me and not c.phase:
             pace, use = self.factors(c, at)
             left = max(0.0, (self.length - at) / c.base / pace) + 1
-            c.coming_in = c.energy < min(1.15, left) * c.burn * use
+            laps = max(1, math.ceil((self.length - at) / c.base / pace))
+            short = 100 * (1 - c.energy * 0.995 / (laps * c.burn * use))
+            c.thrift = 1 - short / 100 if short > 0 and c.nerve < next(
+                (p for to, p in SAVERS if short <= to), 0.0) else 1.0
+            c.coming_in = (c.energy < min(1.15, left) * c.burn * use
+                           and not (c.thrift < 1 and laps * c.burn * use * c.thrift
+                                    <= c.energy))
             for t in self.race.get("all_stop", ()):
                 if t <= at < t + c.base * 1.6 and c.stopped_for != t:
                     c.stopped_for, c.coming_in = t, True

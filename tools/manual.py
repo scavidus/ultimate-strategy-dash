@@ -749,7 +749,8 @@ def assumptions(pdf: Pdf) -> None:
         "margin in laps attached:")
     pdf.bullet("stops 0 energy (+2.4 laps) - they reach the flag on this tank.")
     pdf.bullet("stops 1 energy (-2.8 laps) - they cannot; one more stop.")
-    pdf.bullet("stops 0? energy (+0.3 laps) - too close to call.")
+    pdf.bullet("stops 1? energy (-1.4 laps) - a little short: they may save "
+               "their way there.")
     pdf.bullet("stops 0? guess - nothing to go by.")
     pdf.para(
         "RaceRoom does not give the others' fuel, so there it is reasoned:")
@@ -758,9 +759,12 @@ def assumptions(pdf: Pdf) -> None:
     pdf.bullet("stops 1 obliged - an obligatory stop they have yet to make. "
                "Certain.")
     pdf.para(
-        "Only too close to call and a guess cost you anything: the odds then carry one more "
-        "stop for the leader as a coin flip, which is a quarter of a lap, and "
-        "RISKY is rarely offered. Press l if you can see the answer yourself.")
+        "A leader who is a little short usually saves fuel instead of "
+        "stopping. In 700 LMU race files nearly nine in ten did with 2% of "
+        "their burn to save, half with 9%, and practically none over 15%. The "
+        "odds use those figures. A guess is a coin flip on one more stop, and "
+        "RISKY is then rarely offered. Press l if you can see the answer "
+        "yourself.")
 
     pdf.page_break()
     pdf.subheading("The odds on the lap count")
@@ -771,8 +775,12 @@ def assumptions(pdf: Pdf) -> None:
         "it by more, and they are sampled too:")
     pdf.bullet("Every stop's lane time, drawn around its figure with a 5s "
                "spread. A table entry is not a measurement.")
-    pdf.bullet("The leader's stop count, when it is in doubt: half the "
-               "simulated races take the other answer.")
+    pdf.bullet("The pace itself, yours and the leader's: a whole stint can be "
+               "a bit slower or quicker than the laps before it. In 223 dry LMU "
+               "races that was mostly -0.4 to +1.1%, however many laps were "
+               "left. In RaceRoom the same figures are used, not measured.")
+    pdf.bullet("The leader's stop count, when it is in doubt: by how much they "
+               "would have to save, or half and half when it is a guess.")
     pdf.bullet("The leader's tyres, which nobody can see: changed in half "
                "the simulated races, but always at an obligatory stop. The rest of their stop is worked out "
                "from the fuel they still need.")
@@ -780,8 +788,7 @@ def assumptions(pdf: Pdf) -> None:
                "flag with the stops each still has to make.")
     pdf.para(
         "What it does NOT model: safety cars, traffic, rain that has not come "
-        "yet, a driver "
-        "starting to save, or anyone crashing. For a stop that is not the "
+        "yet, or anyone crashing. For a stop that is not the "
         "last, it waits until about 25 laps from the flag before putting odds "
         "on the lap count, because nothing earlier changes that stop. The "
         "last stop gets its odds however far out it is: at Watkins Glen it "

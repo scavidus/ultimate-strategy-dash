@@ -12,7 +12,7 @@ from .burns import (built_in, expected_burn, game_normal, mixed_burn,
                     normal_burn)
 from .config import Config, default_config_path
 from .energy import DEFAULT_REFUEL_RATE, VE_FULL
-from .estimator import PAUSED, Estimate, Estimator
+from .estimator import PAUSED, Estimate, Estimator, saves_it_home
 from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
 from .model import RaceSetup, Snapshot, ends_on_the_clock
@@ -186,7 +186,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     uncertain: bool, margin: Optional[float],
                     per_lap: Optional[float], spent: float = 0.0,
                     service: Optional[tuple[float, float]] = None,
-                    at_least: float = 0.0) -> CarTiming:
+                    at_least: float = 0.0,
+                    laps_aboard: float = 0.0) -> CarTiming:
     """Another car as the race-end maths wants it, its stops at full length.
 
     Their stop was the lane and five seconds. In the owner's race logs a leader
@@ -197,7 +198,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
     here, all or nothing in the odds. `spent`: seconds of it already gone,
     for a car in the pits now. `service`: what the race obliges them to do at
     that stop, as (seconds, sigma), when that is known, and `at_least` the race's
-    minimum for it, lane and all.
+    minimum for it, lane and all. `laps_aboard`: laps of energy in the car. One
+    a little short rather saves than stops (`saves_it_home`).
     """
     base = dict(lap_fraction=fraction, lap_time=pace, laps_done=laps,
                 pit_stops_remaining=stops, pit_stops_uncertain=uncertain)
@@ -217,10 +219,19 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
     still = lane.seconds + cfg.refuel_overhead
     other = {}
     if measured and uncertain:
-        # On the edge of one stop fewer, or of a splash on top.
-        other = (dict(other_stops=max(0, stops - 1)) if margin < 0 else
-                 dict(other_stops=stops + 1,
-                      other_pit_loss=still + per_lap * seconds_per_percent))
+        # One stop fewer, by the saving it takes - unless they are in for it
+        # now - or, seldom, a splash on top.
+        saves = saves_it_home(stops, margin, laps_aboard)
+        if margin >= 0:
+            other = dict(other_stops=stops + 1, other_chance=NEEDLESS_STOP,
+                         other_pit_loss=still + per_lap * seconds_per_percent)
+        elif spent > 0 or not saves:
+            base["pit_stops_uncertain"] = False
+        elif saves > 0.5:
+            base["pit_stops_remaining"] = stops - 1
+            other = dict(other_stops=stops, other_chance=1.0 - saves)
+        else:
+            other = dict(other_stops=stops - 1, other_chance=saves)
     tyres = max(0.0, cfg.tyre_change_time)
     loss = still + fill * seconds_per_percent + tyres / 2
     return CarTiming(
@@ -1501,7 +1512,7 @@ class Engine:
                                or cfg.pit_loss_uncertainty <= 0 else
                                max(cfg.pit_loss_uncertainty,
                                    cfg.pit_loss_uncertainty_unknown)),
-            normal_per_lap=normal,
+            normal_per_lap=normal, pace_drift=True,
         )
         me = CarTiming(lap_fraction=est.my_fraction, lap_time=my_pace * ahead,
                        laps_done=est.my_laps_completed)
@@ -1517,7 +1528,8 @@ class Engine:
             margin=est.leader_stop_margin_laps, per_lap=est.leader_energy_per_lap,
             spent=est.leader_stop_spent,
             service=self._obliged_service(est, snap),
-            at_least=snap.min_stop if snap is not None else 0.0)
+            at_least=snap.min_stop if snap is not None else 0.0,
+            laps_aboard=est.leader_laps_aboard)
         if (est.leader_stops_basis == "tank" and leader is not me
                 and est.leader_stops_done <= 0):    # one made is one behind them
             leader = replace(leader, needless_stop=NEEDLESS_STOP)
@@ -1530,7 +1542,8 @@ class Engine:
             pace=c.pace * ahead if c.pace else c.pace, laps=c.laps, stops=c.stops, uncertain=c.uncertain,
             margin=c.margin, per_lap=c.per_lap, spent=c.spent,
             service=self._obliged_service(est, snap),
-            at_least=snap.min_stop if snap is not None else 0.0)
+            at_least=snap.min_stop if snap is not None else 0.0,
+            laps_aboard=c.laps_aboard)
             for c in est.rivals) if contest else ()
 
         # A car with virtual energy stops when its energy OR its fuel is

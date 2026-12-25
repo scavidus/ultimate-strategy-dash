@@ -45,7 +45,17 @@ class TestTheLeadersStop(unittest.TestCase):
         self.assertGreater(t.pit_loss_sigma, 10.0)
 
     def test_just_short_may_need_no_stop_just_enough_may_need_a_splash(self):
-        self.assertEqual(other(margin=-0.3, uncertain=True).other_stops, 0)
+        # 0.3 of a lap short over twenty: saved nearly every time.
+        t = other(margin=-0.3, uncertain=True, laps_aboard=19.7)
+        self.assertEqual((t.pit_stops_remaining, t.other_stops), (0, 1))
+        self.assertLess(t.other_chance, 0.15)
+        # Two laps short is a tenth of the burn: the stop, more often than not.
+        t = other(margin=-2.0, uncertain=True, laps_aboard=18.0)
+        self.assertEqual((t.pit_stops_remaining, t.other_stops), (1, 0))
+        self.assertLess(t.other_chance, 0.5)
+        # In the pits already: that stop is being made.
+        t = other(margin=-0.3, uncertain=True, laps_aboard=19.7, spent=5.0)
+        self.assertEqual((t.pit_stops_remaining, t.pit_stops_uncertain), (1, False))
         t = other(stops=0, margin=0.3, uncertain=True)
         self.assertEqual(t.other_stops, 1)
         self.assertLess(t.other_pit_loss, 35.0)

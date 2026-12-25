@@ -82,6 +82,9 @@ class TestTheLeadersStop(unittest.TestCase):
     def test_the_count_is_sure_early(self):
         r = drive(5.3, fuel=30.0).readout()
         self.assertTrue(r.ok, r.status)
+        self.assertEqual(r.plan.extra_lap_probability, 0.0)
+        # Thirteen laps out the pace may still drift by one lap less.
+        r = drive(8.3, fuel=30.0).readout()
         self.assertEqual(risk_label(r.plan)[0], "LAP COUNT SURE")
 
     def test_a_needless_stop_still_counts_for_something(self):

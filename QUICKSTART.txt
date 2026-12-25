@@ -152,8 +152,8 @@ on: it cannot watch the game from another machine.
    the whole race for you, it does for them. The console says which:
 
      stops 0 energy (+2.4 laps)    LMU: they reach the flag on this
-     stops 1 energy (-2.8 laps)    LMU: they cannot, one more stop
-     stops 0? energy (+0.3 laps)   LMU: too close to call - coin flip
+     stops 1 energy (-9.5 laps)    LMU: they cannot, one more stop
+     stops 1? energy (-1.4 laps)   LMU: a little short, they may save instead
      stops 0 tank                  RaceRoom: a tank does the race
      stops 1 obliged               RaceRoom: their obligatory stop is to come
      stops 0? guess (L to set)     not known

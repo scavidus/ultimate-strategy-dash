@@ -10,6 +10,21 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.14.0 — 2026-12-25
+
+- **The odds of an extra lap are closer to what happens.** They took it that
+  quick and slow laps average out over a stint. In 223 real races a whole stint
+  was often a bit slower or quicker than planned, however many laps were left, and
+  the odds now hold that. Replayed, "0.5 to 2%" came true 15% of the time, and
+  now 6%. EXTRA LAP shows more often than before, and LAP COUNT SURE comes later.
+- **A leader who is a little short on fuel may save instead of stopping (LMU).**
+  It was a coin flip under 0.6 laps short and a certain stop beyond that. In 700
+  race files it goes by how much they have to save: at 2% nearly nine in ten never
+  stopped, at 9% half, over 15% practically none. The odds use those figures.
+- The last fill is about 1% higher now and then, where an extra lap has become
+  possible. None was too small in 458 real last stints.
+- The simulated races have rivals who save fuel the same way.
+
 ## 8.13.3 — 2026-12-25
 
 - **The lap count is right sooner.** After one lap the opening lap was taken as

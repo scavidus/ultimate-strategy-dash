@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.13.3.** What changed in each version:
+**Version 8.14.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -919,14 +919,17 @@ app said 14 laps where the game said 7. So neither input is taken on trust:
 
 The extra-lap chance is a Monte Carlo over everything that can move the
 leader's flag relative to your crossing. Lap-time scatter is the small part —
-a few seconds either way over the laps left. Two things move it by far more,
-and after the first real race ended a lap longer than a "<1%" allowed for,
-both are sampled too:
+a few seconds either way over the laps left. Three things move it by far more,
+and they are sampled too:
 
 - **Every stop's lane time**, yours and the leader's, is drawn around its
   figure with `pit_loss_uncertainty` (5 s). A table entry is not a
   measurement, and a stop ten seconds quicker than planned moves your
   crossing ten seconds.
+- **The pace itself**, yours and the leader's. A whole stint can be a bit slower
+  or quicker than the laps before it, and that does not average out: in 223 dry
+  LMU races the laps still to come strayed by the same share, mostly -0.4 to
+  +1.1%, whether there were 3 or 48 of them.
 - **The leader's stop count**, when it is still in doubt — see below.
 
 ## Does the leader have to stop again?
@@ -942,14 +945,15 @@ the flag gives the answer, with a margin in laps attached:
 
 ```
 stops 0 after 8 energy (+2.4 laps)   they get there on this tank, comfortably
-stops 1 after 2 energy (-2.8 laps)   they cannot; one more stop
-stops 0? after 1 energy (+0.3 laps)  too close to call
+stops 1 after 2 energy (-9.5 laps)   they cannot; one more stop
+stops 1? after 1 energy (-1.4 laps)  a little short: they may save their way there
 ```
 
 "after N" is how many stops the game says they have already made, so it is right
-even if you started the overlay mid-race. Only the third case is a coin flip, and
-only while it stays close: inside ±0.6 of a lap a safety car or a bit of lifting
-flips it. Read through shared memory it uses each car's fuel against its own tank
+even if you started the overlay mid-race. A leader who is a little short usually
+saves fuel instead of stopping, so the third case goes by what the front five did in
+700 race files: with 2% of their burn to save nearly nine in ten never stopped, with
+9% half of them, over 15% practically none. Read through shared memory it uses each car's fuel against its own tank
 instead. If a build stops giving either, the console says `leader energy not
 reported` and it goes by their stint length, which needs two of their stops, and
 a coin flip until then.

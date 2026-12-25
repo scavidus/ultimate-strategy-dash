@@ -2160,6 +2160,22 @@ class TestUsingUpWhatIsLeft(unittest.TestCase):
                              p.distribution_available
                              and p.extra_lap_probability <= 0.0)
 
+    def test_a_pace_that_is_off_does_not_average_out(self):
+        """Lap-by-lap scatter all but vanishes over thirty laps; the pace of a
+        stint does not (223 dry races, 25 Dec 2026)."""
+        from usd.strategy import lap_count_distribution, pace_drift
+        self.assertLess(pace_drift(-1.0), 1.0)
+        self.assertGreater(pace_drift(1.0) - 1.0, 1.0 - pace_drift(-1.0))
+        self.assertEqual(pace_drift(9.0), pace_drift(1.64))      # bounded
+        # You cross 8 s after the flag, thirty laps on.
+        args = dict(now=0.0, time_remaining=2990.0, sigma_leader=0.3,
+                    sigma_me=0.3, runs=1500, seed=1,
+                    leader=CarTiming(0.0, 100.0), me=CarTiming(0.92, 100.0))
+        likely = max(lap_count_distribution(**args).items(), key=lambda x: x[1])
+        self.assertGreater(likely[1], 0.98)
+        drifting = lap_count_distribution(drift=True, **args)
+        self.assertLess(drifting[likely[0]], 0.95)
+
     def test_odds_asked_for_again_are_the_same_odds(self):
         from usd import strategy as S
         def ask(remaining=900.0):

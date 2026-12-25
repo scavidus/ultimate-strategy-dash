@@ -1286,8 +1286,11 @@ def format_readout(r: Readout, width: int = 66) -> str:
             out.append("  Tank size unknown - set tank_capacity for litres")
     out.append(f"  Leader {leader_stops_text(e)}   {leader_energy_text(e)}")
     if e.leader_stops_uncertain and not end.on_the_clock:
-        out.append("    ...too close to call - the odds count one more stop "
-                   "as a coin flip (L to set it)")
+        out.append("    ...too close to call - the odds count "
+                   + ("one more stop as a coin flip"
+                      if e.leader_stops_basis == "guess" else
+                      "how often a leader this short saves or stops")
+                   + " (L to set it)")
     for w in r.warnings[:4]:
         out.append(f"  ! {w}")
     return "\n".join(out)

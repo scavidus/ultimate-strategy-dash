@@ -5,9 +5,11 @@ needs to have seen them pit TWICE - never, in a sprint race. So it was a
 guess, and the odds carried one more stop as a coin flip on every race,
 which made RISKY unofferable. Their tank says the answer directly.
 """
+import math
 import unittest
 
 from usd.estimator import (LEADER_POOL, STOP_MARGIN_IN_DOUBT, Estimator,
+                           saves_it_home,
                                stops_from_energy)
 from usd.model import CarSnapshot, Snapshot
 
@@ -97,6 +99,17 @@ class TestFromTheStream(unittest.TestCase):
         est = self.race(leader_start=80.0, leader_burn=6.0, remaining=600.0)
         self.assertLess(abs(est.leader_stop_margin_laps), STOP_MARGIN_IN_DOUBT)
         self.assertTrue(est.leader_stops_uncertain)
+
+    def test_a_little_short_is_saved_and_far_short_is_not(self):
+        """The front five of 700 result files (25 Dec 2026)."""
+        self.assertGreater(saves_it_home(1, -0.2, 20.0), 0.9)
+        self.assertAlmostEqual(saves_it_home(1, -2.0, 20.2), 0.48, delta=0.02)
+        self.assertEqual(saves_it_home(1, -5.0, 20.0), 0.0)
+        self.assertEqual(saves_it_home(2, -0.2, 20.0), 0.0)     # two stops short
+        self.assertEqual(saves_it_home(0, 0.4, 20.0), 0.0)      # not short at all
+        self.assertEqual(saves_it_home(1, -math.inf, 0.0), 0.0)
+        chances = [saves_it_home(1, -m / 10, 20.0) for m in range(1, 50)]
+        self.assertEqual(chances, sorted(chances, reverse=True))
 
     def test_it_still_reads_the_tank_once_the_clock_has_run_out(self):
         # Found by running the simulator to the flag: gating this on the

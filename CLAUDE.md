@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1078 tests. UI tests need a display and skip without one.
+tests/                   1080 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -655,6 +655,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     comes later (`later_stop_adds_a_lap`): "certain" releases the spare fuel.
     `_ODDS_KNOWN` keeps the last odds by ALL their inputs: a new argument of
     `lap_count_distribution` must go into that key.
+35. **The odds carry a pace that is off all the way** (25 Dec 2026):
+    `PACE_DRIFT`, `FuelSettings.pace_drift`, off in the pure maths, on in the app.
+    Scatter drawn lap by lap averages out over a stint; real pace does not: 3 or 48
+    laps on, it strays by the same share. Without it "0.5 to 2%" came true 15% of
+    the time in the replays, with it 6%. Check odds against what happened
+    (`replay.py`, `pred`), not only fills.
+    **A leader who is short saves rather than stops** (`saves_it_home`): by the
+    share of the burn to be saved, 0-2% 90%, 9% half, over 15% none. It was a coin
+    flip within 0.6 laps and a certain stop beyond. Owing one stop only, and not
+    once in the pits. The cars in `tools/scenarios.py` do the same.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the
@@ -672,8 +682,9 @@ measured, not guessed. `Estimator.car_energy` keeps a `ConsumptionTracker`
 per car for the front `LEADER_POOL` (5) of the field — the flag goes to
 whoever is P1 *at the end*, so a car that inherits the lead must not arrive
 with no history — over `LEADER_BURN_LAPS` (5). `stops_from_energy` turns
-tank against distance into (stops, margin in laps), and only a margin inside
-`STOP_MARGIN_IN_DOUBT` (0.6 laps) leaves the coin flip switched on.
+tank against distance into (stops, margin in laps), and a leader who is a
+little short stops or saves by the shares of `saves_it_home` (rule 35). The coin
+flip is left for a leader whose fuel is not known.
 
 - **Their stop at full length** (`app.opponent_timing`, 16 Dec 2026): lane +
   (energy short + `SPARE_LAPS`) at the refuel rate + half a tyre change, the
