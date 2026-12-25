@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.16.0 — 2026-12-25
+
+- **What saving fuel costs is measured: 0.1% of your lap time for each 1% less
+  burn.** It was 0.08 s at every track, from published guidance. In a GT3 it is
+  0.11 s at Monza, 0.14 at Spa and 0.24 at Le Mans, from 4,936 pairs of stints of
+  the same driver in Le Mans Ultimate races. RaceRoom uses the same share, which
+  is not measured there. Expect SAVE less often where laps are long. A figure for
+  `fuel_save_cost` in your config still counts, in seconds.
+- **A save is advised from 8 s won, not 12**, with 15% doubt about its cost
+  instead of 25%, now that the cost is measured.
+- In 53 simulated races this is 0.8 s faster on average, 28 s in 24 hours at Le
+  Mans, and 9 s slower in one of 48 minutes at Spa. No race ran short, and none
+  of 455 real last fills changed.
+
 ## 8.15.0 — 2026-12-25
 
 - **Measured pit stop times for 20 Le Mans Ultimate layouts**, from other

@@ -19,7 +19,7 @@ from .model import RaceSetup, Snapshot, ends_on_the_clock
 from .racelog import RaceLog
 from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
-from .strategy import (SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
+from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
                        cover_price, lowest_burn, plan_fastest, stint_calls, aim_burn)
 from .tracks import (PIT_LANE_LENGTH_M, lmu_stop_loss, match_track,
                      net_lane_loss)
@@ -1609,7 +1609,8 @@ class Engine:
                 keep_room=math.inf if est.energy_provisional else self.STOP_ROOM,
                 pit_window=None if timed else est.pit_window,
                 max_save_laps=cfg.fuel_save_max_laps,
-                save_cost=cfg.fuel_save_cost,
+                save_cost=(cfg.fuel_save_cost if cfg.fuel_save_cost is not None
+                           else SAVE_COST_SHARE * me.lap_time),
             )
             if est.pace_laps < PROVEN_LAPS < plan.laps_to_flag:
                 plan = replace(plan, pace_proven=False)

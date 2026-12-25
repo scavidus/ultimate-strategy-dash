@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1082 tests. UI tests need a display and skip without one.
+tests/                   1084 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -497,10 +497,12 @@ These were each arrived at the hard way. Do not relax them without asking.
     on lap 36 that +3 reached.
     `Strategy.options` = as now, + the one save that drops a stop within that
     limit. Fastest = lap time lost saving (`fuel_save_cost` s/lap per 1% less
-    burn x laps left) less the stops dropped. **`fuel_save_cost` = 0.08 is
-    from published guidance (0.1-0.3 s per lifted corner), NOT measured on
-    the owner's car** - sources in `strategy.SAVE_COST_PER_PERCENT`; replace it
-    when the owner times a lift-and-coast lap.
+    burn x laps left) less the stops dropped. **`fuel_save_cost` is 0.1% of
+    the lap time per 1% (`SAVE_COST_SHARE`, 25 Dec 2026), measured between stints of
+    the same driver; a number in the config is seconds. Lap to lap gives half as
+    much: noise. It cannot be learnt from one driver's races. It was 0.08 s
+    everywhere, from published guidance.** With it `SAVE_WINS_BY` went to 8 s and
+    `SAVE_COST_DOUBT` to 1.15, the top of what was measured.
     **One stop left, the save is for BOTH stints** (8.13.1, `plan_fastest`): the
     option's burn is fuel over laps, but what is aboard at the stop is lost to a
     fill that only goes to full. So the burn is the stint after the stop's (whole

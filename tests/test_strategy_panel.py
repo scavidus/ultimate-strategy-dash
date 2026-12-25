@@ -7,6 +7,7 @@ the plan being held still while you are in the box.
 import json
 import os
 import tempfile
+import time
 import unittest
 import unittest.mock
 from dataclasses import replace
@@ -414,6 +415,33 @@ class TestLearnedStore(unittest.TestCase):
 def statistics_median(values):
     import statistics
     return statistics.median(list(values))
+
+
+class TestWhatSavingCosts(unittest.TestCase):
+    """A share of your lap: a second at Monza is not a second at Le Mans."""
+
+    def cost(self, **config):
+        from usd.sources.sim import SimSource
+        eng = Engine(Config(source="sim", log_races=False, **config), SimSource(
+            duration=6 * 3600.0, speed=120.0, start_at=5.4 * 3600.0,
+            fuel_ratio=0.84, player_energy=38.0))
+        seen, plan = [], eng._steady_plan
+        eng._steady_plan = lambda **kw: (
+            seen.append((kw["save_cost"], kw["me"].lap_time)), plan(**kw))[1]
+        for _ in range(40):
+            eng.poll()
+            eng.readout()
+            if seen:
+                return seen[-1]
+            time.sleep(0.05)
+        self.fail("nothing was planned")
+
+    def test_a_tenth_of_a_percent_of_the_lap(self):
+        cost, lap = self.cost()
+        self.assertAlmostEqual(cost, 0.001 * lap)
+
+    def test_a_figure_in_the_config_stands_in_seconds(self):
+        self.assertEqual(self.cost(fuel_save_cost=0.05)[0], 0.05)
 
 
 class TestRememberedInTheEngine(unittest.TestCase):

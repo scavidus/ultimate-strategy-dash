@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.15.0.** What changed in each version:
+**Version 8.16.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -220,8 +220,8 @@ your class, the overall one under it. No cup for practice or qualifying.
   before 6.0.0, every lap you saved moved the target further away, until it
   was out of reach. A save has to stand for a minute before it is called,
   and is dropped at once when it goes out of reach.
-- **It asks only when it clearly pays**: 12 seconds won, even if saving costs a
-  quarter more than `fuel_save_cost` says, and no more than three stops left
+- **It asks only when it clearly pays**: 8 seconds won, even if saving costs
+  15% more than measured, and no more than three stops left
   after it. Further from the flag a yellow, rain or a repair undoes it: just drive.
 - **Your normal burn** is what that is counted from, and the dash works it
   out itself: from your earlier sessions at the track in that class (the
@@ -234,12 +234,13 @@ your class, the overall one under it. No cup for practice or qualifying.
   that either, **no saving is asked for** until you have driven a session there;
   a practice run is enough. Wet laps are kept apart: they cost less.
 
-  What saving costs is a setting, `fuel_save_cost`: seconds a lap for each 1%
-  less burn. The default, **0.08** (5% less burn = 0.4 s a lap), comes from
-  published lift-and-coast guidance — about 0.1–0.3 s per lifted corner —
-  not from your car: one LMU test at Spa found less (0.7 s for 42% less
-  fuel), and heavy saving costs more. Time a lap of lift-and-coast against a
-  normal one at the burn the gauge asks for, and set your own.
+  Saving costs **0.1% of your lap time for each 1% less burn**: in a GT3 0.11 s
+  a lap at Monza, 0.14 at Spa, 0.24 at Le Mans. That is measured in Le Mans
+  Ultimate, between 4,936 pairs of stints of the same driver in the same race; in
+  RaceRoom the same share is used, not measured. It may be a little high, as a
+  driver who eases off burns less too. Your own races cannot tell it: one pair of
+  stints is off by some five times the cost. To set your own, put seconds a lap
+  per 1% in `fuel_save_cost`.
 - **The burn gauge** — small, in the goal's top right corner.
   The figure on the left is your **last clean lap**, the one on the right how
   far that is off the target (`▲ 0.06` is too much). On the line under them the
@@ -627,7 +628,7 @@ run.bat --write-config
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling when the pit menu has them, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5. In RaceRoom it is 15, measured there |
 | `fuel_save_max_laps` | The most saving ever asked for, as LMU's own Save Target: laps on what a tank normally lasts. Default 3.0 |
-| `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. Default 0.08 - from published guidance, time your own |
+| `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. `null` (default): 0.1% of your lap time, as measured in Le Mans Ultimate |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` (default) works it out, see [Does the leader have to stop again?](#does-the-leader-have-to-stop-again); a number forces it. `l` sets it live |

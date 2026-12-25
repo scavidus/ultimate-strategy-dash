@@ -641,7 +641,17 @@ def stint_calls(g: Strategy, held: tuple = (False, False)) -> tuple:
     return now, call(limit, held[1])
 
 
-# What saving fuel costs in lap time: seconds a lap for each 1% less burn.
+# What saving fuel costs in lap time, as a share of the lap for each 1% less
+# burn. Measured (25 Dec 2026): stints of the same human driver in the same race
+# against each other, 4,936 pairs in LMU's result files. 0.107% a lap, 0.085 to
+# 0.123 with other races drawn, the same for GT3 and Hypercar, and within the
+# margin at nearly every track - where a fixed number of seconds is not: 0.08 at
+# Monza, 0.28 at Le Mans. Some of it may be a driver easing off, so it errs dear.
+# Not learnt from the driver's own laps: one pair of stints knows it to +-0.5.
+SAVE_COST_SHARE = 0.001
+
+# The same in seconds, for the pure maths without a lap time. Older:
+# what saving fuel costs in lap time, seconds a lap for each 1% less burn.
 # From published guidance, not measured on the owner's car (researched 14 Dec 2026):
 #  - lift-and-coast costs 0.1-0.3 s per lifted corner (iRacing guidance);
 #    lifting into the 3 or so big stops of a lap for 5-10% less burn gives
@@ -1936,13 +1946,14 @@ def _without_stopping(g: Strategy, kwargs: dict, floor: float,
     return SaveOption(further, 0, target, lost - g.stop_seconds)
 
 
-# A save is only called when it wins clearly: by this many seconds, with
-# saving costing this much more than `save_cost` says, which nobody has
-# measured on this car. Over 24 h at Le Mans it asked for 7% all race and
-# lost 25 s by it; over 6 h it won 8 s, or lost 7 at a slightly higher cost.
-# It was 15 with every stop planned some 3 s too dear (25 Dec 2026).
-SAVE_WINS_BY = 12.0
-SAVE_COST_DOUBT = 1.25
+# A save is only called when it wins clearly: by this many seconds, with saving
+# costing this much more than `save_cost` says - the top of what was measured
+# (0.123 against 0.107). It was 15 s and 1.25 while nobody had measured it. Of
+# 8 to 12 s and 1.0 to 1.25 this did best over the 53 simulated races: no doubt
+# at all asked for a save all through 24 h at Le Mans and lost 25 s by it, and
+# 1.25 made a stop in 47 minutes at Monza that saving wins 14 s without.
+SAVE_WINS_BY = 8.0
+SAVE_COST_DOUBT = 1.15
 
 
 def _clear_win(o: SaveOption, now: float, distance: float, save_cost: float,

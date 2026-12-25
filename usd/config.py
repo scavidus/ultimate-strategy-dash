@@ -156,11 +156,10 @@ class Config:
     # The most fuel saving ever asked for, as the Save Target on the game's
     # fuel page: +3 is a full tank lasting three laps longer than normal.
     fuel_save_max_laps: float = 3.0
-    # Lap time saving fuel costs: seconds a lap per 1% less burn (5% less =
-    # 0.4 s a lap). From published lift-and-coast guidance, not measured -
-    # see strategy.SAVE_COST_PER_PERCENT. Decides which strategy is called
-    # fastest. Time a lap of lift-and-coast against a normal one.
-    fuel_save_cost: float = 0.08
+    # Lap time saving fuel costs: seconds a lap per 1% less burn. null = 0.1%
+    # of your lap time, as measured (strategy.SAVE_COST_SHARE): 0.11 s at Monza,
+    # 0.24 at Le Mans in a GT3. Decides which strategy is called fastest.
+    fuel_save_cost: Optional[float] = None
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
     # How much margin you want on the lap count.

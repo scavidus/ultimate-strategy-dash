@@ -17,8 +17,8 @@ writes nothing but the file you name.
 
 Rain is 13% on the lap time and 5.5% off the burn, as measured at Spa in LMU's
 result files (24 Dec 2026; 14 races from Le Mans to Barcelona gave 4-14% and
-1-7%). Saving costs `COST` a lap per 1%; the same files say about 0.055 across
-5,987 five-lap comparisons, but those drivers were not all saving on purpose.
+1-7%). Saving costs `COST` of the lap per 1%, as measured
+between stints of one driver (`strategy.SAVE_COST_SHARE`).
 Not measured: the line soaks in five minutes and dries in fifteen, a yellow is
 1.8 times the lap. No tyre wear, fuel weight or traffic after a stop.
 """
@@ -43,7 +43,8 @@ from usd.render import burn_target                              # noqa: E402
 from usd.sources.base import TelemetrySource                    # noqa: E402
 from usd.tracks import lmu_stop_loss                            # noqa: E402
 
-RATE, TYRES, COST = 2.5, 13.0, 0.08
+RATE, TYRES = 2.5, 13.0
+COST = 0.001            # of the lap, per 1% saved
 AI_LANE = 10.0
 LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
 M, H = 60, 3600
@@ -166,7 +167,7 @@ class World(TelemetrySource):
             if c.target and c.target < normal:
                 burn = max(c.target * self.miss, normal * 0.88)
                 saved = (1 - burn / normal) * 100
-            self._move(c, dt, (c.base + c.noise) * pace + saved * COST,
+            self._move(c, dt, (c.base + c.noise) * pace + saved * COST * c.base,
                        burn, normal, saved)
 
     def _move(self, c, dt, lap, burn, normal, saved) -> None:
@@ -181,7 +182,7 @@ class World(TelemetrySource):
             c.at += part
             c.energy -= burn * part
             c.lap_normal += normal * part
-            c.saving += saved * COST * part
+            c.saving += saved * COST * c.base * part
             if c.energy <= 0 and c.dry is None:
                 c.dry = [round(self.t), round(c.laps + c.at, 2)]
                 if not c.me:
