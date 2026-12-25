@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.16.0.** What changed in each version:
+**Version 8.17.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -618,7 +618,7 @@ run.bat --write-config
 | `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count once the tank aboard reaches the flag: using it up is no alarm |
 | `reserve_litres` | The same, in litres, for a car planned in litres. Default 1.0 |
 | `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
-| `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default 2.0; your stops refine it (RaceRoom's crew does about 4.4) |
+| `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default `null`: 2.0, and what was measured for an LMP2 in Le Mans Ultimate; your stops refine it (RaceRoom's crew does about 4.4) |
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
 | `refuel_overhead` | Fixed crew seconds on any stop that takes energy. `null` (default): 0.5 in Le Mans Ultimate, 3 in RaceRoom |
 | `pit_lane_energy` | %VE used crawling through the lane |
@@ -694,9 +694,8 @@ the circuit.
 
 **In Le Mans Ultimate it is measured** for 20 layouts, from the stops of human
 GT3 drivers in 699 of the game's result files: 30 s at Le Mans, 21 at Spa, 49 on
-Spa's endurance layout. A Hypercar loses about 2 s more. AI cars lose about 10 s
-more, and the game does not say who is one, so other cars are given 5 s more and
-as much doubt. Four of the layouts rest on a single race.
+Spa's endurance layout. A Hypercar loses about 2 s more and an LMP2 about 4.5,
+which counts for your own car and for the others. Four of the layouts rest on a single race.
 
 Elsewhere, and in RaceRoom, `usd/tracks.py` has the lane's length for Sebring,
 Spa, Le Mans, Imola, Sao Paulo, Fuji, Bahrain and Portimao, at a 60 km/h limit
@@ -732,7 +731,9 @@ before one of them and a lap you still owe goes missing.
 
 In virtual energy the community figure is **about 0.4 seconds per 1% of VE**: a
 full fill is roughly 40 seconds, and every 10% you leave out saves about 4.
-In litres the app starts from 2 litres a second. Both are only a start.
+In litres the app starts from 2 litres a second, but an LMP2 in Le Mans Ultimate
+fills slower: 0.47 seconds per 1% of its tank, from 918 stops in the game's result
+files, so about 47 seconds for a full one. These are only a start.
 
 The rate moves with the game, the class and BoP. So the
 app watches the level rise while you are stationary — ignoring the seconds spent
@@ -761,6 +762,12 @@ lasts the fuelling **plus** the tyre change, one after the other:
 |---|---|---|
 | four tyres | about 13 s | not timed yet: 13 s is assumed, or what your own stops gave, but never less than for two |
 | two tyres | about 5 s | about 15 s |
+
+**New tyres are cold**, and in Le Mans Ultimate that is counted too: 5 s for four,
+3.3 s in a Hypercar, half for one or two. Two thirds of it goes on the out-lap,
+the rest on the two laps after it (2,005 stops with new tyres against 2,907
+without). The tile and the countdown in the box show the crew's time only. In
+RaceRoom it is not measured, so not counted.
 
 **Whether tyres are changed is read from the game's pit menu** — the MFD
 settings, as the crew will carry them out — every few seconds, and every two

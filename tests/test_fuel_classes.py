@@ -166,8 +166,9 @@ class TestTheWholePlan(unittest.TestCase):
         percent = self.readout(capacity=0.0).estimate
         self.assertEqual(litres.limit_unit, "L")
         self.assertEqual(percent.limit_unit, "% tank")
-        self.assertAlmostEqual(litres.refuel_rate, 2.0, places=3)
-        self.assertAlmostEqual(percent.refuel_rate, 2.5, places=3)
+        # An LMP2: 0.47 s for each 1% of the tank, as measured.
+        self.assertAlmostEqual(litres.refuel_rate, 0.75 / 0.47, places=3)
+        self.assertAlmostEqual(percent.refuel_rate, 1 / 0.47, places=3)
 
     def test_the_headline_is_a_level_in_litres(self):
         r = self.readout()

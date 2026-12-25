@@ -30,6 +30,23 @@ VE_FULL = 100.0
 # and covered by `refuel_overhead`.
 DEFAULT_SECONDS_PER_PERCENT = 0.40
 DEFAULT_REFUEL_RATE = 1.0 / DEFAULT_SECONDS_PER_PERCENT   # 2.5 %VE per second
+DEFAULT_LITRE_RATE = 2.0                                  # litres a second
+
+# An LMP2 takes longer: 0.47 s for each 1% of its tank, 63 or 75 L, by 918 stops
+# in LMU's result files (25 Dec 2026). It was planned at 2 L a second.
+LMP2_SECONDS_PER_PERCENT = 0.47
+
+
+def tank_seconds(car_class: str) -> Optional[float]:
+    """Seconds per 1% of the tank for a class known to differ, in LMU."""
+    return LMP2_SECONDS_PER_PERCENT if "lmp2" in (car_class or "").lower() else None
+
+
+def litre_rate(capacity: float, seconds_per_percent: Optional[float]) -> float:
+    """Litres a second until a stop has been measured."""
+    return (capacity / 100.0 / seconds_per_percent
+            if capacity > 0 and seconds_per_percent else DEFAULT_LITRE_RATE)
+
 
 # Seconds of crew overhead on any stop where energy is taken on.
 DEFAULT_REFUEL_OVERHEAD = 3.0

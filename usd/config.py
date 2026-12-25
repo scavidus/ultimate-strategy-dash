@@ -123,7 +123,8 @@ class Config:
     # Litres a second while the hose is in. A full tank in about forty
     # seconds, the same as the %VE baseline implies, and refined by your own
     # stops exactly the same way.
-    refuel_litres_per_second: float = 2.0
+    # null = 2.0, and for an LMP2 in LMU what was measured (energy.tank_seconds).
+    refuel_litres_per_second: Optional[float] = None
     # Community baseline: about 0.4 s to take on 1% of VE, so a full 100% fill
     # is roughly 40 s of flow. Your own stops refine this as they are seen.
     refuel_seconds_per_percent: float = 0.40

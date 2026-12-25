@@ -168,7 +168,7 @@ class TestInTheEngine(unittest.TestCase):
         self.assertEqual(r.pit_lane_text, "30s config")
 
     def test_measured_stops_in_le_mans_ultimate(self):
-        from usd.app import OTHERS_LANE, resolve_pit_lane
+        from usd.app import resolve_pit_lane
         from usd.config import Config
         cfg = Config()
         spa = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps", 138.0, 6982.0)
@@ -177,8 +177,10 @@ class TestInTheEngine(unittest.TestCase):
         self.assertAlmostEqual(spa.seconds + spa.crew, 20.7)
         self.assertAlmostEqual(endurance.seconds + endurance.crew, 48.8)
         self.assertTrue(spa.known)
-        # Another car may be an AI car, which loses more; yours is not.
-        self.assertEqual(spa.others, OTHERS_LANE)
+        # An LMP2 loses more at the same track.
+        self.assertAlmostEqual(resolve_pit_lane(
+            cfg, "Circuit de Spa-Francorchamps", car_class="LMP2_ELMS").seconds,
+            spa.seconds + 4.5)
         # Your own stops and your own config come first.
         self.assertEqual(resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps",
                                           measured=(22.0, 1)).seconds, 22.0)
@@ -192,11 +194,59 @@ class TestInTheEngine(unittest.TestCase):
         name = "Autodromo Enzo e Dino Ferrari"
         lane = resolve_pit_lane(Config(), name, 103.0, 4909.0, lmu=False)
         self.assertLess(lane.seconds, 30.0)
-        self.assertEqual((lane.crew, lane.others), (R3E_CREW, 0.0))
+        self.assertEqual((lane.crew, lane.lmu), (R3E_CREW, False))
         # A figure typed into the config holds in both games.
         fixed = Config(refuel_overhead=2.0)
         for lmu in (True, False):
             self.assertEqual(resolve_pit_lane(fixed, name, lmu=lmu).crew, 2.0)
+
+    def test_another_car_stops_as_its_class_does(self):
+        from usd.app import opponent_timing, resolve_pit_lane
+        from usd.config import Config
+        cfg = Config()
+
+        def loss(theirs, mine="GT3", **where):
+            lane = resolve_pit_lane(cfg, "Circuit de Spa-Francorchamps",
+                                    car_class=mine, measured=(20.0, 1), **where)
+            return opponent_timing(
+                cfg, lane, 0.4, fraction=0.1, pace=130.0, laps=3, stops=1,
+                uncertain=False, margin=-10.0, per_lap=5.0, car_class=theirs)
+        gt3, hyper, lmp2 = loss("GT3"), loss("Hyper"), loss("LMP2")
+        # 60% goes in: the short ten laps and two to spare. Tyres half the time.
+        self.assertAlmostEqual(gt3.pit_loss, 20.5 + 24.0 + 9.0)
+        self.assertAlmostEqual(hyper.pit_loss, gt3.pit_loss + 2.0 - 1.7 / 2)
+        self.assertAlmostEqual(lmp2.pit_loss, gt3.pit_loss + 4.5 + 60 * 0.07)
+        # A lane you timed is kept as a GT3's: whose it is makes no difference.
+        self.assertAlmostEqual(loss("GT3", mine="LMP2").pit_loss, gt3.pit_loss)
+        # Nothing of this is known for RaceRoom.
+        self.assertEqual(loss("Hyper", lmu=False), loss("GT3", lmu=False))
+
+    def test_new_tyres_are_cold(self):
+        from usd.tracks import cold_tyres
+        self.assertEqual([cold_tyres("GT3", n) for n in (0, 2, 4)], [0.0, 2.5, 5.0])
+        self.assertEqual(cold_tyres("Hyper"), 3.3)
+
+    def test_the_lane_is_learnt_without_the_cold_tyres(self):
+        from usd.app import Engine
+        from usd.config import Config
+        from usd.model import CarSnapshot, Snapshot
+        for car, unseen, tyres, kept, lane in (
+                ("GT3", False, 4, True, 25.0 - 10 / 3), ("GT3", False, 0, False, 25.0),
+                ("LMP2", False, 0, False, 20.5), ("GT3", True, 4, True, 25.0)):
+            eng = Engine(Config(source="rest", log_races=False))
+            eng._last_snapshot = Snapshot(track_name="Here", cars=[CarSnapshot(
+                slot_id=1, is_player=True, car_class=car)],
+                others_fuel_unseen=unseen)
+            eng._tyres_at_stop = tyres
+            eng.estimator.service.last_visit = {"kept": kept}
+            eng.estimator.lane.samples.append(25.0)
+            eng._harvest()
+            self.assertAlmostEqual(eng.learned.lane_loss("Here")[0], lane, places=1)
+
+    def test_an_lmp2_is_filled_slower(self):
+        from usd.energy import DEFAULT_LITRE_RATE, litre_rate, tank_seconds
+        self.assertAlmostEqual(75 / litre_rate(75.0, tank_seconds("LMP2_ELMS")), 47.0)
+        self.assertEqual(litre_rate(100.0, tank_seconds("LMP3")), DEFAULT_LITRE_RATE)
 
     def test_no_warning_while_the_track_is_not_yet_known(self):
         # Before the first snapshot there is no name to complain about.

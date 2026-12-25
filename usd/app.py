@@ -11,7 +11,8 @@ from typing import Optional
 from .burns import (built_in, expected_burn, game_normal, mixed_burn,
                     normal_burn)
 from .config import Config, default_config_path
-from .energy import DEFAULT_REFUEL_RATE, VE_FULL
+from .energy import (DEFAULT_LITRE_RATE, DEFAULT_REFUEL_RATE, VE_FULL,
+                     litre_rate, tank_seconds)
 from .estimator import PAUSED, Estimate, Estimator, saves_it_home
 from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
@@ -21,8 +22,8 @@ from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
                        cover_price, lowest_burn, plan_fastest, stint_calls, aim_burn)
-from .tracks import (PIT_LANE_LENGTH_M, lmu_stop_loss, match_track,
-                     net_lane_loss)
+from .tracks import (COLD_OUT_LAP, PIT_LANE_LENGTH_M, class_lane, cold_tyres,
+                     lmu_stop_loss, match_track, net_lane_loss)
 from .weather import SHOWER, pace_ahead
 
 # How to drive a stint, from free to strict: `_steady_calls`.
@@ -99,10 +100,10 @@ class PitLane:
     basis: str            # the matched track name, or "config"
     known: bool           # False when the track was not recognised
     crew: float = 0.0     # seconds either side of the fill, in this game
-    # What another car's stop takes on top of the lane, and how far that may be
-    # off: OTHERS_LANE in Le Mans Ultimate, nothing in RaceRoom.
-    others: float = 0.0
-    others_sigma: float = 0.0
+    # Le Mans Ultimate, where classes lose more or less at a stop (`class_lane`)
+    # and new tyres are known to cost time (`cold_tyres`); and your class.
+    lmu: bool = False
+    car_class: str = ""
 
     @property
     def text(self) -> str:
@@ -113,10 +114,6 @@ class PitLane:
 # stops timed at 2 Hz stood 0.2 and 0.6 s longer than those (19 Dec 2026).
 # RaceRoom: about 4 at Zandvoort (23 Dec 2026), planned at 3. It was 3 in both.
 LMU_CREW, R3E_CREW = 0.5, 3.0
-# An AI car loses about 10 s more at a stop than a human driver, 4 to 15 by
-# track and class, tyres or not (699 LMU result files), and the game does not
-# say who is one. So another car gets half of that, and as much doubt.
-OTHERS_LANE, OTHERS_LANE_SIGMA = 5.0, 5.0
 
 
 def crew_seconds(cfg: Config, lmu: bool = True) -> float:
@@ -128,7 +125,7 @@ def crew_seconds(cfg: Config, lmu: bool = True) -> float:
 def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
                      track_length: float = 0.0,
                      measured: Optional[tuple[float, int]] = None,
-                     lmu: bool = True) -> PitLane:
+                     lmu: bool = True, car_class: str = "") -> PitLane:
     """Time LOST to the lane at this track, or the configured fallback.
 
     Lost, not spent: `net_lane_loss` takes off the seconds you would have
@@ -143,19 +140,19 @@ def resolve_pit_lane(cfg: Config, track_name: str, lap_time: float = 0.0,
     fixed = cfg.leader_pit_loss
     leader_service = 0.0 if fixed is None else max(0.0, fixed - cfg.pit_lane_loss)
     unknown = cfg.pit_lane_loss if fixed is None else fixed
-    game = dict(crew=crew_seconds(cfg, lmu),
-                others=OTHERS_LANE if lmu else 0.0,
-                others_sigma=OTHERS_LANE_SIGMA if lmu else 0.0)
+    game = dict(crew=crew_seconds(cfg, lmu), lmu=lmu, car_class=car_class)
     # Your own stops beat any table: they are this lane, driven by you.
     if measured is not None:
+        # Kept as a GT3's: one track, whatever you drove there.
         seconds, n = measured
+        seconds += class_lane(car_class) if lmu else 0.0
         return PitLane(seconds, seconds + leader_service, f"measured x{n}", True,
                        **game)
     # Then other drivers' stops here, unless the config has a length for it.
     stop = lmu_stop_loss(track_name) if lmu else None
     if stop is not None and match_track(track_name, cfg.pit_lane_lengths) \
             not in cfg.pit_lane_lengths:
-        seconds = max(0.0, stop - game["crew"])
+        seconds = max(0.0, stop - game["crew"]) + class_lane(car_class)
         return PitLane(seconds, seconds + leader_service, track_name, True, **game)
     name = match_track(track_name, cfg.pit_lane_lengths)
     if name is None:
@@ -220,7 +217,8 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
                     per_lap: Optional[float], spent: float = 0.0,
                     service: Optional[tuple[float, float]] = None,
                     at_least: float = 0.0,
-                    laps_aboard: float = 0.0) -> CarTiming:
+                    laps_aboard: float = 0.0,
+                    car_class: str = "") -> CarTiming:
     """Another car as the race-end maths wants it, its stops at full length.
 
     Their stop was the lane and five seconds. In the owner's race logs a leader
@@ -249,8 +247,12 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
         sigma = 0.0
     else:
         fill, sigma = UNKNOWN_FILL, UNKNOWN_FILL_SIGMA * seconds_per_percent
-    still = lane.seconds + lane.crew + lane.others
-    sigma = math.hypot(sigma, lane.others_sigma)
+    still = lane.seconds + lane.crew
+    tyres = max(0.0, cfg.tyre_change_time)
+    if lane.lmu:
+        still += class_lane(car_class) - class_lane(lane.car_class)
+        seconds_per_percent = tank_seconds(car_class) or seconds_per_percent
+        tyres += cold_tyres(car_class)
     other = {}
     if measured and uncertain:
         # One stop fewer, by the saving it takes - unless they are in for it
@@ -266,7 +268,6 @@ def opponent_timing(cfg: Config, lane: PitLane, seconds_per_percent: float, *,
             other = dict(other_stops=stops, other_chance=1.0 - saves)
         else:
             other = dict(other_stops=stops - 1, other_chance=saves)
-    tyres = max(0.0, cfg.tyre_change_time)
     loss = still + fill * seconds_per_percent + tyres / 2
     return CarTiming(
         # One figure for every stop they owe, so the part done is spread.
@@ -356,7 +357,8 @@ class Engine:
         spp = cfg.refuel_seconds_per_percent
         self.estimator = Estimator(
             default_refuel_rate=(1.0 / spp) if spp > 0 else DEFAULT_REFUEL_RATE,
-            default_litre_rate=max(0.1, cfg.refuel_litres_per_second),
+            default_litre_rate=(None if cfg.refuel_litres_per_second is None
+                                else max(0.1, cfg.refuel_litres_per_second)),
         )
         self.laps_before_stop = 1
         # The tyres planned while the car was in the pits, so a stop
@@ -715,7 +717,8 @@ class Engine:
         if burn <= 0 or pace <= 0:
             return None
         lane = resolve_pit_lane(cfg, s.track_name, pace, 0.0,
-                                measured=self.learned.lane_loss(s.track_name))
+                                measured=self.learned.lane_loss(s.track_name),
+                                car_class=s.car_class)
         mine = class_pace(s.car_class) or 1.0
         quickest = min([class_pace(c) or mine for c in s.classes] + [mine]) / mine
         litres = s.unit == "L"
@@ -729,8 +732,9 @@ class Engine:
             settings=FuelSettings(
                 fuel_per_lap=burn, tank_capacity=s.capacity,
                 reserve=cfg.reserve_litres if litres else cfg.reserve_energy,
-                refuel_rate=(cfg.refuel_litres_per_second if litres
-                             else DEFAULT_REFUEL_RATE),
+                refuel_rate=(cfg.refuel_litres_per_second or litre_rate(
+                    s.capacity, tank_seconds(s.car_class)) if litres
+                    else DEFAULT_REFUEL_RATE),
                 refuel_overhead=lane.crew, pit_lane_loss=lane.seconds,
                 pit_exit_fraction=cfg.pit_exit_fraction,
                 pit_loss_sigma=max(0.0, cfg.pit_loss_uncertainty)))
@@ -773,7 +777,8 @@ class Engine:
             mc_runs=cfg.mc_runs,
             settings=FuelSettings(
                 fuel_per_lap=burn, tank_capacity=s.capacity,
-                reserve=cfg.reserve_litres, refuel_rate=cfg.refuel_litres_per_second,
+                reserve=cfg.reserve_litres, refuel_rate=(
+                    cfg.refuel_litres_per_second or DEFAULT_LITRE_RATE),
                 refuel_overhead=lane.crew, pit_lane_loss=lane.seconds,
                 other_service_time=R3E_TWO_TYRES if stops else 0.0,
                 min_stop=s.min_stop if stops else 0.0,
@@ -820,13 +825,25 @@ class Engine:
         return (last.fill_to - settings.reserve - aboard
                 <= easy * burn * last.laps)
 
+    def _not_the_lane(self) -> float:
+        """What a lane timed line to line holds besides the lane of a GT3, in
+        LMU: your class's extra, and the out-lap on new tyres if you got them."""
+        snap, visit = self._last_snapshot, self.estimator.service.last_visit or {}
+        if snap is None or snap.others_fuel_unseen:
+            return 0.0
+        mine = self._my_class()
+        changed = visit.get("kept") or "repair" in visit
+        return class_lane(mine) + (
+            COLD_OUT_LAP * cold_tyres(mine, self._tyres_at_stop or 0)
+            if changed else 0.0)
+
     def _harvest(self) -> None:
         """Keep what this race measured about the stops, for the next one."""
         snap = self._last_snapshot
         track = snap.track_name if snap else ""
         lane = self.estimator.lane.samples
         for seconds in lane[self._lane_seen:]:
-            self.learned.add_lane_loss(track, seconds)
+            self.learned.add_lane_loss(track, seconds - self._not_the_lane())
         self._lane_seen = len(lane)
         stop = self.estimator.service.last_stop
         if stop is not None and stop is not self._stop_seen:
@@ -1431,7 +1448,8 @@ class Engine:
         lane = resolve_pit_lane(cfg, track_name, my_pace or 0.0,
                                 snap.track_length if snap else 0.0,
                                 measured=self.learned.lane_loss(track_name),
-                                lmu=snap is None or not snap.others_fuel_unseen)
+                                lmu=snap is None or not snap.others_fuel_unseen,
+                                car_class=self._my_class())
         if not lane.known and track_name:
             # In the title bar too, as PITLANE 45s - UNKNOWN TRACK.
             background.append(
@@ -1536,7 +1554,9 @@ class Engine:
             refuel_rate=est.refuel_rate,
             refuel_overhead=lane.crew,
             pit_lane_loss=lane.seconds,
-            other_service_time=max(cfg.other_service_time, tyre_seconds),
+            other_service_time=(
+                max(cfg.other_service_time, tyre_seconds)
+                + (cold_tyres(self._my_class(), tyre_count) if lane.lmu else 0.0)),
             repair_time=repair or 0.0,
             min_stop=(snap.min_stop if snap is not None and est.pit_window is not None
                       else 0.0),
@@ -1564,7 +1584,7 @@ class Engine:
             spent=est.leader_stop_spent,
             service=self._obliged_service(est, snap),
             at_least=snap.min_stop if snap is not None else 0.0,
-            laps_aboard=est.leader_laps_aboard)
+            laps_aboard=est.leader_laps_aboard, car_class=est.leader_class)
         if (est.leader_stops_basis == "tank" and leader is not me
                 and est.leader_stops_done <= 0):    # one made is one behind them
             leader = replace(leader, needless_stop=NEEDLESS_STOP)
@@ -1578,7 +1598,7 @@ class Engine:
             margin=c.margin, per_lap=c.per_lap, spent=c.spent,
             service=self._obliged_service(est, snap),
             at_least=snap.min_stop if snap is not None else 0.0,
-            laps_aboard=c.laps_aboard)
+            laps_aboard=c.laps_aboard, car_class=c.car_class)
             for c in est.rivals) if contest else ()
 
         # A car with virtual energy stops when its energy OR its fuel is

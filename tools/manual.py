@@ -721,9 +721,8 @@ def assumptions(pdf: Pdf) -> None:
     pdf.para(
         "In Le Mans Ultimate it is measured for 20 layouts, from the stops of "
         "human GT3 drivers in 699 result files: 30s at Le Mans, 21 at Spa, 49 "
-        "on Spa's endurance layout. A Hypercar loses about 2s more. AI cars "
-        "lose about 10s more and the game does not say who is one, so other "
-        "cars are given 5s more, and as much doubt.")
+        "on Spa's endurance layout. A Hypercar loses about 2s more and "
+        "an LMP2 about 4.5, which counts for your own car and for the others.")
     pdf.para(
         "Elsewhere, and in RaceRoom, it is worked out from the lane's length at the 60 km/h limit, plus 6.6s to "
         "slow down and 8.8s to get back up to speed. The app knows the lengths "
@@ -804,7 +803,8 @@ def assumptions(pdf: Pdf) -> None:
     pdf.subheading("The refuel rate")
     pdf.para(
         "It starts from 0.4 seconds per 1% of VE, or 2 litres a second for a car "
-        "planned in litres, refined by your own "
+        "planned in litres. An LMP2 in Le Mans Ultimate fills slower, about 47 "
+        "seconds for a full tank. Each is refined by your own "
         "measured stops and never replaced outright by a single sample. It "
         "only affects how long the stop takes, which in turn nudges where you "
         "rejoin - it does not change how much fuel you need. The garage "
@@ -826,6 +826,11 @@ def assumptions(pdf: Pdf) -> None:
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
         "13 s.")
+    pdf.para(
+        "New tyres are cold, and in Le Mans Ultimate that is counted too: 5 s "
+        "for four, 3.3 s in a Hypercar, half for one or two, most of it on the "
+        "out-lap. The tile and the countdown in the box show the crew's time "
+        "only. In RaceRoom it is not measured, so not counted.")
 
     pdf.subheading("Damage repairs")
     pdf.para(

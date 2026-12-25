@@ -15,7 +15,8 @@ from typing import Callable, ClassVar, Optional
 
 from .energy import (DEFAULT_REFUEL_RATE, VE_FULL, EnergyModel, actual_ratio,
                      MAX_SERVICE_SECONDS, STILL_METRES, RefuelRateLearner,
-                     ServiceLearner, StopRecord, same_spot, MAX_STOP_GAP)
+                     ServiceLearner, StopRecord, same_spot, MAX_STOP_GAP,
+                     litre_rate, tank_seconds)
 from .model import CarSnapshot, Snapshot
 from .weather import LEAST_DRY_FACTOR, Sky
 
@@ -1061,7 +1062,7 @@ class Estimator:
     """Feed it snapshots; ask it for an `Estimate`."""
 
     def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE,
-                 default_litre_rate: float = 2.0) -> None:
+                 default_litre_rate: Optional[float] = None) -> None:
         self.pace: dict[int, PaceTracker] = {}
         # One per car at the front of the field, so the leader's burn is
         # known before they have ever pitted in front of us.
@@ -1251,9 +1252,12 @@ class Estimator:
                 # tank size it runs in percent of the tank instead, where the
                 # baseline is the same "a full tank in about forty seconds"
                 # that the energy one already assumes.
-                self.refuel.default_rate = (
-                    self._litre_rate if snap.fuel_capacity > 0
-                    else DEFAULT_REFUEL_RATE)
+                per = None if snap.others_fuel_unseen else tank_seconds(me.car_class)
+                if snap.fuel_capacity > 0:
+                    self.refuel.default_rate = self._litre_rate or litre_rate(
+                        snap.fuel_capacity, per)
+                else:
+                    self.refuel.default_rate = 1.0 / per if per else DEFAULT_REFUEL_RATE
 
         ve = None if self._litres_only else snap.virtual_energy
         if self._litres_only:

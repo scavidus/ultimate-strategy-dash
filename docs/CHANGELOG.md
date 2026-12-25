@@ -10,6 +10,19 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.17.0 — 2026-12-25
+
+- **Correction: AI cars do not lose 10 s more at a stop**, as 8.15.0 said. Human
+  drivers were taken for AI by mistake. The 5 s added to other cars' stops in Le
+  Mans Ultimate is gone. The 20 measured lane times were right and stay.
+- **Stops in Le Mans Ultimate now differ by class**, for your car and the others: a
+  Hypercar loses 2 s more than a GT3, an LMP2 4.5 s more.
+- **An LMP2 is planned at its real fuelling speed**: 47 s for a full tank instead of
+  37.5, until your own stops are measured.
+- **Cold tyres count.** Four new tyres lose about 5 s on the road after the stop (3.3
+  in a Hypercar), on top of the 13 s it takes to change them. Le Mans Ultimate only.
+  The tyre tile and the countdown in the box have not changed.
+
 ## 8.16.0 — 2026-12-25
 
 - **What saving fuel costs is measured: 0.1% of your lap time for each 1% less

@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1084 tests. UI tests need a display and skip without one.
+tests/                   1088 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -672,8 +672,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     Endurance 48.8), lane and crew in one. Under the owner's own stops, over the
     table of lengths. Never for RaceRoom. The crew is 0.5 s in LMU, 3 in RaceRoom
     (`crew_seconds`); 3 in both made every LMU stop too dear, which hides a lap.
-    AI cars lose some 10 s more and nothing says who is AI: another car gets
-    `OTHERS_LANE` 5 +- 5. `clock_raw` now logs `gameMode`, to see if that tells.
+    **By class** (`CLASS_LANE`, `energy.tank_seconds`): Hypercar +2 s, LMP2 +4.5 s and
+    0.47 s per 1% of the tank, own car and others. A learnt lane is stored as a
+    GT3's (`_not_the_lane`). Real AI cars lose nothing extra: "AI +10 s" (8.15.0) was
+    a column misread. **Cold tyres** (`cold_tyres`): 5 s for four, on top of the 13 s, in the
+    plan only, never in the tile or the countdown; the 13 s is the owner's figure.
 28. **A save must win clearly** (`SAVE_WINS_BY`, `SAVE_COST_DOUBT`, `SAVE_STOPS`)
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the

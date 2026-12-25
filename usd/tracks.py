@@ -44,9 +44,9 @@ PIT_LANE_LENGTH_M: dict[str, float] = {
 # seconds: the lane and the crew together. Measured (25 Dec 2026): the median
 # of human GT3 drivers' stops without tyres in 699 of the game's result files,
 # line to line against their own laps, less 0.398 s per 1% taken on. By the name
-# the game gives each layout: Spa and Spa Endurance are 28 s apart. A Hypercar
-# loses about 2 s more, an AI car about 10 (`app.OTHERS_LANE`). Not for RaceRoom:
-# its lane at Imola cost 21 s. Fuji is left out: one race, 35 to 49 s.
+# the game gives each layout: Spa and Spa Endurance are 28 s apart. Other
+# classes lose more: `CLASS_LANE`. Not for RaceRoom: its lane at Imola cost 21 s.
+# Fuji is left out: one race, 35 to 49 s.
 LMU_STOP_LOSS: dict[str, float] = {
     "Circuit de la Sarthe": 30.1,                       # 683 stops
     "Bahrain International Circuit": 28.6,              # 216
@@ -69,6 +69,30 @@ LMU_STOP_LOSS: dict[str, float] = {
     "Bahrain Endurance Circuit": 29.0,                  # 7, one race
     "WeatherTech Raceway Laguna Seca": 20.6,            # 6, one race
 }
+
+# Seconds a class loses on top of a GT3 at the same track: 1,004 stops of
+# Hypercars, 918 of LMP2s.
+CLASS_LANE: dict[str, float] = {"hyper": 2.0, "lmp2": 4.5}
+# What new tyres lose on the road, beside changing them: against stops without,
+# over the out-lap and the two laps after it (2,005 stops with four new, 2,907
+# without; 25 Dec 2026). Two or one: about half (line to line, 396 stops).
+COLD_TYRES, COLD_TYRES_HYPER = 5.0, 3.3
+# The share of that on the out-lap, which a lane timed line to line has in it.
+COLD_OUT_LAP = 2 / 3
+
+
+def class_lane(car_class: str) -> float:
+    name = (car_class or "").lower()
+    return next((v for k, v in CLASS_LANE.items() if k in name), 0.0)
+
+
+def cold_tyres(car_class: str, count: int = 4) -> float:
+    """Seconds lost warming up `count` new tyres, in Le Mans Ultimate."""
+    if count <= 0:
+        return 0.0
+    full = COLD_TYRES_HYPER if "hyper" in (car_class or "").lower() else COLD_TYRES
+    return full if count > 2 else full / 2
+
 
 # Fragments that identify each track, however the name is reported. Matched
 # against a normalised (lower-case, letters and digits only) track name.

@@ -41,11 +41,11 @@ from usd.config import Config                                   # noqa: E402
 from usd.model import CarSnapshot, Snapshot                     # noqa: E402
 from usd.render import burn_target                              # noqa: E402
 from usd.sources.base import TelemetrySource                    # noqa: E402
-from usd.tracks import lmu_stop_loss                            # noqa: E402
+from usd.energy import tank_seconds                             # noqa: E402
+from usd.tracks import class_lane, cold_tyres, lmu_stop_loss    # noqa: E402
 
 RATE, TYRES = 2.5, 13.0
 COST = 0.001            # of the lap, per 1% saved
-AI_LANE = 10.0
 LANE_OFF = 2.0          # the lane takes this much longer than the dash thinks
 M, H = 60, 3600
 # Seconds the opening lap costs, up to this place: 392 real LMU races.
@@ -105,15 +105,17 @@ class World(TelemetrySource):
             c.delay = n * 0.6 + (1 if n else 0)
             lost = next((s for to, s in START if n < to), START[-1][1])
             c.noise += max(0.0, lost - c.delay)     # the gap is part of it
-        # What a stop really costs, whatever the dash makes of it. In half the
-        # LMU races the others are AI, and those lose more at a stop.
+        # What a stop really costs, whatever the dash makes of it.
         stop = None if race.get("raceroom") else lmu_stop_loss(race["track"])
         self.crew = 0.5 if not race.get("raceroom") else 3.0
         self.lane = (stop - self.crew if stop is not None else
                      resolve_pit_lane(Config(), race["track"], mine["lap"],
                                       0.0).seconds) + LANE_OFF
-        self.ai = AI_LANE if not race.get("raceroom") and (
-            sum(map(ord, race["name"])) + seed) % 2 else 0.0
+        lmu_race = not race.get("raceroom")
+        for c in self.cars:
+            c.lane = self.lane + (class_lane(c.cls) if lmu_race else 0.0)
+            c.cold = cold_tyres(c.cls) if lmu_race else 0.0
+            c.rate = 1 / tank_seconds(c.cls) if lmu_race and tank_seconds(c.cls) else RATE
         rows = [r for r in BURNS.get((race["track"], "GT3"), ()) if r[0] == 1]
         self.ratio = rows[0][1] / rows[0][2] if rows else 0.85
         self.flag = self.pitted = False
@@ -171,8 +173,8 @@ class World(TelemetrySource):
                        burn, normal, saved)
 
     def _move(self, c, dt, lap, burn, normal, saved) -> None:
-        way_in = (1 - IN_AT) * lap + self.lane / 2
-        way_out = (OUT_AT - 0.005) * lap + self.lane / 2
+        way_in = (1 - IN_AT) * lap + c.lane / 2
+        way_out = (OUT_AT - 0.005) * lap + c.lane / 2 + (c.cold if c.tyres else 0)
         if not c.phase:
             part = dt / lap
             if c.coming_in and c.at < IN_AT <= c.at + part:
@@ -197,21 +199,21 @@ class World(TelemetrySource):
             if c.timer <= 0:
                 c.phase, c.at = "box", 1.0
                 c.before = self.crew / 2
-                c.after = self.crew / 2 + (0.0 if c.me else self.ai) + (TYRES if c.tyres else 0) + c.repair
+                c.after = self.crew / 2 + (TYRES if c.tyres else 0) + c.repair
                 self._line(c, self.t)
                 c.at = 0.005
         elif c.phase == "box":
             if c.before > 0:
                 c.before -= dt
             elif c.energy < c.fill - 1e-6:
-                put = min(RATE * dt, c.fill - c.energy)
+                put = min(c.rate * dt, c.fill - c.energy)
                 c.energy, c.added = c.energy + put, c.added + put
             elif c.after > 0:
                 c.after -= dt
             else:
                 c.phase, c.timer = "out", way_out
                 c.stops, c.repair = c.stops + 1, 0.0
-                c.lost += self.lane + self.crew + (TYRES if c.tyres else 0)
+                c.lost += c.lane + self.crew + (TYRES + c.cold if c.tyres else 0)
         else:
             c.timer -= dt
             c.at = OUT_AT - (OUT_AT - 0.005) * max(0.0, c.timer) / way_out
@@ -338,7 +340,7 @@ def drive(race: dict, seed: int = 0, every: float = 0.0, miss: float = 0.997,
             if me.at > 0.88:
                 me.coming_in = (bool(g.stop_laps and g.stop_laps[0] <= 1)
                                 or bool(forced and world.t > forced[0]))
-    tyres = TYRES if race.get("tyres", True) else 0.0
+    tyres = TYRES + me.cold if race.get("tyres", True) else 0.0
     # Flat out over the same laps: the fewest stops the tank allows, with the
     # ones nobody chose (a repair, wet tyres) where they fell.
     level = start = race["me"].get("start", 100.0)
@@ -349,9 +351,9 @@ def drive(race: dict, seed: int = 0, every: float = 0.0, miss: float = 0.997,
         level -= burn
     if race.get("window"):
         fewest = max(1, fewest)
-    flat = (fewest * (world.lane + world.crew + tyres)
-            + max(0.0, sum(me.normal) - start) / RATE)
-    cost = me.lost + me.added / RATE + me.saving
+    flat = (fewest * (me.lane + world.crew + tyres)
+            + max(0.0, sum(me.normal) - start) / me.rate)
+    cost = me.lost + me.added / me.rate + me.saving
     return dict(name=race["name"], seed=seed, laps=me.laps, stops=me.stops,
                 flat_stops=fewest, vs_flat=round(cost - flat, 1),
                 saving=round(me.saving, 1), spare_laps=round(me.energy / me.burn, 1),
