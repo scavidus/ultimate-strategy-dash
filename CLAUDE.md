@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1092 tests. UI tests need a display and skip without one.
+tests/                   1105 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -672,6 +672,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     share of the burn to be saved, 0-2% 90%, 9% half, over 15% none. It was a coin
     flip within 0.6 laps and a certain stop beyond. Owing one stop only, and not
     once in the pits. The cars in `tools/scenarios.py` do the same.
+37. **LMU gives fuel as one byte** (26 Dec 2026): `fuelFraction` in 1/255 tank, 0.29 L
+    of 75, for every car; `fuelInfo.currentFuel` is the garage's and stands still. %VE
+    is smooth. `CoarseLevel` spots the steps by itself and places the level at the
+    line from the last drop; `ConsumptionTracker._typical` then averages instead of
+    taking the median, which was 3.4% out over six laps (now 0.65%, on the owner's
+    %VE logs made coarse). Own car only; other cars get the average alone.
+    `replay.py` with `BYTE=1` sends fuel that way: use it for cars without VE.
+    `MISREAD`: a lap over 1.5 x the usual burn is no hard lap. What the dash read of
+    those cars was not logged; that it was one lap of about double follows from the fill
+    (cap reached within a lap) against the result file. `class_burn` is in the race log now.
 36. **LMU's stops are measured** (25 Dec 2026, `tracks.LMU_STOP_LOSS`): human GT3
     drivers in 699 result files, per LAYOUT by its exact name (Spa 20.7 s, Spa
     Endurance 48.8), lane and crew in one. Under the owner's own stops, over the

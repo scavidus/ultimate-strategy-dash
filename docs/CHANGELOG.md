@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.18.3 — 2026-12-26
+
+- **LMP2 in Le Mans Ultimate: the fuel per lap is steady now.** The game gives an
+  LMP2's fuel in steps of 0.29 L. A steady 2.53 L a lap was read as 2.35, 2.50 or
+  2.65, and the advice went back and forth with it: after a short fill at Watkins
+  Glen between "one more stop" and "save, no stop". The dash now works out the level
+  between the steps and takes the average of your laps. With the fuel of that race
+  the advice after the stop changes once, where it changed 7 times.
+- **One bad reading of another car no longer makes your last fill too big.** The fill
+  allows for what your class burns. In that same race two or more LMP2s once read
+  about double for one lap, and the dash kept that for the rest of the race: 42 L
+  where about 35 was right. A lap at over 1.5 times a car's usual burn no longer counts.
+- The race log now also has what your class burns.
+
 ## 8.18.2 — 2026-12-25
 
 - **-1 LAP and +1 LAP at the ends of the bar are now even.** The minus sign was wider

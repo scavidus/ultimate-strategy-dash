@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.18.2.** What changed in each version:
+**Version 8.18.3.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -456,7 +456,9 @@ Nothing to install: the app reads the game's own REST API on
 energy or fuel, it goes over to shared memory about ten seconds in, by itself.
 
 - **The fill is a level to fill TO**, as the pit menu asks: `THEN FILL TO 85`.
-- **%VE for Hypercar and LMGT3, litres for LMP2 and LMP3.**
+- **%VE for Hypercar and LMGT3, litres for LMP2 and LMP3.** The game gives the fuel
+  of those two in steps, 0.29 L on a 75 L tank. The dash works out what is between
+  them, so a lap's burn is not a step off.
 - **A plan on the grid** from your burn in earlier races at that track in that
   class. Without one there is a built-in burn for 27 combinations of track and
   class, and after that the game's own estimate.

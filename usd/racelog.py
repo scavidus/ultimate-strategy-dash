@@ -148,6 +148,8 @@ class RaceLog:
                             _r(c.energy, 1), _r(c.per_lap, 2), c.stops,
                             _r(c.margin, 1), _r(c.spent, 1)] for c in est.rivals],
                 "burn_measured": _r(est.burn_measured, 3),
+                # In % of a tank: what the last fill is for, if over your own.
+                "class_burn": _r(getattr(est, "class_burn", None), 3),
                 "burn_earlier": est.burn_from_earlier,
                 "burn_game": est.burn_from_game,
                 "laps_guess": est.laps_are_a_guess,

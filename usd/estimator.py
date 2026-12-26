@@ -522,6 +522,71 @@ class PaceTracker:
         return None
 
 
+# LMU sends the fuel aboard as one byte: 255 steps to a full tank.
+BYTE = 255
+
+
+class CoarseLevel:
+    """What a tank holds at the line, when the game only gives it in steps.
+
+    An LMP2 has no virtual energy, and its fuel comes in steps of 1/255 tank:
+    0.29 L of 75. Laps of a steady 2.53 L read 2.35 or 2.65, and the plan went
+    back and forth with them (Watkins Glen, 26 Dec 2026). When the level drops
+    a step it IS on the step, so the level at the line follows from the last
+    drop and the burn of the lap before it.
+    """
+
+    ON_STEP = 0.01          # of a step: this close to one is on it
+    SEEN = 4                # different levels, all on a step, before believing it
+
+    def __init__(self) -> None:
+        self.step: Optional[float] = None
+        self._full: Optional[float] = None
+        self._levels: set = set()
+        self._drops: deque = deque(maxlen=60)      # (laps done, level)
+        self._last: Optional[float] = None
+
+    def new_session(self) -> None:
+        self._drops.clear()
+        self._last = None
+
+    def see(self, level: float, full: Optional[float],
+            at: Optional[float]) -> None:
+        if not full or full <= 0:
+            self.step = None
+            return
+        if full != self._full:
+            self._full, self.step = full, None
+            self._levels.clear()
+            self.new_session()
+        steps = level / full * BYTE
+        if abs(steps - round(steps)) > self.ON_STEP:
+            self._levels.clear()
+            self.step = None
+        elif self.step is None:
+            self._levels.add(round(steps))
+            if len(self._levels) >= self.SEEN:
+                self.step = full / BYTE
+        half = full / BYTE / 2
+        if self._last is not None and at is not None:
+            if level > self._last + half:
+                self._drops.clear()                # refuelled
+            elif level < self._last - half:
+                self._drops.append((at, level))
+        self._last = level
+
+    def at_line(self, level: float, line: float) -> float:
+        """`level` as read just after crossing the line `line` laps in."""
+        if self.step is None or not self._drops:
+            return level
+        at, low = self._drops[-1]
+        lap = [d for d in self._drops if 0.5 <= at - d[0] <= 1.05]
+        if not lap or low != level:
+            return level
+        rate = (lap[0][1] - low) / (at - lap[0][0])
+        return low - max(-self.step, min(self.step, rate * (line - at)))
+
+
 @dataclass
 class ConsumptionTracker:
     """Consumption per lap, measured at your own start/finish crossings.
@@ -554,11 +619,19 @@ class ConsumptionTracker:
     # what you can burn again after a stop. One lap alone is noise.
     HARD_LAPS: ClassVar[int] = 5
     run: deque = field(default_factory=lambda: deque(maxlen=5))
+    # Over this many times the usual burn, a lap says nothing of how hard a car
+    # can be driven. Two or more LMP2s once read double for a lap that the
+    # result file has as normal, and the last fill was 7 L too big for the rest
+    # of the race (Watkins Glen, 26 Dec 2026). Pushing adds 13%.
+    MISREAD: ClassVar[float] = 1.5
     hardest: Optional[float] = None
+    coarse: CoarseLevel = field(default_factory=CoarseLevel)
 
     # How far into a lap before a part-lap reading is worth anything. Early in
     # a lap the figure swings wildly with a single corner.
     MIN_FRACTION_FOR_PROVISIONAL: ClassVar[float] = 0.35
+    # Further than this from the median, on top of a step, is no normal lap.
+    ODD_LAP: ClassVar[float] = 0.08
 
     def __post_init__(self) -> None:
         self.burns = deque(maxlen=self.window)
@@ -576,6 +649,7 @@ class ConsumptionTracker:
         self.last_burn = self.hardest = None
         self.recent.clear()
         self.run.clear()
+        self.coarse.new_session()
 
     def turn(self, wet: bool) -> None:
         if wet == self.wet:
@@ -588,7 +662,21 @@ class ConsumptionTracker:
     @property
     def other_burn(self) -> Optional[float]:
         """A lap in the dry when it is wet now, and the other way."""
-        return statistics.median(self.kept) if self.kept else None
+        return self._typical(list(self.kept)) if self.kept else None
+
+    def _typical(self, burns: list) -> float:
+        """A normal lap: the median, which an odd lap does not move.
+
+        Of coarse readings it is one step or the next, up to 9% out over six
+        laps, where the average is within 1% as a rule. So then the average,
+        without the odd laps the median was there for.
+        """
+        middle = statistics.median(burns)
+        if self.coarse.step is None:
+            return middle
+        near = self.ODD_LAP * middle + self.coarse.step
+        usual = [b for b in burns if abs(b - middle) <= near]
+        return statistics.mean(usual) if usual else middle
 
     @property
     def recent_burn(self) -> Optional[tuple[float, int]]:
@@ -597,8 +685,14 @@ class ConsumptionTracker:
             return None
         return sum(self.recent) / len(self.recent), len(self.recent)
 
-    def update(self, car: CarSnapshot, level: float) -> None:
+    def update(self, car: CarSnapshot, level: float,
+               full: Optional[float] = None,
+               fraction: Optional[float] = None) -> None:
+        """`full`: what a full tank reads, in the unit of `level`; `fraction`:
+        how far round the lap. Both only serve a level that comes in steps."""
         self._latest_level = level
+        self.coarse.see(level, full, None if fraction is None
+                        else car.laps_completed + fraction)
         if car.in_pits:
             self._dirty_lap = True
             self.recent.clear()         # a new stint starts from nothing
@@ -610,13 +704,18 @@ class ConsumptionTracker:
             return
 
         crossed_one = car.laps_completed - self._last_lap_count == 1
+        if not car.in_pits:
+            level = self.coarse.at_line(level, car.laps_completed)
         self.last_burn = None
         if crossed_one and self._fuel_at_crossing is not None:
             burn = self._fuel_at_crossing - level
             # A rise means a refuel; an absurd drop means bad data.
             if 0.05 < burn < 60.0 and not car.in_pits and not self._mixed_lap:
+                # A misread, not a hard lap: see `MISREAD`.
+                if (len(self.burns) < 3 or burn <= self.MISREAD * max(
+                        statistics.median(self.burns), self.hardest or 0.0)):
+                    self.run.append(burn)
                 self.burns.append(burn)
-                self.run.append(burn)
                 if len(self.run) == self.HARD_LAPS:
                     self.hardest = max(self.hardest or 0.0,
                                        statistics.mean(self.run))
@@ -633,7 +732,7 @@ class ConsumptionTracker:
     def per_lap(self) -> Optional[float]:
         if not self.burns:
             return self.stand_in
-        return statistics.median(recent_wet(self.burns, self.wet))
+        return self._typical(recent_wet(self.burns, self.wet))
 
     def provisional(self, lap_fraction: float) -> Optional[float]:
         """A first estimate from the lap currently in progress.
@@ -827,6 +926,7 @@ class Estimate:
     fuel_per_lap: Optional[float] = None
     fuel_samples: int = 0
     fuel_ratio: Optional[float] = None
+    class_burn: float = 0.0         # % of a tank a lap, 0.0 unknown (race log)
     ratio_source: str = "unset"
     ratio_disagreement: Optional[tuple] = None
     ratio_stale: bool = False
@@ -1215,12 +1315,12 @@ class Estimator:
             # Only the front of the field: one of them will be shown the
             # flag, and tracking a whole grid buys nothing.
             if car.energy_pct is not None and 0 < car.place_overall <= LEADER_POOL:
-                self._burn(car.slot_id).update(car, car.energy_pct)
+                self._burn(car.slot_id).update(car, car.energy_pct, 100.0)
             if (car.energy_pct is not None and not car.is_player and me is not None
                     and car.car_class and car.car_class == me.car_class):
                 self.class_energy.setdefault(
                     car.slot_id, ConsumptionTracker(wet=self.sky.wet)
-                ).update(car, car.energy_pct)
+                ).update(car, car.energy_pct, 100.0)
         self._stand_ins(snap)
         leader = snap.leader
         self.clock.update(
@@ -1276,9 +1376,10 @@ class Estimator:
             self.model.observe(snap.fuel, ve)
         self._ve = ve
 
-        self.fuel.update(me, snap.fuel)
+        round_it = self._fraction(me, self._tracker(me.slot_id).pace)
+        self.fuel.update(me, snap.fuel, snap.fuel_capacity, round_it)
         if me.energy_pct is not None:
-            self.tank.update(me, me.energy_pct)
+            self.tank.update(me, me.energy_pct, 100.0, round_it)
         if ve is not None:
             self.energy.update(me, ve)
         # The refuel learner measures whatever limits the stint, because that
@@ -1631,6 +1732,7 @@ class Estimator:
         est.tank_pct_samples = self.tank.samples
         est.energy_last_lap = self.energy.last_burn
         est.fuel_last_lap = self.fuel.last_burn
+        est.class_burn = self.class_burn()
         est.tank_pct_last_lap = self.tank.last_burn
         est.energy_recent = self.energy.recent_burn
         est.fuel_recent = self.fuel.recent_burn
