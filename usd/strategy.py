@@ -2091,7 +2091,8 @@ def cover_price(laps: int, fuel_now: float, me: CarTiming, s: FuelSettings,
 
 
 def plan_fastest(allow_save: bool = True, wins_by: float = 0.0,
-                 max_save_stops: Optional[int] = None, **kwargs) -> StopPlan:
+                 max_save_stops: Optional[int] = None,
+                 later_chance: float = LATER_CHANCE, **kwargs) -> StopPlan:
     """plan_stop, then - when saving fuel is the fastest way to the flag -
     the same plan again at the burn that saving asks for.
 
@@ -2114,8 +2115,8 @@ def plan_fastest(allow_save: bool = True, wins_by: float = 0.0,
     if (not kwargs.get("cover_to")
             and latest_stop_crossing(kwargs["fuel_now"], kwargs["me"].lap_fraction,
                                      kwargs["settings"]) >= LATER_LAPS
-            and 0.0 < kwargs.get("stay_out_chance", 0.0) < LATER_CHANCE):
-        kwargs.update(stay_out_chance=LATER_CHANCE, by_the_odds=True)
+            and 0.0 < kwargs.get("stay_out_chance", 0.0) < later_chance):
+        kwargs.update(stay_out_chance=later_chance, by_the_odds=True)
     plan = plan_stop(**kwargs)
     g = plan.strategy
     if (g is not None and allow_save and g.stops_left and g.options

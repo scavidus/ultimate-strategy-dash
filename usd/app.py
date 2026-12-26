@@ -391,6 +391,7 @@ class Engine:
         self._easier_since: list = [None, None]
         # The lap after the flag a save is asked for, its odds, and if it is.
         self._cover_lap, self._cover_odds, self._cover_at = 0, 0.0, 0.0
+        self._saved_for = 0             # the lap the no-stop save reaches
         self._covering = False
         self._first_lap_pace = False    # nothing but opening laps to go by
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
@@ -1065,7 +1066,13 @@ class Engine:
             return 0
         done = est.my_laps_completed
         if self._step_from is None or level > self._step_from[0] + 0.5 * hard:
-            base = save_base(level, est.my_fraction, hard)
+            # Before you have driven a lap the game has only its own expected burn:
+            # 75 L at 2.51 was 29 laps on its page, 28 at a hard lap's.
+            counts = hard
+            if est.limit_unit == "L" and self._game_burn > 0 and (
+                    not self._tracker(est).hard_lap):
+                counts = self._game_burn
+            base = save_base(level, est.my_fraction, counts)
             self._step_from = level, done + base, base
         self._step_from = (level,) + self._step_from[1:]
         laps = g.stop_laps[0] if g.stops_left and g.stop_laps else plan.laps_to_reach
@@ -1371,6 +1378,33 @@ class Engine:
         g = saving.strategy
         return saving if g is not None and not g.stops_left else None
 
+    def _keep_saving_for(self, done: int, kw: dict) -> StopPlan:
+        """The plan, still saving for an extra lap it was saving for already.
+
+        That is asked over a 35% chance. The odds went from 44 to 34% as the
+        cars came to the green flag, and SET +3 became +2 within half a minute
+        (the owner, 26 Dec 2026). So let go under COUNT_HOLDS. Never keeps a stop
+        in the plan, only a save.
+        """
+        plan = plan_fastest(**kw)
+        flag, held = done + plan.laps_to_flag, self._saved_for
+        if (held == flag + 1 and plan.laps_to_reach == plan.laps_to_flag
+                and plan.distribution_available
+                and plan.extra_lap_probability >= self.COUNT_HOLDS):
+            kept = plan_fastest(later_chance=self.COUNT_HOLDS, **kw)
+            g = kept.strategy
+            if (g is not None and not g.stops_left
+                    and done + kept.laps_to_reach == held):
+                plan = kept
+        g = plan.strategy
+        if g is not None and g.stops_left:
+            self._saved_for = 0
+        elif plan.laps_to_reach > plan.laps_to_flag:
+            self._saved_for = done + plan.laps_to_reach
+        elif held != done + plan.laps_to_flag:
+            self._saved_for = 0
+        return plan
+
     def _called_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         """The plan, with a save called only once it has stood for a minute.
 
@@ -1405,12 +1439,13 @@ class Engine:
         if limit > 0:
             limit += self.SAVE_SLACK - (0.0 if called else self.SAVE_ROOM)
         # Once called it stands, unless it is no longer the fastest at all.
-        plan = plan_fastest(now=now, max_save_laps=limit,
+        plan = self._keep_saving_for(kw["me"].laps_done, dict(
+                            now=now, max_save_laps=limit,
                             # At the start saving is free to try: dropped, it
                             # cost seconds, not begun it is gone.
                             wins_by=0.0 if called or opening else SAVE_WINS_BY,
                             max_save_stops=None if called else
-                            0 if opening else self.SAVE_STOPS, **kw)
+                            0 if opening else self.SAVE_STOPS, **kw))
         covered = (None if opening
                    else self._cover_the_lap(plan, now, limit, kw))
         if covered is not None:

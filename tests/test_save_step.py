@@ -118,6 +118,20 @@ class TestOnTheDash(unittest.TestCase):
         self.assertEqual(self.engine()._save_step(
             p, e, fuel, replace(SETTINGS, normal_per_lap=0.0), False), 0)
 
+    def test_before_the_first_lap_it_counts_with_the_games_own_burn(self):
+        """75 L at 2.51 expected: 29 laps on the fuel page, 28 by a hard lap.
+        +4 there was a lap too many (the owner, 26 Dec 2026)."""
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        eng._game_burn = 2.51
+        p, _ = self.saving()
+        p.laps_to_reach = 32
+        s = replace(SETTINGS, normal_per_lap=2.535)
+        e = replace(estimate(), limit_unit="L", my_laps_completed=0,
+                    my_fraction=0.0)
+        p.strategy.aim_per_lap = None
+        self.assertEqual(eng._save_step(p, e, 74.41, s, True), 3)
+
     def test_what_is_saved_already_takes_no_step_off(self):
         p, fuel = self.saving()
         eng, e = self.engine(), estimate()
@@ -150,6 +164,35 @@ class TestTheReserve(unittest.TestCase):
     def test_a_litre_or_a_percent(self):
         cfg = Config()
         self.assertEqual((cfg.reserve_litres, cfg.reserve_energy), (1.0, 1.0))
+
+
+class TestTheExtraLapIsLetGoLate(unittest.TestCase):
+    def test_a_few_per_cent_do_not_take_a_step_off(self):
+        """From 44 to 34% on the way to the green flag SET +3 became +2 (the
+        owner, 26 Dec 2026). Your pace slips here, and the odds with it."""
+        from usd.strategy import FuelSettings, drift_for
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        s = FuelSettings(fuel_per_lap=2.535, normal_per_lap=2.535,
+                         tank_capacity=75.0, reserve=1.0, pit_lane_loss=30.0,
+                         safe_per_lap=2.65, pace_drift=drift_for(3060.0, False))
+        seen = []
+        for i in range(24):
+            p = eng._steady_plan(
+                now=93.0 + 4 * i, time_remaining=3060.0,
+                leader=CarTiming(0.0, 96.19), me=CarTiming(0.0, 99.7 + i * 0.04),
+                fuel_now=74.41, settings=s, sigma_leader=1.7, sigma_me=1.6,
+                mc_runs=600, seed=1, stay_out_chance=0.05, max_save_laps=3,
+                save_cost=0.1)
+            self.assertEqual(p.strategy.stops_left, 0)
+            if p.laps_to_flag == 31:
+                seen.append((p.extra_lap_probability, p.laps_to_reach))
+        odds = [o for o, _ in seen]
+        self.assertGreater(max(odds), 0.35)
+        self.assertLess(min(odds), 0.25)
+        self.assertTrue(any(0.25 <= o < 0.33 for o in odds))
+        for o, reach in seen:
+            self.assertEqual(reach, 32 if o >= 0.25 else 31, o)
 
 
 class TestInWithNoStopPlanned(unittest.TestCase):

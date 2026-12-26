@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1125 tests. UI tests need a display and skip without one.
+tests/                   1127 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -694,7 +694,9 @@ These were each arrived at the hard way. Do not relax them without asking.
 38. **The Save Target to set, never without our own burn** (the owner, 26 Dec
     2026, for the car's lights): `save_step`, `Engine._save_step`, LMU only, on
     SAVE, and whenever your normal burn would not get there: saving already, no save is
-    called, and it stayed away a whole race. Read off the fuel page of an LMP2: +N = N whole laps more than the
+    called, and it stayed away a whole race.
+    Before you have a lap the game counts with its own expected burn (75 L at 2.51 = 29
+    laps on its page, `_game_burn`; litres only, not checked on %VE). Read off the fuel page of an LMP2: +N = N whole laps more than the
     tank lasts at a hard lap's burn, counted from the fuel ABOARD to an EMPTY tank
     at the line. All nine readings fit within 0.015 L. Which lap's burn the game
     uses is not proven (2.585 to 2.64 fits; the hardest was 2.62, the average 2.52
@@ -718,6 +720,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     next to nothing is left of them. The count hops; the advice must not. The saving
     is priced from the burn the likely flag allows, never from yours (`cover_price`):
     who saves already made that lap look free, and +4 was asked where +3 won.
+    A save for a lap over `LATER_CHANCE` (35%) stands down to `COUNT_HOLDS` (25%)
+    (`Engine._keep_saving_for`, 8.20.1): SET +3 became +2 at 34%. Saves only, never a stop.
 30. **Run `tools/scenarios.py` before and after any strategy change.** A race
     that runs dry is a bug whatever the total says. LMU's result files
     (`UserData/Log/Results`) hold real races to replay; in them `et` is when a

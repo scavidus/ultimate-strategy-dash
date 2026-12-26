@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.20.1 — 2026-12-26
+
+- **The Save Target is counted as the game does before your first lap.** On the grid
+  of an LMP2 race the dash said SET +4 where the fuel page needed +3. The game then
+  counts with its own expected burn, and the dash did with a hard lap's.
+- **A step once shown is not taken back over a few per cent.** SET +3 became +2 half a
+  minute later, as the chance of an extra lap went from 44 to 34%. Saving for that lap
+  now stands until the chance is under 25%.
+
 ## 8.20.0 — 2026-12-26
 
 - **A race that saving can finish without a stop is planned that way from the grid.** A
