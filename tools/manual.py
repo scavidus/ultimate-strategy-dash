@@ -452,7 +452,8 @@ def reading_it(pdf: Pdf) -> None:
                "still make the lap in the goal. "
                "On the last stint the line is the most you can burn a lap "
                "and still reach the flag. If the average of "
-               "your last three laps is over it, the goal turns red and "
+               "your last three laps (six where the game gives fuel in steps) "
+               "would leave less than 0.3 L or 0.3% VE, the goal turns red and "
                "reads SAVE FUEL TO THE FLAG, and "
                "the line at the top gives both figures. "
                "The gauge is in the unit of what runs out first this stint: "
@@ -495,7 +496,8 @@ def reading_it(pdf: Pdf) -> None:
                "place of the laps (the goal has them) and the tyres. Left at "
                "the flag is green when you make it, yellow when an extra lap "
                "is possible and you would not make that, red when you do not "
-               "make the flag. The figure for the extra lap is under it.")
+               "make the flag. The figure for the extra lap is under it, from a "
+               "chance of 1%.")
     pdf.bullet("+13s 4 TYRES (or +5s 2 TYRES) or NO TYRE CHANGE - whether the stop is planned "
                "with a tyre change, and what that adds to it: two tyres take 5 s "
                "in Le Mans Ultimate and 15 s in RaceRoom. Read "
@@ -567,8 +569,8 @@ def reading_it(pdf: Pdf) -> None:
         "Once what is in the tank reaches the line, the question stops being "
         "\"what do I fill to\" and becomes \"does what I have get me there\". "
         "The headline changes with it, to what the rest of the race costs, "
-        "for the likely lap count. While an extra lap is possible, IF EXTRA "
-        "LAP beside it says what that one would need.")
+        "for the likely lap count. While an extra lap has a chance of 1% or more, "
+        "a second figure, as in IF 23.7 LAPS, says what that one would need.")
     pdf.para(
         "The last fill also takes an extra lap that the odds put at zero but "
         "within 10 seconds of possible: once the stop is made, nothing can "

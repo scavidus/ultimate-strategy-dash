@@ -10,6 +10,25 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.21.2 — 2026-12-26
+
+- **The lap in the big panel says which lap it is**: `PIT LAP 15` with a stop to come,
+  `FINISH LAP 31` without one. It was `LAP 31` for both, and with no stop planned that
+  read as a lap to pit on.
+- **No figure for an extra lap under 1%.** With no stop left the box top right gave the
+  fuel for one lap more at a chance of 0.07%. It shows from 1% now, as does the fuel
+  left after that lap (`IF EXTRA LAP`). The words at the bottom still name any chance.
+- **The burn warning is for a tank that does not make it.** On the last stint it kept
+  1 L in hand, and was red for 68% of a race finished with 0.6 L left. It comes on now
+  when less than 0.3 L or 0.3% VE would be left. Where the game gives fuel in steps it
+  looks at your last six laps, as three swing with the steps. The burn to aim for and the
+  fills keep the full 1 L or 1% VE.
+- **No stop for one step of the fuel reading.** Two laps from the end `PIT THIS LAP`
+  stood there for 27 seconds. A tank that still makes the flag, but with under 0.3 L left,
+  has to stay that short for a minute, or until 70% of the lap before the last. A tank
+  that does not make the flag is a stop at once, as it was.
+- **No stop is called on the last lap.** It cannot help any more.
+
 ## 8.21.1 — 2026-12-26
 
 - **The finish lap goes by the odds, also with no stop to come.** The dash could show a

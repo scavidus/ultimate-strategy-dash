@@ -27,7 +27,7 @@ from .energy import stint_limit
 from .model import ends_on_the_clock
 from .startfuel import StartFuel
 from .render import (Goal, advice, burn_to_spare,
-                     extra_lap_aboard, fill_percent,
+                     extra_lap_aboard, extra_lap_shown, fill_percent,
                      fill_beside, fill_unit, fill_view, fuel_laps_text,
                      finish_view, start_lines, to_add,
                      goal_view, stop_now_is_safe,
@@ -623,13 +623,15 @@ class StepBox(Canvas):
 
 
 class LapLine(Canvas):
-    """"LAP 41" or "27 OR 28", from one edge of its column to the other whatever
-    the number (the owner, 26 Dec 2026). Answers config and cget as a Label."""
+    """"PIT LAP 12" or "FINISH LAP 27 OR 28", from one edge of its column to the
+    other whatever the number: which lap it is small, as SAVE TARGET is, the
+    number big (the owner, 26 Dec 2026). Answers config and cget as a Label."""
 
-    def __init__(self, master, font, width, pad):
+    def __init__(self, master, font, name, width, pad):
         super().__init__(master, bg=CELL, highlightthickness=0, bd=0,
                          width=width, height=2 * pad + Overlay._cap_height(font))
         self._font, self._text, self._fg, self._pad = font, "", FG, pad
+        self._caption = name
 
     def configure(self, cnf=None, **kw):
         text, fg = caps(kw.pop("text", self._text)), kw.pop("fg", self._fg)
@@ -647,20 +649,22 @@ class LapLine(Canvas):
 
     def _draw(self) -> None:
         self.delete("all")
-        words, f = self._text.split(), self._font
+        f, small = self._font, self._caption
+        at = next((i for i, c in enumerate(self._text) if c.isdigit()), 0)
+        name, number = self._text[:at].strip(), self._text[at:]
         w, h = int(self["width"]), int(self["height"])
-        # A letter's own blank goes over the edge, so that the ink lines up.
-        room = w - 2 * self._pad
-        wide = sum(map(f.measure, words)) + (len(words) - 1) * f.measure("0") // 3
-        if wide > room:                 # "127 OR 128": smaller, not wider
+        room = w - 2 * self._pad - small.measure(name) - small.measure("0")
+        wide = f.measure(number)
+        if wide > room:                 # "27 OR 28": smaller, not wider
             f = self._small = f.copy()
             f.config(size=max(6, int(f.cget("size") * room / wide)))
+        foot = round((h + Overlay._cap_height(f)) / 2)      # one baseline
+        # A letter's own blank goes over the edge, so that the ink lines up.
         edge = self._pad - round(0.03 * Overlay._cap_height(f))
-        foot = round((h + Overlay._cap_height(f)) / 2) + f.metrics("descent")
-        for i, word in enumerate(words):
-            left = (edge if i == 0 else w - edge - f.measure(word)
-                    if i == len(words) - 1 else (w - f.measure(word)) / 2)
-            self.create_text(left, foot, text=word, font=f, fill=self._fg, anchor="sw")
+        self.create_text(self._pad - 1, foot + small.metrics("descent"), text=name,
+                         font=small, fill=DIM, anchor="sw")
+        self.create_text(w - edge - f.measure(number), foot + f.metrics("descent"),
+                         text=number, font=f, fill=self._fg, anchor="sw")
 
 
 class Caption(Canvas):
@@ -1195,7 +1199,8 @@ class Overlay(tk.Tk):
         inside = self._cell_pad()
         self.gauge = Canvas(card, width=wide, height=high, bg=CELL,
                             highlightthickness=0)
-        self.lbl_goal_lap = LapLine(card, self.f_goal_lap, wide, inside)
+        self.lbl_goal_lap = LapLine(card, self.f_goal_lap, self.f_note, wide,
+                                    inside)
         self.step_box = StepBox(card, self.f_note, self.f_step, self.f_note,
                                 wide, inside)
         edge, low = self._pad(20), self.step_box.winfo_reqheight()
@@ -1721,7 +1726,7 @@ class Overlay(tk.Tk):
         aboard, of = self._with_unit(show(p.fuel_now), e)
         self._set_tile(self.tile_laps, aboard,
                        of + ("NOW" if "TANK" in of else "IN THE TANK"), FG)
-        extra = p.recommended_laps > p.laps_to_flag and p.extra_lap_probability > 0
+        extra = extra_lap_shown(p)
         # "VE" is said beside the first of them already.
         left, over = (self._with_unit(show(x), e)[0]
                       for x in (p.left_at_flag, p.left_if_extra))

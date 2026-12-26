@@ -193,7 +193,7 @@ class TestTheCardsAgree(unittest.TestCase):
             mc_runs=1500, seed=3, on_the_clock=True, **kw)
 
     def test_no_stop_for_an_unlikely_lap(self):
-        p = self.plan(25.2)
+        p = self.plan(25.2, 860.0)          # 3.5%: under 1% it is not shown
         self.assertEqual(p.recommended_laps, p.laps_to_flag + 1)
         self.assertLessEqual(p.extra_lap_probability, 0.10)
         if not has_display():
@@ -234,7 +234,7 @@ class TestTheCardsAgree(unittest.TestCase):
 
     def test_the_console_says_it_too(self):
         text = format_readout(Readout(
-            ok=True, status="live", plan=self.plan(25.2), estimate=Estimate(
+            ok=True, status="live", plan=self.plan(25.2, 860.0), estimate=Estimate(
                 ok=True, energy=25.2, energy_per_lap=2.99)))
         self.assertIn("NEED TO FINISH", text)
         self.assertIn("IF EXTRA LAP", text)

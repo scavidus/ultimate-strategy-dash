@@ -36,7 +36,7 @@ class TestAPlanOnTheGrid(unittest.TestCase):
         eng, est = on_the_grid()
         r = eng._readout()
         self.assertTrue(r.ok, r.status)
-        self.assertEqual(goal_view(r.plan, est).lap, "lap 20")
+        self.assertEqual(goal_view(r.plan, est).lap, "pit lap 20")
         self.assertIn("earlier races", goal_view(r.plan, est).note)
         self.assertEqual(r.plan.laps_to_flag, 28)
         self.assertEqual(risk_label(r.plan)[0], "LAP COUNT ESTIMATED")
@@ -279,7 +279,7 @@ class TestTheScreen(unittest.TestCase):
         n = 22 + p.laps_to_flag
         both = f"{n - 1} OR {n}"
         self.assertEqual(self.app.lbl_risk.cget("text"), f"LAP {both}")
-        self.assertEqual(self.app.lbl_goal_lap.cget("text"), both)
+        self.assertEqual(self.app.lbl_goal_lap.cget("text"), f"FINISH LAP {both}")
         c = self.app.timeline
         self.assertEqual(c.itemcget(c.find_withtag("flag_lap"), "text"), both)
         self.assertEqual(pill_colour(self.app._strategy_args[0]), RISKY)

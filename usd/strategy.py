@@ -388,6 +388,9 @@ class StopPlan:
     if_in_anyway: Optional[tuple] = None
     left_at_flag: float = 0.0
     left_if_extra: float = 0.0
+    # The burn a lap that makes the likely flag, `finish_reserve` left: over it
+    # is the alarm (`render.burn_too_high`). `finish_per_lap` is the target.
+    burn_that_does: float = 0.0
     # The other lap the flag may well fall on, as a count like `laps_to_flag`;
     # 0 when one of them is clearly the likelier. Set by the engine.
     or_laps: int = 0
@@ -1829,6 +1832,8 @@ def plan_stop(
         fuel_now=fuel_now,
         left_at_flag=fuel_now - to_line(laps_to_flag) + settings.finish_reserve,
         left_if_extra=fuel_now - to_line(laps_to_flag + 1) + settings.finish_reserve,
+        burn_that_does=max(0.0, fuel_now - settings.finish_reserve)
+        / max(1e-6, laps_to_flag - me.lap_fraction),
         short_if_extra_lap=short_if_extra,
         laps_can_stay_out=laps_can_stay_out,
         laps_of_fuel=max(0.0, (fuel_now - settings.pit_lane_fuel)

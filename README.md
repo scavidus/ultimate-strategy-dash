@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.21.1.** What changed in each version:
+**Version 8.21.2.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -147,11 +147,11 @@ The overlay shows the ratio only when there is something to do about it:
 The window is laid out for a glance on a straight, top to bottom:
 
 1. **The goal** (big card) — **how many laps until you pit, and which lap that
-   is**: `PIT IN` `14.3 LAPS` `LAP 35`. Blue, `SAVE FUEL - PIT IN`, when that
+   is**: `PIT IN` `14.3 LAPS` `PIT LAP 35`. Blue, `SAVE FUEL - PIT IN`, when that
    lap takes some saving. Below it the burn that gets you there (`BURN 2.86
    OR LESS`) and what comes next (`THEN 1 MORE STOP`, `WINDOW OPENS LAP 18`).
    On the lap itself it reads `PIT THIS LAP`; in the pits it counts the stop
-   down; with no stop left it is the distance to the flag.
+   down; with no stop left it is the distance to the flag, and `FINISH LAP 31`.
    **Before the start** it is planned on your burn from earlier races there, or
    the built-in one, and says `BURN FROM EARLIER RACES` until a lap is measured. At
    a track you never raced it takes the burn LMU itself expects, and says
@@ -173,7 +173,7 @@ The window is laid out for a glance on a straight, top to bottom:
    `DAMAGE`**). Tyres are read from the game's pit menu; the repair only in Le
    Mans Ultimate, as RaceRoom does not give its time. With no stop
    left the first is what is **in the tank** and the third what will be left
-   **at the flag** (green; yellow if an extra lap would not be reached; red if
+   **at the flag** (green; yellow if an extra lap of 1% or more would not be reached; red if
    the flag is not).
 5. **The bar** — how likely one lap more or one lap fewer is, with the
    seconds the leader's flag would have to move for it.
@@ -266,10 +266,10 @@ your class, the overall one under it. No cup for practice or qualifying.
   own.
 
   **Burning too much to finish** turns the goal red. On the last stint, when
-  the average of your last three laps is more than the tank can keep up to the
-  flag, it reads `SAVE FUEL TO THE FLAG`, and the line at the top gives
+  the average of your last three laps would leave less than 0.3 L or 0.3% VE at the
+  flag (six laps where the game gives fuel in steps, as in an LMP2), it reads `SAVE FUEL TO THE FLAG`, and the line at the top gives
   the figures (`LAST 3 LAPS 3.28 %VE, MAX 3.20 %VE A LAP`). It goes as soon as
-  the three-lap average is back under the line.
+  the average is back under it.
 
   **The unit is that of whatever runs out first this stint.** In a car planned
   in litres that is always `L`. With virtual energy
@@ -1031,8 +1031,8 @@ Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
 with it: **NEED TO FINISH** and what the rest of the race costs, in litres or in
 %VE with the litres beside it, and under it for how many laps that is. The figure is for
-the likely lap count; while an extra lap is possible, a second one beside it says what
-that would need: `IF 23.7 LAPS`.
+the likely lap count; while an extra lap has a chance of 1% or more, a second one beside
+it says what that would need: `IF 23.7 LAPS`.
 
 The last laps are run on an expired clock — a timed race ends on the leader's
 next crossing *after* the clock reaches zero — and the overlay keeps planning

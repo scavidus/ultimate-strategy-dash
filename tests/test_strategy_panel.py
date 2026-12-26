@@ -570,7 +570,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         k = p.strategy.stop_laps[0]
         self.assertEqual(app.lbl_goal.cget("text"), "SAVE FUEL - PIT IN")
         self.assertEqual(app.lbl_goal_num.cget("text"), f"{k - 0.3:.1f}")
-        self.assertEqual(app.lbl_goal_lap.cget("text"), f"LAP {4 + k}")
+        self.assertEqual(app.lbl_goal_lap.cget("text"), f"PIT LAP {4 + k}")
         for w in (app.lbl_goal, app.lbl_goal_num, app.lbl_goal_lap):
             self.assertEqual(w.cget("fg"), STRAT)
         # The target is in the note, once: the gauge does not repeat it.
@@ -715,7 +715,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.assertEqual(p.strategy.last_stop.crossing, k)
         self.assertLess(p.strategy.last_stop.fill_to, p.fill_to)
         app = self.show(p, estimate(laps_done=16))
-        self.assertEqual(app.lbl_goal_lap.cget("text"), f"LAP {16 + k}")
+        self.assertEqual(app.lbl_goal_lap.cget("text"), f"PIT LAP {16 + k}")
         self.assertIn("WINDOW OPEN", app.lbl_goal_note.cget("text"))
         # The big fill goes with that lap, the tile with stopping right now.
         self.assertEqual(app.lbl_add.cget("text"),
@@ -738,7 +738,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         from usd.render import goal_view
         p = self.window(laps_before_stop=4)
         self.assertEqual(p.strategy.stop_laps, (4,))
-        self.assertEqual(goal_view(p, estimate(laps_done=16)).lap, "lap 20")
+        self.assertEqual(goal_view(p, estimate(laps_done=16)).lap, "pit lap 20")
 
     def test_coming_in_makes_it_this_stop(self):
         p = self.window()
@@ -1977,17 +1977,19 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         text = burn_too_high(p, self.est((limit + 0.5, 3)))
         self.assertIn("last 3 laps", text)
         self.assertIn(f"{limit + 0.5:.2f} %VE", text)
-        self.assertIn(f"max {p.strategy.finish_per_lap:.2f} %VE", text)
+        self.assertIn(f"max {p.burn_that_does:.2f} %VE", text)
         self.assertIn("last lap ", burn_too_high(p, self.est((limit + 0.5, 1))))
 
     def test_not_when_the_burn_reaches_the_flag(self):
         from usd.render import burn_too_high
         p = plan(96.0, 1500.0)
-        most = p.strategy.finish_per_lap        # the reserve still aboard
+        # Not the reserve: that is red all race for 0.6 L left (26 Dec 2026).
+        most = p.burn_that_does
+        self.assertGreater(most, p.strategy.finish_per_lap)
         self.assertIsNone(burn_too_high(p, self.est((most * 0.98, 3))))
         self.assertIsNone(burn_too_high(p, self.est((most, 3))))
         self.assertIsNotNone(burn_too_high(p, self.est(
-            (max(most * 1.006, p.strategy.limit_per_lap), 3))))
+            (most * 1.006, 3))))
         self.assertIsNone(burn_too_high(p, self.est(None)))       # no laps yet
 
     def test_a_short_tank_is_never_green_for_want_of_a_clean_lap(self):

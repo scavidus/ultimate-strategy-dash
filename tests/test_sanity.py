@@ -64,7 +64,7 @@ class TestTheCall(unittest.TestCase):
         p = plan(6400.0, 40.0)
         self.assertGreater(p.strategy.stops_left, 1)
         self.assertEqual(goal_view(p, AT).lap,
-                         f"lap {40 + p.strategy.stop_laps[0]}")
+                         f"pit lap {40 + p.strategy.stop_laps[0]}")
         self.assertIn("more stop", goal_view(p, AT).note)
 
     def test_before_the_window_opens_too(self):

@@ -286,9 +286,8 @@ def _goal(plan, est, box: Optional[str], seconds: float, level: str) -> Goal:
     if g.stops_left == 0:
         at = dict(number=laps_likely_text(plan),
                   unit=laps_word(laps_likely_text(plan)),
-                  # No room for "lap" beside two of them.
-                  lap=(flag_laps_text(plan, est) if plan.or_laps else
-                       f"lap {lap_number(est, plan.laps_to_flag)}"))
+                  # LAP 31 alone read as the lap to pit on (26 Dec 2026).
+                  lap=f"finish lap {flag_laps_text(plan, est)}")
         if (plan.extra_lap_probability > 0.05 and plan.laps_to_flag > 1
                 # Not when the burn asked for does that lap too.
                 and plan.laps_to_reach <= plan.laps_to_flag
@@ -342,7 +341,7 @@ def _goal(plan, est, box: Optional[str], seconds: float, level: str) -> Goal:
                 and g.target_per_lap[1] == "save" else
                 "obligatory stop in" if owed is not None else "pit in",
                 away, laps_word(away),
-                f"lap {lap_number(est, crossing)}",
+                f"pit lap {lap_number(est, crossing)}",
                 note="  -  ".join(notes + ([most] if most else [])),
                 tone="save" if g.following_save else "plain")
 
@@ -452,8 +451,7 @@ def _fill_to_view(plan, est, tip, in_pits, split_threshold):
                     tip.risky if tip.split else None,
                     _fill_note(tip.take, est),
                     # The laps those litres are for (the owner, 26 Dec 2026).
-                    _fill_laps(plan, 0, plan.laps_to_flag if tip.split
-                               else plan.recommended_laps),
+                    _fill_laps(plan, 0, plan.laps_to_flag),
                     _fill_laps(plan, 0, plan.recommended_laps)
                     if tip.split else "",
                     risky_tone="safe" if tip.split and tip.risky is not None
@@ -672,8 +670,8 @@ def burn_too_high(plan, est) -> Optional[str]:
 
     Only on the last stint (no stop left in the plan): with a stop to come,
     burning more costs fuel at the stop, not the race. Judged on the average
-    of the last three clean laps of this stint - fewer if that is all there
-    are - against the most a lap may burn and still reach the flag. Before
+    of the last clean laps of this stint (`ConsumptionTracker.recent_burn`)
+    against the most a lap may burn and still reach the flag. Before
     the first of them it is the burn the plan is made on, and only when the
     tank is short at that: the goal stood there in green, a lap short, until
     a clean lap was in (found 23 Dec 2026). None when there is nothing to
@@ -689,7 +687,9 @@ def burn_too_high(plan, est) -> Optional[str]:
             return None
         recent = (g.now_per_lap, 0)
     average, laps = recent
-    most = g.finish_per_lap
+    # Against what makes the flag, not the reserve the target keeps: with 0.6 L
+    # left at the end it was red for 68% of a race (the owner, 26 Dec 2026).
+    most = plan.burn_that_does
     unit = getattr(est, "limit_unit", "%VE")
     per = "L" if unit == "L" else "%VE" if unit == "%VE" else "%"
     from .energy import stint_limit
@@ -699,12 +699,6 @@ def burn_too_high(plan, est) -> Optional[str]:
         # Fuel is the limit: judge the litres, which are what run out.
         (average, laps), per = fuel_recent, "L"
         most *= by.burn_ratio
-    if plan.laps_to_reach > plan.laps_to_flag:
-        # Saving for a lap that may come: no alarm while the likely flag is safe.
-        done = getattr(est, "my_fraction", 0.0)
-        most *= (plan.laps_to_reach - done) / max(1e-6, plan.laps_to_flag - done)
-    # At the reserve, not at an empty tank: there it came on the last lap but
-    # one (the owner, 26 Dec 2026).
     if most <= 0 or average <= most * 1.005:
         return None
     over = ("burning" if not laps else
@@ -920,6 +914,18 @@ def chance_label(p_extra: Optional[float]) -> str:
     return f"{p_extra * 100:.0f}%"
 
 
+# With no stop left nothing is chosen on the extra lap any more. Under this its
+# fuel is not shown: 1 run in 1500 had a big number of its own beside NEED TO
+# FINISH (the owner, 26 Dec 2026). The pill still names the chance.
+EXTRA_SHOWN = 0.01
+
+
+def extra_lap_shown(plan) -> bool:
+    """Whether the run to the flag is given for one lap more as well."""
+    return (plan.recommended_laps > plan.laps_to_flag
+            and plan.extra_lap_probability >= EXTRA_SHOWN)
+
+
 def advice(plan, ratio: Optional[float] = None,
            split_threshold: float = 0.05, unit: str = "%") -> Advice:
     """The call, as reasoning rather than numbers.
@@ -938,9 +944,11 @@ def advice(plan, ratio: Optional[float] = None,
 
     # With no stop left, what the run to the line costs: for the expected
     # count, and beside it for the extra lap when one is possible.
-    extra = plan.recommended_laps > plan.laps_to_flag
+    extra = extra_lap_shown(plan)
     finish = dict(
-        take=plan.energy_to_finish_likely if extra else plan.energy_to_finish,
+        take=(plan.energy_to_finish_likely
+              if plan.recommended_laps > plan.laps_to_flag
+              else plan.energy_to_finish),
         risky=plan.energy_to_finish if extra else None,
         split=extra, to_finish=True)
 

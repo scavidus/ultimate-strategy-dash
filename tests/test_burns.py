@@ -298,6 +298,51 @@ class TestTheCallIsSteady(unittest.TestCase):
             if odds[likely] > 0.55:
                 self.assertEqual(p.laps_to_flag, likely, remaining)
 
+    def near_the_end(self, fuel, now=0.0, fraction=0.3, laps=2):
+        """`laps` crossings to the flag at 2.4 L a lap."""
+        s = FuelSettings(fuel_per_lap=2.4, tank_capacity=75.0, reserve=1.0,
+                         refuel_rate=2.4, refuel_overhead=3.0, pit_lane_loss=29.0,
+                         pit_exit_fraction=0.05, pit_lane_fuel=0.3,
+                         normal_per_lap=2.4)
+        return self.engine._steady_plan(
+            now=now, time_remaining=(laps - fraction) * 100.0 - 40.0,
+            leader=CarTiming(fraction + 0.02, 100.0, laps_done=29),
+            me=CarTiming(fraction, 100.0, laps_done=29), fuel_now=fuel,
+            settings=s, sigma_leader=0.2, sigma_me=0.2, mc_runs=200, seed=1,
+            max_save_laps=3.0, save_cost=0.08, stay_out_chance=0.05)
+
+    def test_one_step_of_the_reading_is_no_stop(self):
+        """PIT THIS LAP for 27 s, two laps from a flag reached with 0.6 L
+        (Watkins Glen, 26 Dec 2026)."""
+        need = 1.7 * 2.4
+        p = self.near_the_end(need + 0.5)
+        self.assertEqual((p.laps_to_flag, p.strategy.stops_left), (2, 0))
+        for now in (1.0, 30.0):
+            p = self.near_the_end(need + 0.2, now)
+            self.assertEqual(p.strategy.stops_left, 0)
+            self.assertAlmostEqual(p.fuel_now, need + 0.2)
+            self.assertAlmostEqual(p.left_at_flag, 0.2, delta=1e-3)
+            self.assertLess(p.burn_that_does, 2.4)          # so it is red
+        # For real: it stands for a minute, and there is a save, or a stop.
+        g = self.near_the_end(need + 0.2, 62.0).strategy
+        self.assertTrue(g.stops_left == 1 or g.only_if_saving)
+
+    def test_a_real_shortage_is_a_stop_at_once(self):
+        self.near_the_end(1.7 * 2.4 + 0.5)
+        p = self.near_the_end(1.7 * 2.4 - 0.01, 1.0)
+        self.assertEqual(p.strategy.stops_left, 1)
+
+    def test_it_is_called_while_it_can_still_be_made(self):
+        self.near_the_end(1.7 * 2.4 + 0.5)
+        p = self.near_the_end(1.25 * 2.4 + 0.2, 1.0, fraction=0.75)
+        self.assertEqual(p.strategy.stops_left, 1)
+
+    def test_no_stop_on_the_last_lap(self):
+        for fuel in (1.9, 1.2):         # 1.68 to the flag: enough, and not
+            p = self.near_the_end(fuel, laps=1)
+            self.assertEqual((p.laps_to_flag, p.strategy.stops_left), (1, 0), fuel)
+            self.assertLess(p.burn_that_does, 2.4)
+
     def test_a_flicker_starts_the_minute_again(self):
         self.plan(0.0, 7100.0)
         self.plan(40.0, 9000.0)                 # out of reach: no save
@@ -357,7 +402,7 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
         from usd.render import goal_view
         from tests.test_strategy_panel import estimate
         goal = goal_view(p, estimate(laps_done=5))
-        self.assertEqual(goal.lap, "lap 36")
+        self.assertEqual(goal.lap, "finish lap 36")
         # At the end of the likely last lap, not a lap sooner: the tank holds it.
         self.assertEqual(p.latest_possible_stop, 31)
         self.assertIn("extra lap: pit lap 36", goal.note)
@@ -406,7 +451,7 @@ class TestNoLapsToSaveOnScreen(unittest.TestCase):
             goal = goal_view(p, estimate())
             words = f"{goal.title} {goal.text} {goal.note}".lower()
             self.assertIsNone(re.search(r"save \d", words), words)
-            self.assertTrue(goal.lap.startswith("lap "), goal)
+            self.assertRegex(goal.lap, r"^(pit|finish) lap \d", goal)
 
     def test_pit_this_lap_when_the_tank_has_no_more(self):
         from usd.render import goal_view

@@ -369,6 +369,21 @@ class TestTheLapsOfNeedToFinish(unittest.TestCase):
         self.assertEqual(fill.title, "need to finish")
         self.assertIn("lap", fill.laps.lower())
 
+    def test_an_extra_lap_shows_from_one_percent(self):
+        """It had a big number of its own at 0.07% (26 Dec 2026)."""
+        from usd.render import advice, fill_view
+        p, e = plan(45.0, 700.0), estimate()
+        n = p.laps_to_flag
+        for chance, shown in ((0.0007, False), (0.009, False), (0.02, True)):
+            p.recommended_laps, p.extra_lap_probability = n + 1, chance
+            p.energy_to_finish = p.energy_to_finish_likely + 3.0
+            fill = fill_view(p, e, advice(p))
+            self.assertEqual(fill.risky is not None, shown, chance)
+            # The big one is for the likely lap, and says so, either way.
+            self.assertEqual(fill.value, p.energy_to_finish_likely)
+            self.assertTrue(fill.laps.startswith(
+                f"{n - e.my_fraction:.1f}"), fill.laps)
+
 
 if __name__ == "__main__":
     unittest.main()

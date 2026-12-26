@@ -305,7 +305,7 @@ class TestThePitWindow(unittest.TestCase):
     def test_the_words(self):
         r = self.plan(fuel=60.0)
         goal = goal_view(r.plan, r.estimate)
-        self.assertEqual((goal.title, goal.lap), ("obligatory stop in", "lap 13"))
+        self.assertEqual((goal.title, goal.lap), ("obligatory stop in", "pit lap 13"))
         self.assertIn("window opens lap 5", goal.note)
         r = self.plan(6.3, fuel=60.0)
         self.assertIn("window open to lap 13", goal_view(r.plan, r.estimate).note)

@@ -389,6 +389,8 @@ class Engine:
         self._save_since: Optional[float] = None
         self._save_called = False
         self._skipping = False      # saving to skip the last stop
+        self._free = False          # the last plan had no stop left
+        self._short_since: Optional[float] = None
         self._grid_burn = 0.0       # what the game expected before your first lap
         self._step_shown = None     # the last `save_step`
         self._step_idle = None      # since when there was nothing to save for
@@ -1396,6 +1398,7 @@ class Engine:
             else:
                 (self._save_since, self._save_called, self._skipping,
                  self._save_trial) = kept
+        plan = self._stay_out(plan, kw)
         g = plan.strategy
         self._flag_lap = done + plan.laps_to_flag
         plan.or_laps = self._other_lap(plan, done, kw.get("on_the_clock", False))
@@ -1404,6 +1407,55 @@ class Engine:
         if g is not None:
             g.calls = self._steady_calls(now, g)
         return plan
+
+    # On the lap before the last a stop has to be called by here, to be made.
+    LAST_CALL = 0.7
+
+    def _stay_out(self, plan: StopPlan, kw: dict) -> StopPlan:
+        """No stop where one is no use, or for a shortage that may be none.
+
+        On the last lap a stop comes at the flag: there is only saving left.
+        Before it, a tank that still makes the flag, but with less than
+        `finish_reserve`, was short by one step of the game's fuel reading: PIT
+        THIS LAP for 27 seconds, two laps from the end of a race finished with
+        0.6 L (the owner, 26 Dec 2026). So that has to stand for a minute, as a
+        save has, while the stop can still be made. A tank that does not make
+        the flag at all is a stop at once.
+        """
+        now, g, me, s = kw["now"], plan.strategy, kw["me"], kw["settings"]
+        free, self._free = self._free, g is not None and not g.stops_left
+        if (g is None or not g.stops_left or g.owed is not None
+                or kw.get("on_the_clock") or not plan.distribution_available):
+            self._short_since = None
+            return plan
+        rest = plan.laps_to_flag - me.lap_fraction
+        short = rest * s.fuel_per_lap + s.finish_reserve - kw["fuel_now"]
+        last = plan.laps_to_flag == 1 and plan.extra_lap_probability <= 0.0
+        if self._short_since is None or now < self._short_since:
+            self._short_since = now
+        if not last and not (
+                free and g.stops_left == 1 and 0.0 < short < s.finish_reserve
+                and now - self._short_since < self.SAVE_STEADY
+                and (plan.laps_to_flag > 2
+                     or me.lap_fraction < self.LAST_CALL)):
+            return plan
+        kept = (self._save_since, self._save_called, self._skipping,
+                self._save_trial, self._opening_call)
+        out = self._called_plan(**{
+            **kw, "fuel_now": kw["fuel_now"] + max(0.0, short) + 1e-6})
+        (self._save_since, self._save_called, self._skipping,
+         self._save_trial, self._opening_call) = kept
+        # Without the stop there may be a lap more to do: then it is needed.
+        if (out.strategy is None or out.strategy.stops_left
+                or out.laps_to_flag != plan.laps_to_flag):
+            return plan
+        self._free = True
+        short = max(0.0, short)
+        return replace(out, fuel_now=kw["fuel_now"],
+                       left_at_flag=out.left_at_flag - short,
+                       left_if_extra=out.left_if_extra - short,
+                       burn_that_does=max(
+                           0.0, out.burn_that_does - short / max(1e-6, rest)))
 
     def _steady_calls(self, now: float, g) -> tuple:
         """PUSH, HOLD or SAVE for this stint and the next, as shown.

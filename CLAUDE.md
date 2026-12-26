@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1138 tests. UI tests need a display and skip without one.
+tests/                   1143 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -192,7 +192,7 @@ These were each arrived at the hard way. Do not relax them without asking.
    planned only for an extra lap at or under `split_threshold`**
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
-   as NEED TO FINISH 22.7 LAPS / IF 23.7 LAPS. **While a stop can still be made
+   as NEED TO FINISH 22.7 LAPS / IF 23.7 LAPS (from `EXTRA_SHOWN`, 1%). **While a stop can still be made
    `LATER_LAPS` (2) crossings on, the limit is `LATER_CHANCE` (35%)** (16 Dec
    2026; 3 until 25 Dec 2026, which called a splash with a lap in hand): at Watkins Glen the 5% rule asked for a stop thirty laps early over
    a 20% chance, on a race +3 made without one. The goal then names the
@@ -385,7 +385,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     the continuous `latest_possible_stop - 1`) only drives PIT THIS LAP, the
     timeline and the console. **The reserve only counts when choosing a
     fill**, never to call a stop, a save or a burn too high on a tank that
-    reaches the flag (`FuelSettings.finish_reserve`, the owner 15 Dec 2026), so
+    reaches the flag (`FuelSettings.finish_reserve`, the owner 15 Dec 2026; the
+    alarm is `StopPlan.burn_that_does`, never the target's `finish_per_lap`; 26 Dec
+    2026: red for 68% of a race ending with 0.6 L). `Engine._stay_out`: short of that
+    sliver only, a stop has to stand for a minute, or till 70% of the lap before
+    the last; on the last lap none at all; short of the flag itself, at once. So
     tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
     or more to spare at the flag, yellow = less, red = up
     to a lap short (not while in the pits), white = further off.

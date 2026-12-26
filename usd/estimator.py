@@ -620,8 +620,11 @@ class ConsumptionTracker:
     last_burn: Optional[float] = None
     # The last three clean laps of THIS stint (a pit visit empties it): what
     # the "burn too high to finish" warning is judged on. Quicker to react
-    # than the six-lap median the plan uses, and steadier than one lap.
-    recent: deque = field(default_factory=lambda: deque(maxlen=3))
+    # than the six-lap median the plan uses, and steadier than one lap. All six
+    # of a level that comes in steps: off three, a steady 2.38 L read 2.30 to
+    # 2.43 (Watkins Glen, 26 Dec 2026).
+    recent: deque = field(default_factory=lambda: deque(maxlen=6))
+    RECENT: ClassVar[int] = 3
     # Wet and dry apart, as `PaceTracker` has them.
     wet: bool = False
     kept: Optional[deque] = None
@@ -704,10 +707,12 @@ class ConsumptionTracker:
 
     @property
     def recent_burn(self) -> Optional[tuple[float, int]]:
-        """(average, laps) over the last three clean laps of this stint."""
+        """(average, laps) over the last clean laps of this stint."""
         if not self.recent:
             return None
-        return sum(self.recent) / len(self.recent), len(self.recent)
+        laps = list(self.recent)[-(self.RECENT if self.coarse.step is None
+                                   else self.window):]
+        return sum(laps) / len(laps), len(laps)
 
     def update(self, car: CarSnapshot, level: float,
                full: Optional[float] = None,
