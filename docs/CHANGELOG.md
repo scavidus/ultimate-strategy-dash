@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.21.1 — 2026-12-26
+
+- **The finish lap goes by the odds, also with no stop to come.** The dash could show a
+  lap more than its own odds: 32 where 31 was 72% likely. It went by the timing alone, and
+  a second either way moved it a lap. In a replay SAVE TARGET went from +3 to +2 and back
+  five times in half a minute with it. The extra lap is still saved for as before.
+- **A lap saved for is not dropped once the tank just reaches it.** That is the saving
+  at work, and no reason to stop.
+
 ## 8.21.0 — 2026-12-26
 
 - **Le Mans Ultimate: the Save Target to set is always on the screen**, as SAVE TARGET in

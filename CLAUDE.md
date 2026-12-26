@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1136 tests. UI tests need a display and skip without one.
+tests/                   1138 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -736,7 +736,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     stop times its averaged odds costs more than the saving, let go only when
     next to nothing is left of them. The count hops; the advice must not. The saving
     is priced from the burn the likely flag allows, never from yours (`cover_price`):
-    who saves already made that lap look free, and +4 was asked where +3 won.
+    who saves already made that lap look free, and +4 was asked where +3 won. Reaching that
+    lap while saving for it is no end to it (`held`). **The flag shown is the likely one
+    by the odds, with no stop too** (`plan_stop`, 8.21.1): the timeline alone hopped a lap
+    on a second, and SET +3/+2 with it. The extra lap belongs to the save, not to the count.
     A save for a lap over `LATER_CHANCE` (35%) stands down to `COUNT_HOLDS` (25%)
     (`Engine._keep_saving_for`, 8.20.1): SET +3 became +2 at 34%. Saves only, never a stop.
 30. **Run `tools/scenarios.py` before and after any strategy change.** A race

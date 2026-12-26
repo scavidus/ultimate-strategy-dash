@@ -1496,7 +1496,10 @@ class Engine:
         self._cover_odds += (odds - self._cover_odds) * by
         self._cover_lap, self._cover_at = reach, now
         price = cover_price(reach - done, kw["fuel_now"], kw["me"], s,
-                            lowest_burn(s, limit), kw.get("save_cost", 0.0))
+                            lowest_burn(s, limit), kw.get("save_cost", 0.0),
+                            # Or +3 was +2 each time the tank just reached that
+                            # lap as driven, five times in half a minute.
+                            held=self._covering)
         if price is None:
             return None
         risk = self._cover_odds * price[1]

@@ -1429,9 +1429,11 @@ def plan_stop(
                 p for laps, p in odds.items() if laps >= count) <= stay_out_chance:
             stopping = False
             no_stop = _shifted(no_stop, -1, me.lap_time)
-        elif not stopping and cover_to >= count and sum(
+        elif not stopping and sum(
                 p for laps, p in odds.items() if laps >= count) < 0.5:
-            # Saved for, a lap that may come is still not the likely one.
+            # A lap that may come is not the likely one, saved for or not. Left
+            # to the timeline, 32 laps were shown at 27%, and SET went from +3
+            # to +2 and back with the seconds in it (26 Dec 2026).
             no_stop = _shifted(no_stop, -1, me.lap_time)
     # ...or the stop in the timeline asks for nothing, which says the same in
     # a different way: a stop that takes no fuel on is not a stop you make.
@@ -2079,13 +2081,15 @@ def _clear_win(o: SaveOption, now: float, distance: float, save_cost: float,
 
 
 def cover_price(laps: int, fuel_now: float, me: CarTiming, s: FuelSettings,
-                floor: float, save_cost: float) -> Optional[tuple[float, float]]:
+                floor: float, save_cost: float,
+                held: bool = False) -> Optional[tuple[float, float]]:
     """(seconds of saving that carry this tank `laps` crossings on, seconds a
     stop for them would take); None when it reaches that far already, or no
-    saving gets it there."""
+    saving gets it there. `held`: that lap is being saved for, so reaching it
+    is the saving at work, and has its price still."""
     distance = max(1e-6, laps - me.lap_fraction)
     target = saving_target(fuel_now, distance, s, floor)
-    if target >= s.fuel_per_lap or target < floor:
+    if target < floor or target >= s.fuel_per_lap and not held:
         return None
     # Against what the lap before it lets you burn. Whoever is under that
     # already has seconds in hand to spend later: counted from there, a lap of
@@ -2093,7 +2097,7 @@ def cover_price(laps: int, fuel_now: float, me: CarTiming, s: FuelSettings,
     # won (the owner, 26 Dec 2026).
     free = max(s.fuel_per_lap, min(s.normal_per_lap, saving_target(
         fuel_now, max(1e-6, distance - 1.0), s, floor)))
-    saving = (1.0 - target / free) * 100.0 * save_cost * distance
+    saving = max(0.0, 1.0 - target / free) * 100.0 * save_cost * distance
     return saving, s.pit_lane_loss + service_time(s.fuel_per_lap, s)[0]
 
 

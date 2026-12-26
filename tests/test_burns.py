@@ -12,7 +12,7 @@ from usd.app import Engine
 from usd.burns import BURNS, built_in, fits, normal_burn
 from usd.config import Config
 from usd.learned import LearnedStore
-from usd.strategy import CarTiming, FuelSettings, lowest_burn
+from usd.strategy import CarTiming, FuelSettings, lowest_burn, plan_fastest
 
 GLEN = "Watkins Glen International"
 SETTINGS = FuelSettings(
@@ -241,6 +241,62 @@ class TestTheCallIsSteady(unittest.TestCase):
         self.assertEqual(after(95.2, opening=False), 95.2)
         self.assertEqual(after(95.2, wet=True), 95.2)
         self.assertEqual(after(95.2, NS(others_fuel_unseen=True)), 95.2)
+
+    def test_a_lap_saved_for_stays_when_the_tank_just_reaches_it(self):
+        """Half a step of fuel either way and SET went from +3 to +2 and back,
+        five times in half a minute (a replay of 26 Dec 2026)."""
+        eng = self.engine
+        s = FuelSettings(fuel_per_lap=2.3, tank_capacity=75.0, reserve=1.0,
+                         refuel_rate=1.0, refuel_overhead=3.0, pit_lane_loss=29.0,
+                         pit_exit_fraction=0.05, pit_lane_fuel=0.3,
+                         normal_per_lap=2.535)
+        def reach(now, burn, odds):
+            kw = dict(time_remaining=1950.0, leader=CarTiming(0.4, 96.0, 12),
+                      me=CarTiming(0.3, 100.0, laps_done=11), fuel_now=51.0,
+                      settings=replace(s, fuel_per_lap=burn), sigma_leader=0.2,
+                      sigma_me=0.2, mc_runs=60, seed=1, save_cost=0.08)
+            plan = replace(plan_fastest(now=now, max_save_laps=3.0, **kw),
+                           extra_lap_probability=odds)
+            eng._cover_lap = 11 + plan.laps_to_flag + 1
+            eng._cover_odds, eng._cover_at = odds, now
+            got = eng._cover_the_lap(plan, now, 3.0, kw)
+            return got and got.laps_to_reach - plan.laps_to_flag
+        eng._covering = True
+        flag = plan_fastest(now=0.0, max_save_laps=3.0, time_remaining=1950.0,
+                            leader=CarTiming(0.4, 96.0, 12),
+                            me=CarTiming(0.3, 100.0), fuel_now=51.0,
+                            settings=s, mc_runs=60, seed=1).laps_to_flag
+        edge = (51.0 - s.reserve) / (flag + 1 - 0.3)
+        for i, off in enumerate((0.03, -0.03, 0.03, -0.03)):
+            self.assertEqual(reach(float(i), edge + off, 0.19), 1, off)
+        # Its odds as good as gone, it goes, whether or not the tank does it.
+        for off in (0.03, -0.03):
+            eng._covering = True
+            self.assertIsNone(reach(10.0, edge + off, 0.0))
+        # Never begun for a tank that does it by itself.
+        eng._covering = False
+        self.assertIsNone(reach(20.0, edge - 0.03, 0.19))
+
+    def test_the_flag_is_the_likely_one_with_no_stop_to_come(self):
+        """21 laps were shown at 27%, 20 at 72%, as the leader may not stop:
+        the seconds in it moved the lap, and SET +3 (26 Dec 2026)."""
+        s = FuelSettings(fuel_per_lap=2.298, tank_capacity=75.0, reserve=1.0,
+                         refuel_rate=1.0, refuel_overhead=3.0, pit_lane_loss=29.0,
+                         pit_exit_fraction=0.05, pit_lane_fuel=0.3,
+                         normal_per_lap=2.535)
+        for remaining in range(1900, 2000, 10):
+            p = plan_fastest(
+                now=0.0, max_save_laps=3.0, settings=s,
+                time_remaining=float(remaining),
+                leader=CarTiming(0.4, 95.0, 1, 30.0, True, 0, 0.0, 0.7),
+                me=CarTiming(0.3, 100.0, laps_done=11), fuel_now=54.0,
+                sigma_leader=0.8, sigma_me=0.8, mc_runs=300, seed=1,
+                save_cost=0.08, stay_out_chance=0.05)
+            self.assertEqual(p.strategy.stops_left, 0)
+            odds = p.lap_probabilities
+            likely = max(odds, key=odds.get)
+            if odds[likely] > 0.55:
+                self.assertEqual(p.laps_to_flag, likely, remaining)
 
     def test_a_flicker_starts_the_minute_again(self):
         self.plan(0.0, 7100.0)
