@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.21.2.** What changed in each version:
+**Version 8.21.3.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -213,7 +213,8 @@ your class, the overall one under it. No cup for practice or qualifying.
   to the flag: the lap time it costs over the rest of the race against the
   stop it saves. When saving is fastest the whole display follows it: goal,
   timeline and fills. If it takes away your last stop the goal reads
-  **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop".
+  **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop". In the last three laps it
+  says so at once when up to 5% less burn spares the stop.
 - **In Le Mans Ultimate it also says what to set as Save Target** on the
   car's fuel page: **`SAVE TARGET +1`** in a box in the big panel, with the laps that
   page then shows (`12.9 LAPS`), for the fuel-saving lights. It is always there; `+0` means the fuel page gets you there without one.

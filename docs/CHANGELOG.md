@@ -10,6 +10,15 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.21.3 — 2026-12-27
+
+- **A little saving instead of a stop in the last three laps.** The dash asks for a save
+  only when it has been best for a minute, and near the flag there is no minute: it said
+  `PIT THIS LAP` where 1 to 5% less burn would do. It says `NO STOP IF YOU SAVE` at once
+  now, with the burn to stay under. If you do not save enough it is `PIT THIS LAP`, up to the last
+  time you can come in. In 455 made-up finishes on a nearly empty tank the stops that were not needed, with
+  over 0.35 L left, went from 18 to 2; all 189 that were needed are still called.
+
 ## 8.21.2 — 2026-12-26
 
 - **The lap in the big panel says which lap it is**: `PIT LAP 15` with a stop to come,

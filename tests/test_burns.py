@@ -318,14 +318,34 @@ class TestTheCallIsSteady(unittest.TestCase):
         p = self.near_the_end(need + 0.5)
         self.assertEqual((p.laps_to_flag, p.strategy.stops_left), (2, 0))
         for now in (1.0, 30.0):
-            p = self.near_the_end(need + 0.2, now)
+            p = self.near_the_end(need + 0.05, now)
             self.assertEqual(p.strategy.stops_left, 0)
-            self.assertAlmostEqual(p.fuel_now, need + 0.2)
-            self.assertAlmostEqual(p.left_at_flag, 0.2, delta=1e-3)
+            self.assertAlmostEqual(p.fuel_now, need + 0.05)
+            self.assertAlmostEqual(p.left_at_flag, 0.05, delta=1e-3)
             self.assertLess(p.burn_that_does, 2.4)          # so it is red
         # For real: it stands for a minute, and there is a save, or a stop.
-        g = self.near_the_end(need + 0.2, 62.0).strategy
+        g = self.near_the_end(need + 0.05, 62.0).strategy
         self.assertTrue(g.stops_left == 1 or g.only_if_saving)
+
+    def test_a_little_saving_spares_the_last_stop_at_once(self):
+        """There is no minute for a save to stand in the last laps: 1 to 6%
+        would have spared every needless stop there (27 Dec 2026)."""
+        from usd.render import goal_view
+        for fraction, laps in ((0.3, 3), (0.3, 2), (0.9, 2)):
+            rest = laps - fraction
+            for save, stops in ((0.02, 0), (0.045, 0), (0.06, 1), (0.15, 1)):
+                self.setUp()
+                fuel = rest * 2.4 * (1.0 - save) + 0.3
+                p = self.near_the_end(fuel, fraction=fraction, laps=laps)
+                g = p.strategy
+                if not stops:
+                    est = NS(my_laps_completed=29, my_fraction=fraction,
+                             limit_unit="L", limit_recent=(2.4, 6), in_pits=False)
+                    goal = goal_view(p, est)
+                    self.assertEqual((goal.title, goal.tone),
+                                     ("no stop if you save", "save"))
+                self.assertEqual((g.stops_left, g.only_if_saving),
+                                 (stops, not stops), (fraction, laps, save))
 
     def test_a_real_shortage_is_a_stop_at_once(self):
         self.near_the_end(1.7 * 2.4 + 0.5)
@@ -334,7 +354,7 @@ class TestTheCallIsSteady(unittest.TestCase):
 
     def test_it_is_called_while_it_can_still_be_made(self):
         self.near_the_end(1.7 * 2.4 + 0.5)
-        p = self.near_the_end(1.25 * 2.4 + 0.2, 1.0, fraction=0.75)
+        p = self.near_the_end(1.25 * 2.4 + 0.05, 1.0, fraction=0.75)
         self.assertEqual(p.strategy.stops_left, 1)
 
     def test_no_stop_on_the_last_lap(self):

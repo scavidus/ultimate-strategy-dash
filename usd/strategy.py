@@ -391,6 +391,9 @@ class StopPlan:
     # The burn a lap that makes the likely flag, `finish_reserve` left: over it
     # is the alarm (`render.burn_too_high`). `finish_per_lap` is the target.
     burn_that_does: float = 0.0
+    # A save instead of a stop in the last laps (`Engine._save_it_home`). Your
+    # burn is over it by definition: the call says so, and is no alarm.
+    saves_it_home: bool = False
     # The other lap the flag may well fall on, as a count like `laps_to_flag`;
     # 0 when one of them is clearly the likelier. Set by the engine.
     or_laps: int = 0

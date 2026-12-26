@@ -679,7 +679,8 @@ def burn_too_high(plan, est) -> Optional[str]:
     """
     g = getattr(plan, "strategy", None)
     recent = getattr(est, "limit_recent", None)
-    if g is None or g.stops_left != 0 or getattr(est, "in_pits", False):
+    if (g is None or g.stops_left != 0 or getattr(est, "in_pits", False)
+            or getattr(plan, "saves_it_home", False)):
         return None
     if not recent:
         # A save being followed says so itself, in blue.

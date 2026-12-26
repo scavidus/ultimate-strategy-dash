@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1143 tests. UI tests need a display and skip without one.
+tests/                   1144 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -389,7 +389,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     alarm is `StopPlan.burn_that_does`, never the target's `finish_per_lap`; 26 Dec
     2026: red for 68% of a race ending with 0.6 L). `Engine._stay_out`: short of that
     sliver only, a stop has to stand for a minute, or till 70% of the lap before
-    the last; on the last lap none at all; short of the flag itself, at once. So
+    the last; on the last lap none at all; short of the flag itself, at once. `_save_it_home`: in the last
+    3 laps a save of up to 5% goes before a stop, without its minute; never more,
+    as nothing puts it right after the last pit entry. So
     tile, call and burn limit turn together. The tile's colour is `ui.fuel_colour`: green = a lap
     or more to spare at the flag, yellow = less, red = up
     to a lap short (not while in the pits), white = further off.

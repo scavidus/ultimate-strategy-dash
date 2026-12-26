@@ -1410,6 +1410,26 @@ class Engine:
 
     # On the lap before the last a stop has to be called by here, to be made.
     LAST_CALL = 0.7
+    # In the last laps there is no minute for a save to stand. One of up to
+    # this share of the burn is asked for at once: it costs under a second
+    # and a stop thirty (the owner, 27 Dec 2026). No more than that, since after the
+    # last pit entry nothing can put it right.
+    FINAL_LAPS = 3
+    FINAL_SAVE = 0.05
+
+    def _save_it_home(self, plan: StopPlan, kw: dict) -> Optional[StopPlan]:
+        """The plan without the stop, where a little saving now spares it."""
+        me, s = kw["me"], kw["settings"]
+        if not 1 < plan.laps_to_flag <= self.FINAL_LAPS or plan.strategy.stops_left != 1:
+            return None
+        out = plan_fastest(**kw)
+        if out.strategy is None or out.strategy.stops_left:
+            return None
+        rest = max(out.laps_to_reach, out.laps_to_flag) - me.lap_fraction
+        does = (kw["fuel_now"] - s.finish_reserve) / max(1e-6, rest)
+        if does < s.fuel_per_lap * (1.0 - self.FINAL_SAVE):
+            return None
+        return replace(out, saves_it_home=True)
 
     def _stay_out(self, plan: StopPlan, kw: dict) -> StopPlan:
         """No stop where one is no use, or for a shortage that may be none.
@@ -1428,6 +1448,10 @@ class Engine:
                 or kw.get("on_the_clock") or not plan.distribution_available):
             self._short_since = None
             return plan
+        saved = self._save_it_home(plan, kw)
+        if saved is not None:
+            self._short_since, self._free = None, True
+            return saved
         rest = plan.laps_to_flag - me.lap_fraction
         short = rest * s.fuel_per_lap + s.finish_reserve - kw["fuel_now"]
         last = plan.laps_to_flag == 1 and plan.extra_lap_probability <= 0.0
