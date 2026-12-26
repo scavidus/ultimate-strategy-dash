@@ -10,6 +10,23 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.19.0 — 2026-12-26
+
+- **Le Mans Ultimate: when you have to save, the dash says what to set as Save Target
+  on the fuel page.** Under the goal: SET +1 - STAY UNDER 2.39 L. It is the lowest step
+  that reaches the lap you need, so that you can use the car's own fuel-saving lights.
+  The game's step takes you to that lap with an empty tank; the dash's figure keeps 1 L
+  or 1% in hand. So stay a little on the saving side of the lights, and check the usage
+  on the fuel page against the dash. When the next step asks for hardly any more, that
+  one is shown: then the lights keep the reserve for you. No step is shown when none
+  gets you there, or when a car with virtual energy runs out of fuel first.
+- **1 L or 1% VE left at the flag, everywhere.** The fills and the saves did that
+  already. Now also the burn shown on a last stint without a save, which went down to
+  0.3, and the burn to aim for in an LMP2, which left 0.75 L. A car with virtual energy
+  that runs out of fuel first keeps a full litre too. A tank that reaches the flag with
+  less still calls no stop and no alarm.
+- The race log has the step shown.
+
 ## 8.18.3 — 2026-12-26
 
 - **LMP2 in Le Mans Ultimate: the fuel per lap is steady now.** The game gives an

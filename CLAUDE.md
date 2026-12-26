@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1105 tests. UI tests need a display and skip without one.
+tests/                   1117 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -643,9 +643,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     lap when a stint is too short on the line. On PUSH the burn limit is left
     out until within 2% of it: it read as being asked to save. HOLD was added to the
     two words asked for, and kept by the owner.
-33. **Last stint: the burn shown leaves 1%, once the lap count is certain;
+33. **Last stint: the burn shown leaves the reserve (1 L or 1 %VE), once the lap count is certain;
     until then after every lap that could still come, one more at the least** (the owner,
-    24 Dec 2026: at most 1% at the line). `aim_burn`, `AIM_LEFT`, mode "aim".
+    24 Dec 2026: at most 1% at the line; 26 Dec: 1 L or 1 %VE). `aim_burn`, mode "aim".
+    Without an aim it is `Strategy.finish_per_lap`; `limit_per_lap` (0.3 left)
+    is only for the alarms and the calls.
     `StopPlan.lap_certain` is stricter than LAP COUNT SURE (`SURE_PACE`: no extra
     lap even 4% quicker): two real races were SURE at the last stop and wrong.
 34. **The opening lap is never a pace as it stands** (25 Dec 2026):
@@ -682,6 +684,15 @@ These were each arrived at the hard way. Do not relax them without asking.
     `MISREAD`: a lap over 1.5 x the usual burn is no hard lap. What the dash read of
     those cars was not logged; that it was one lap of about double follows from the fill
     (cap reached within a lap) against the result file. `class_burn` is in the race log now.
+38. **The Save Target to set, never without our own burn** (the owner, 26 Dec
+    2026, for the car's lights): `save_step`, `Engine._save_step`, LMU only, on
+    SAVE only. Read off the fuel page of an LMP2: +N = N whole laps more than the
+    tank lasts at a hard lap's burn, counted from the fuel ABOARD to an EMPTY tank
+    at the line. All nine readings fit within 0.015 L. Which lap's burn the game
+    uses is not proven (2.585 to 2.64 fits; the hardest was 2.62, the average 2.52
+    does not): `ConsumptionTracker.hard_lap`. +4 of 28 laps was offered, not +5; +1
+    of 12, not +2 (`LEAST_OF_PUSH`). The lap it counts from is kept until the save
+    ends, or each lap saved would take a step off.
 36. **LMU's stops are measured** (25 Dec 2026, `tracks.LMU_STOP_LOSS`): human GT3
     drivers in 699 result files, per LAYOUT by its exact name (Spa 20.7 s, Spa
     Endurance 48.8), lane and crew in one. Under the owner's own stops, over the

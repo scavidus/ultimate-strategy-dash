@@ -415,6 +415,13 @@ def reading_it(pdf: Pdf) -> None:
                "It has to win 8 seconds even if saving costs 15% "
                "more, and leave no more than three stops: further from the "
                "flag, just drive.")
+    pdf.bullet("In Le Mans Ultimate it also says what to set as Save Target on "
+               "the car's fuel page: SET +1 - STAY UNDER 2.39 L, for the "
+               "fuel-saving lights. The game's step gets you there with an "
+               "empty tank, the dash's figure keeps 1 L or 1% VE: stay a "
+               "little on the saving side of the lights. Is the usage on the "
+               "fuel page clearly higher than the dash's, go one step up. No "
+               "step is shown when none gets you there.")
     pdf.bullet("Never more than three laps extra out of a tank "
                "(fuel_save_max_laps), as LMU's own Save Target does at +3: laps on what a tank normally "
                "lasts. Counted from the burn of the moment, as it once was, "
@@ -440,7 +447,7 @@ def reading_it(pdf: Pdf) -> None:
                "what to aim for: AIM FOR 3.40 A LAP. While an extra lap could "
                "still come, that lap stays covered. Once the lap count is certain "
                "- no extra lap even if you get 4% quicker - it takes you to the "
-               "line with 1% left. Not in the wet. With more left than you can burn it says FUEL TO SPARE.")
+               "line with 1 L or 1% VE left. Not in the wet. With more left than you can burn it says FUEL TO SPARE.")
     pdf.bullet("With a stop to come, the target is the most you can burn and "
                "still make the lap in the goal. "
                "On the last stint the line is the most you can burn a lap "

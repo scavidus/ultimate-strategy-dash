@@ -679,6 +679,18 @@ class ConsumptionTracker:
         return statistics.mean(usual) if usual else middle
 
     @property
+    def hard_lap(self) -> Optional[float]:
+        """The hardest of the recent laps, without the odd ones: what the
+        game's fuel page counts its laps with (`strategy.save_step`)."""
+        usual = self.per_lap
+        if not usual or not self.burns:
+            return usual
+        if self.coarse.step is not None:
+            # One lap is up to a step out. Measured in an LMP2: 1.02 to 1.05.
+            return 1.03 * usual
+        return min(max(self.burns), usual * (1.0 + self.ODD_LAP))
+
+    @property
     def recent_burn(self) -> Optional[tuple[float, int]]:
         """(average, laps) over the last three clean laps of this stint."""
         if not self.recent:

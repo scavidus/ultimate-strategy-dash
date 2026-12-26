@@ -22,7 +22,7 @@ from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
                        cover_price, drift_for, lowest_burn, plan_fastest, stint_calls,
-                       aim_burn)
+                       aim_burn, save_base, save_step)
 from .tracks import (COLD_OUT_LAP, PIT_LANE_LENGTH_M, class_lane, cold_tyres,
                      lmu_stop_loss, match_track, net_lane_loss)
 from .weather import SHOWER, pace_ahead
@@ -385,6 +385,7 @@ class Engine:
         self._save_since: Optional[float] = None
         self._save_called = False
         self._skipping = False      # saving to skip the last stop
+        self._step_from = None      # `_save_step`: (level, lap it ends on, laps then)
         self._calls: tuple = (None, None)   # as shown: this stint, the next
         self._easier_since: list = [None, None]
         # The lap after the flag a save is asked for, its odds, and if it is.
@@ -1032,10 +1033,38 @@ class Engine:
     # tyres (Interlagos, 60 cars): SAFE holds those laps too.
     WET_MAY_QUICKEN = 0.05
 
+    def _save_step(self, plan: StopPlan, est: Estimate, level: float,
+                   served: bool) -> int:
+        """The Save Target to set on LMU's fuel page while saving; 0 for none.
+
+        The lap it counts from is kept until the save is over or the tank is
+        filled: the game keeps the lap a step ends on, and counted again every
+        lap, what you have saved already would take a step off.
+        """
+        from .render import stint_words     # render imports us
+        g = plan.strategy
+        hard = self._tracker(est).hard_lap
+        if (not served or est.in_pits or est.energy_provisional or not hard
+                or stint_words(plan, est)[0] != "save"):
+            self._step_from = None
+            return 0
+        done = est.my_laps_completed
+        if self._step_from is None or level > self._step_from[0] + 0.5 * hard:
+            base = save_base(level, est.my_fraction, hard)
+            self._step_from = level, done + base, base
+        self._step_from = (level,) + self._step_from[1:]
+        laps = g.stop_laps[0] if g.stops_left and g.stop_laps else plan.laps_to_reach
+        return save_step(self._step_from[1] - done, laps, level,
+                         est.my_fraction, g.target_per_lap[0], self._step_from[2])
+
+    def _tracker(self, est: Estimate):
+        """The burns in the unit the stint is planned in."""
+        e = self.estimator
+        return {"%VE": e.energy, "L": e.fuel}.get(est.limit_unit, e.tank)
+
     def _hard_burn(self, est: Estimate, burn: float, normal: float) -> float:
         """What a lap may cost once you push: what the last fill is for."""
-        e = self.estimator
-        tracker = {"%VE": e.energy, "L": e.fuel}.get(est.limit_unit, e.tank)
+        tracker = self._tracker(est)
         if self.cfg.manual_energy_per_lap:
             known = burn                    # you said what a lap costs
         else:
@@ -1058,8 +1087,7 @@ class Engine:
 
     def _dry_burn(self, est: Estimate) -> float:
         """What a lap costs in the dry, while it is wet; 0.0 if not known."""
-        e = self.estimator
-        tracker = {"%VE": e.energy, "L": e.fuel}.get(est.limit_unit, e.tank)
+        tracker = self._tracker(est)
         if tracker.other_burn:
             return tracker.other_burn
         snap = self._last_snapshot
@@ -1545,13 +1573,24 @@ class Engine:
         if est.wet and not est.drying and not timed:
             may_come = math.ceil(est.time_remaining / (my_pace * ahead)
                                  * self.WET_MAY_QUICKEN - 0.25)
+        # A car with virtual energy stops when its energy OR its fuel is
+        # gone. Planned on the lesser, as energy: with the fuel short, the
+        # laps, the stops and the burn to the flag are the fuel's.
+        level = est.limit_level
+        reserve = cfg.reserve_energy if est.uses_energy else cfg.reserve_litres
+        by = stint_limit(est)
+        if by is not None:
+            level = min(level, by.usable_energy)
+            if by.by_fuel and by.burn_ratio > 0:
+                # And the litres to keep are litres.
+                reserve = max(reserve, cfg.reserve_litres / by.burn_ratio)
         settings = FuelSettings(
             fuel_per_lap=energy_per_lap,
             safe_per_lap=self._fill_burn(est, own),
             push_per_lap=own,
             safe_more_laps=max(0, may_come),
             tank_capacity=VE_FULL if est.uses_energy else est.limit_capacity,
-            reserve=cfg.reserve_energy if est.uses_energy else cfg.reserve_litres,
+            reserve=reserve,
             refuel_rate=est.refuel_rate,
             refuel_overhead=lane.crew,
             pit_lane_loss=lane.seconds,
@@ -1604,13 +1643,6 @@ class Engine:
             laps_aboard=c.laps_aboard, car_class=c.car_class)
             for c in est.rivals) if contest else ()
 
-        # A car with virtual energy stops when its energy OR its fuel is
-        # gone. Planned on the lesser, as energy: with the fuel short, the
-        # laps, the stops and the burn to the flag are the fuel's.
-        level = est.limit_level
-        by = stint_limit(est)
-        if by is not None:
-            level = min(level, by.usable_energy)
         try:
             plan = self._steady_plan(
                 now=est.session_elapsed,
@@ -1648,6 +1680,10 @@ class Engine:
                     and plan.strategy is not None):
                 plan.strategy.aim_per_lap = aim_burn(
                     plan, settings, not est.leader_stops_uncertain)
+            if plan.strategy is not None:
+                plan.strategy.save_step = self._save_step(
+                    plan, est, level, lane.lmu and not timed
+                    and not (by is not None and by.by_fuel))
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",
                            estimate=est, snapshot=self._last_snapshot,

@@ -665,6 +665,9 @@ class TestTheWindowShowsIt(unittest.TestCase):
         # The longest the two cards can say, 24 hours in.
         for goal in (Goal("save fuel to the flag", "88.8", "laps", "lap 888",
                           note="window opens lap 888  -  burn 12.88 or less"),
+                     Goal("no stop if you save", "88.8", "laps", "lap 888",
+                          note="set +4  -  stay under 12.88 %  -  "
+                               "extra lap: pit lap 888"),
                      Goal("pit in", "888.8", "laps", "lap 888",
                           note="then 23 more stops  -  burn 12.88 or less"),
                      Goal("in the box - time left", "128", "s", note="in tank 63 % TANK"),
@@ -909,7 +912,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         p = plan(96.0, 1500.0)
         g = p.strategy
         self.assertEqual(g.stops_left, 0)
-        self.assertEqual(g.target_per_lap, (g.limit_per_lap, "free"))
+        self.assertEqual(g.target_per_lap, (g.finish_per_lap, "free"))
         self.assertGreater(g.limit_per_lap, g.now_per_lap)
         # Before a clean lap there is nothing to put on it: no bare line.
         app = self.show(p)
@@ -1970,7 +1973,7 @@ class TestBurnTooHighToFinish(unittest.TestCase):
         text = burn_too_high(p, self.est((limit + 0.5, 3)))
         self.assertIn("last 3 laps", text)
         self.assertIn(f"{limit + 0.5:.2f} %VE", text)
-        self.assertIn(f"max {limit:.2f} %VE", text)
+        self.assertIn(f"max {p.strategy.finish_per_lap:.2f} %VE", text)
         self.assertIn("last lap ", burn_too_high(p, self.est((limit + 0.5, 1))))
 
     def test_not_when_the_burn_reaches_the_flag(self):

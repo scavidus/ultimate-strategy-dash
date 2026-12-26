@@ -496,8 +496,13 @@ class Strategy:
     next_limit: Optional[float] = None
     # That stint does not make the likely flag at the burn you are on.
     next_short: bool = False
-    # Last stint: the burn that leaves `AIM_LEFT` at the line (`aim_burn`).
+    # Last stint: the burn that leaves the reserve at the line (`aim_burn`).
     aim_per_lap: Optional[float] = None
+    # No stop left: the burn that keeps the whole reserve, as much of it as can
+    # be kept (`saving_target`). What is shown; `limit_per_lap` is the alarm.
+    kept_per_lap: Optional[float] = None
+    # The Save Target to set on LMU's fuel page, 0 for none (`save_step`).
+    save_step: int = 0
     calls: Optional[tuple] = None       # as called, held steady by the app
     # As you drive now and, if one can be held, the save that drops a stop.
     options: tuple = ()
@@ -547,7 +552,7 @@ class Strategy:
         "plan": the most that still makes the lap of the next stop. Over it
         you come in a lap sooner; it costs no stop.
         "free": no stop left and laps of fuel to spare. The line is the
-        most you can burn a lap and still reach the flag (`limit_per_lap`),
+        most you can burn a lap and reach the flag with the reserve left,
         as it is for "hold" - on the last stint the gauge always shows the
         burn the finish needs (the owner, 14 Dec 2026), not your own average.
         """
@@ -557,7 +562,7 @@ class Strategy:
             if self.only_if_saving:
                 # The plan's own figure: the option's was worked out with the
                 # stop still in the race, where the flag can be a lap off.
-                return self.limit_per_lap, "save"
+                return self.finish_per_lap, "save"
             o = self.options[self.best] if self.options else self.save
             if self.following_save and self.stops_left == 1 and self.pit_per_lap:
                 # No less than makes the lap of the stop: what is saved past
@@ -567,17 +572,22 @@ class Strategy:
                     return self.now_per_lap, "hold"
                 return most, "save"
             return o.target_per_lap, "save"
+        if self.hold_per_lap is not None and not self.stops_left:
+            return min(self.hold_per_lap, self.finish_per_lap), "hold"
         if self.hold_per_lap is not None:
             return min(self.hold_per_lap, self.pit_per_lap
                        or self.hold_per_lap), "hold"
         if self.stops_left:
             return self.pit_per_lap or self.now_per_lap, "plan"
-        return self.limit_per_lap, "free"
+        return self.finish_per_lap, "free"
+
+    @property
+    def finish_per_lap(self) -> float:
+        """The burn to stay under on the last stint: the reserve is still
+        there at the flag (the owner, 26 Dec 2026: 1 L or 1 %VE)."""
+        return self.limit_per_lap if self.kept_per_lap is None else self.kept_per_lap
 
 
-# Fuel left at the line is pit time wasted: with the lap count certain the
-# burn shown leaves this much of a tank (the owner, 24 Dec 2026: 1% at most).
-AIM_LEFT = 0.01
 # Certain is more than SURE: in two real races the count was sure at the last
 # stop and a lap short, the driver being 1% and 4% quicker after it.
 SURE_PACE = 0.04
@@ -585,7 +595,10 @@ SURE_PACE = 0.04
 
 def aim_burn(plan: "StopPlan", s: FuelSettings,
              certain: bool = True) -> Optional[float]:
-    """The burn a lap that leaves `AIM_LEFT`; None unless it can be aimed for.
+    """The burn a lap that leaves the reserve; None unless it can be aimed for.
+
+    More left at the line is pit time wasted (the owner, 24 Dec 2026), less is
+    a risk: 1 L or 1 %VE (26 Dec 2026).
 
     Until the lap count is certain it leaves that after every lap that could
     still come, one more at the least: what is over that can go already. Not
@@ -603,7 +616,7 @@ def aim_burn(plan: "StopPlan", s: FuelSettings,
                     max(plan.lap_probabilities, default=0) - plan.laps_to_flag)
     if left <= 0:
         return None
-    aim = (plan.fuel_now - max(s.finish_reserve, AIM_LEFT * s.tank_capacity)) / left
+    aim = (plan.fuel_now - s.reserve) / left
     if aim <= 0 or aim > g.limit_per_lap or (not certain and aim < g.now_per_lap):
         return None
     return aim
@@ -697,6 +710,44 @@ def lowest_burn(s: FuelSettings, max_save_laps: float) -> float:
     if s.tank_capacity <= 0 or normal <= 0 or max_save_laps <= 0:
         return s.fuel_per_lap
     return s.tank_capacity / (round(s.tank_capacity / normal) + max_save_laps)
+
+# The steps LMU offered, in an LMP2 (26 Dec 2026): +4 on a full tank of 28 laps
+# but not +5, +1 on 12 laps but not +2. So by how much less it asks for.
+MAX_SAVE_STEP = 4
+LEAST_OF_PUSH = 0.865
+# A step up is worth it when it asks for hardly less than the dash does: then
+# the car's own lights keep the reserve.
+STEP_UP = 0.01
+
+
+def save_base(fuel: float, fraction: float, hard_lap: float) -> int:
+    """The lap LMU's fuel page has the tank end on without a Save Target,
+    counted from the start of this one: whole laps, at a hard lap's burn."""
+    return math.floor(fuel / hard_lap + fraction + 1e-9)
+
+
+def save_step(base: int, laps: int, fuel: float, fraction: float,
+              target: float, was: int = 0) -> int:
+    """The Save Target that reaches the end of lap `laps`; 0 for none.
+
+    The game's +N is N whole laps more than `base`, on a tank that is empty at
+    the line: it keeps no reserve. So the dash's own burn always goes with it.
+    `was`: `base` when it could first be set. What the game has on offer goes by
+    that: a step set then is still on with few laps to go.
+    """
+    was = max(was, base)
+
+    def offered(step: int) -> bool:
+        return (1 <= step <= MAX_SAVE_STEP and was > 0
+                and was / (was + step) >= LEAST_OF_PUSH)
+
+    step = laps - base
+    if step < 0 or step and not offered(step):
+        return 0
+    nxt = base + step + 1 - fraction
+    if offered(step + 1) and fuel / nxt >= target * (1.0 - STEP_UP):
+        return step + 1
+    return step
 
 # Odds on the last stop are worth having however far out it is, but not at
 # any cost: beyond this many laps the simulation is thinned to keep a frame
@@ -1808,6 +1859,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     limit = (most_per_lap if s.skipping else
              lambda k, laps: budget(k) / distance(laps))(stops_left, rec_laps)
     hold = limit if spare < 1.0 else None
+    at_flag = None if stops_left else most_per_lap(0, rec_laps)
 
     def stretch_for(k: int) -> tuple[float, float]:
         """(laps each stint must stretch, burn per lap) to make it on k
@@ -1932,7 +1984,7 @@ def _strategy(*, timeline, delays: dict[int, float], fuel_now: float,
     return Strategy(stops_left=stops_left, spare_laps=spare, owed=owed,
                     pit_per_lap=pit_per_lap,
                     stop_seconds=sum(delays.values()) - unrepaired,
-                    limit_per_lap=limit, hold_per_lap=hold,
+                    limit_per_lap=limit, hold_per_lap=hold, kept_per_lap=at_flag,
                     now_per_lap=b, save=save, last_stop=last,
                     max_save_laps=max_save_laps, stop_laps=stop_laps,
                     flag_laps=laps_to_flag, options=options, best=best,

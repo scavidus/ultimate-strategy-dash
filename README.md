@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.18.3.** What changed in each version:
+**Version 8.19.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -214,6 +214,14 @@ your class, the overall one under it. No cup for practice or qualifying.
   stop it saves. When saving is fastest the whole display follows it: goal,
   timeline and fills. If it takes away your last stop the goal reads
   **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop".
+- **In Le Mans Ultimate it also says what to set as Save Target** on the
+  car's fuel page: `SET +1  -  STAY UNDER 2.39 L`, for the fuel-saving lights.
+  The step is the lowest that reaches the lap you need. The game's step ends
+  there with an empty tank; the dash's figure keeps 1 L or 1 %VE. So stay a
+  little on the saving side of the lights. If the usage on the fuel page is
+  clearly higher than the dash's, go one step up: which of your laps the game
+  counts with is not known for certain. No step is shown when none gets you
+  there, or when a car with virtual energy runs out of fuel first.
 - **It never asks for more than three laps extra out of a tank**
   (`fuel_save_max_laps`), as LMU's own Save Target does at +3: three laps on what a tank *normally* lasts, not on
   what you burn at the moment. Counted from the burn of the moment, as it was

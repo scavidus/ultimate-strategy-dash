@@ -189,6 +189,13 @@ def burn_target(plan, est) -> Optional[str]:
     return f"{target * by.burn_ratio if by and by.by_fuel else target:.2f}"
 
 
+def burn_letter(est) -> str:
+    """What `burn_target` is in: "L" or "%"."""
+    from .energy import stint_limit
+    by = stint_limit(est)
+    return "L" if est.limit_unit == "L" or by is not None and by.by_fuel else "%"
+
+
 def stint_words(plan, est) -> tuple:
     """PUSH, HOLD or SAVE for this stint and the next, for the timeline; None
     where there is nothing to say: no such stint, or no race."""
@@ -235,6 +242,10 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
         return Goal("")
     target = burn_target(plan, est)
     most = f"burn {target} or less" if target else ""
+    step = target and getattr(g, "save_step", 0)
+    if step:
+        # The game's step leaves nothing at the line: never without our burn.
+        most = f"set +{step}  -  stay under {target} {burn_letter(est)}"
     # Free to push, a limit reads as being asked to save. Only near it.
     last = getattr(est, "limit_last_lap", None) or 0.0
     drive = stint_words(plan, est)[0]
@@ -243,7 +254,7 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     if g.aim_per_lap is not None:
         # What is left at the line was carried, and put in, for nothing. Further off than anyone can burn, just push.
         most = (f"aim for {target} a lap" if target else "fuel to spare")
-    gain = save_gain(g)
+    gain = "" if step else save_gain(g)     # no room for both
     if g.stops_left == 0:
         at = dict(number=laps_likely_text(plan),
                   unit=laps_word(laps_likely_text(plan)),
@@ -641,7 +652,7 @@ def burn_too_high(plan, est) -> Optional[str]:
             return None
         recent = (g.now_per_lap, 0)
     average, laps = recent
-    limit = g.limit_per_lap
+    limit, most = g.limit_per_lap, g.finish_per_lap
     unit = getattr(est, "limit_unit", "%VE")
     per = "L" if unit == "L" else "%VE" if unit == "%VE" else "%"
     from .energy import stint_limit
@@ -649,13 +660,14 @@ def burn_too_high(plan, est) -> Optional[str]:
     fuel_recent = getattr(est, "fuel_recent", None)
     if laps and by is not None and by.by_fuel and fuel_recent:
         # Fuel is the limit: judge the litres, which are what run out.
-        (average, laps), limit, per = fuel_recent, limit * by.burn_ratio, "L"
+        (average, laps), per = fuel_recent, "L"
+        limit, most = limit * by.burn_ratio, most * by.burn_ratio
     if limit <= 0 or average <= limit * 1.005:
         return None
     over = ("burning" if not laps else
             "last lap" if laps == 1 else f"last {laps} laps")
     return (f"burn too high to reach the flag: {over} {average:.2f} {per}, "
-            f"max {limit:.2f} {per} a lap")
+            f"max {most:.2f} {per} a lap")
 
 
 @dataclass

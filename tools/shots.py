@@ -27,7 +27,8 @@ from usd.config import Config                                 # noqa: E402
 from usd.model import RaceSetup, Snapshot                     # noqa: E402
 from usd.startfuel import StartFuel                           # noqa: E402
 from usd.estimator import Estimate                            # noqa: E402
-from usd.strategy import CarTiming, FuelSettings, plan_fastest   # noqa: E402
+from usd.strategy import (CarTiming, FuelSettings, plan_fastest,   # noqa: E402
+                          save_base, save_step)
 
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "docs")
@@ -278,7 +279,11 @@ def main() -> int:
     shoot("manual-litres.png", litres_readout())
     # The strategy panel's three states, in a two-hour GT3 race.
     # Two stops at race pace, one if each stint runs 1.5 laps longer.
-    shoot("manual-save.png", strategy_readout(96.0, 7100.0, 0.3, 4, 3.02))
+    saving = strategy_readout(96.0, 7100.0, 0.3, 4, 3.02)
+    g = saving.plan.strategy
+    g.save_step = save_step(save_base(96.0, 0.3, 3.1), g.stop_laps[0], 96.0, 0.3,
+                            g.target_per_lap[0])
+    shoot("manual-save.png", saving)
     # Two stops, neither avoidable: the last one projected with its fill.
     shoot("manual-projected.png", strategy_readout(36.7, 6400.0, 0.5, 20, 3.21,
                                                    repair=30.0))
