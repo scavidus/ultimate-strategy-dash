@@ -416,7 +416,7 @@ def reading_it(pdf: Pdf) -> None:
                "more, and leave no more than three stops: further from the "
                "flag, just drive.")
     pdf.bullet("In Le Mans Ultimate it also says what to set as Save Target on "
-               "the car's fuel page: SET +1 - STAY UNDER 2.39 L, for the "
+               "the car's fuel page: SAVE TARGET +1 in a box in the big panel, with the laps that page then shows (+0: it gets you there without one), for the "
                "fuel-saving lights. The game's step gets you there with an "
                "empty tank, the dash's figure keeps 1 L or 1% VE: stay a "
                "little on the saving side of the lights. Is the usage on the "

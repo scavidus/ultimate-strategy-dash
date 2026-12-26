@@ -216,6 +216,32 @@ class TestTheCallIsSteady(unittest.TestCase):
         self.assertFalse(self.plan(30.0, 3400.0).following_save)
         self.assertTrue(self.plan(91.0, 3400.0).following_save)
 
+    def test_it_stands_while_it_is_judged(self):
+        """Dropped at the end of the first full lap and called again a minute
+        on: "pit in", and SET +4 to +2, for no stop (26 Dec 2026)."""
+        self.engine._first_lap_pace = True
+        self.assertTrue(self.plan(0.0, 3400.0, laps_done=1).following_save)
+        self.engine._first_lap_pace = False
+        for now in (1.0, 20.0, 59.0, 62.0, 90.0, 200.0):
+            self.assertTrue(self.plan(now, 3400.0).following_save, now)
+
+    def test_the_lap_time_of_the_grid_stands_through_the_opening_lap(self):
+        from types import SimpleNamespace as NS
+        lmu = NS(others_fuel_unseen=False)
+        def after(pace, snap=lmu, wet=False, opening=True):
+            est = NS(my_laps_completed=1, my_pace=pace, wet=wet,
+                     my_pace_opening=opening)
+            self.engine._pace_from_the_grid(
+                NS(my_laps_completed=0, my_pace=100.0), lmu)
+            self.engine._pace_from_the_grid(est, snap)
+            return est.my_pace
+        self.assertEqual(after(95.2), 100.0)
+        self.assertEqual(after(103.0), 103.0)   # never quicker than it looks
+        self.assertEqual(after(80.0), 80.0)     # not this car's
+        self.assertEqual(after(95.2, opening=False), 95.2)
+        self.assertEqual(after(95.2, wet=True), 95.2)
+        self.assertEqual(after(95.2, NS(others_fuel_unseen=True)), 95.2)
+
     def test_a_flicker_starts_the_minute_again(self):
         self.plan(0.0, 7100.0)
         self.plan(40.0, 9000.0)                 # out of reach: no save

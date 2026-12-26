@@ -1,14 +1,18 @@
 """The Save Target on LMU's fuel page, and the reserve the burns shown keep."""
 
+import os
+import tempfile
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest import mock
 
 from tests.test_strategy_panel import SETTINGS, estimate, plan
 from usd.app import Engine
 from usd.config import Config
 from usd.estimator import ConsumptionTracker
 from usd.model import CarSnapshot
-from usd.render import goal_view
+from usd.render import Goal, goal_view
 from usd.strategy import plan_fastest, save_base, save_step
 from usd.strategy import CarTiming
 
@@ -30,9 +34,16 @@ class TestTheGamesRule(unittest.TestCase):
     def test_only_steps_the_game_has(self):
         def highest(base):
             return max(k for k in range(9)
-                       if save_step(base, base + k, base * 2.6, 0.0, 9.0) == k)
-        self.assertEqual(highest(28), 4)
-        self.assertEqual(highest(12), 1)
+                       if save_step(base, base + k, base * 2.6, 0.0, 9.0, was) == k)
+        def highest_on(fuel):
+            nonlocal was
+            was = fuel / 2.58
+            return highest(int(was))
+        was = 0.0
+        self.assertEqual(highest_on(75.0), 3)       # 29 laps, 32 the most
+        self.assertEqual(highest_on(74.71), 4)      # 28 laps, and 32 as well
+        self.assertEqual(highest_on(31.9), 1)
+        self.assertEqual(highest_on(26.4), 1)
 
     def test_the_lowest_that_gets_there(self):
         # That race: 32 L, 13 laps to go, and the dash asked for 2.39.
@@ -92,10 +103,63 @@ class TestOnTheDash(unittest.TestCase):
         e = estimate()
         p.strategy.save_step = 1
         target = p.strategy.target_per_lap[0]
-        note = goal_view(p, e).note
-        self.assertTrue(note.startswith(f"set +1  -  stay under {target:.2f} %"), note)
-        p.strategy.save_step = 0
-        self.assertNotIn("set +", goal_view(p, e).note)
+        goal = goal_view(p, e)
+        self.assertEqual(goal.step, "+1")
+        self.assertTrue(goal.note.startswith(f"stay under {target:.2f} %"), goal.note)
+        p.strategy.save_step = 0        # always there where the game has it
+        self.assertEqual(goal_view(p, e).step, "+0")
+        p.strategy.save_step = None
+        self.assertEqual(goal_view(p, e).step, "")
+        # Too long for the line: anything goes before our own burn.
+        p.strategy.save_step = 1
+        with mock.patch("usd.render._goal", return_value=Goal(
+                "pit in", "8.0", "laps", "lap 9",
+                note="window opens lap 28  -  stay under 2.39 L")):
+            self.assertEqual(goal_view(p, e).note, "stay under 2.39 L")
+        # In the pits the panel is about the stop.
+        p.strategy.save_step = 1
+        self.assertEqual(goal_view(p, e, "left", 5.0).step, "")
+
+    def test_it_stays_on_the_screen(self):
+        """It came and went with the call to save (the owner, 26 Dec 2026): the
+        opening lap's count took it away, and lap one's burn made it +1."""
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        p, _ = self.saving()
+        p.laps_to_reach = 32
+        s = replace(SETTINGS, normal_per_lap=2.535)
+        e = replace(estimate(), limit_unit="L", my_laps_completed=0,
+                    my_fraction=0.0, session_elapsed=100.0)
+        eng._last_snapshot = SimpleNamespace(expected_fuel=2.51)
+        self.assertEqual(eng._save_step(p, e, 74.41, s, True), 3)
+        eng._last_snapshot = SimpleNamespace(expected_fuel=2.386)
+        one = replace(e, my_laps_completed=1, session_elapsed=230.0,
+                      opening_lap_only=True)
+        flat = replace(p, strategy=replace(
+            p.strategy, stops_left=1, following_save=False, calls=("push", None)))
+        self.assertEqual(eng._save_step(flat, one, 71.76, s, True), 3)
+        two = replace(e, my_laps_completed=2, session_elapsed=335.0)
+        q = replace(p, laps_to_reach=29)
+        self.assertEqual(eng._save_step(q, two, 69.41, s, True), 2)
+        # Nothing to save for: +0, and a moment of that restarts no count.
+        easy = replace(two, session_elapsed=350.0)
+        self.assertEqual(eng._save_step(flat, easy, 69.3, s, True), 0)
+        back = replace(two, session_elapsed=360.0)
+        self.assertEqual(eng._save_step(q, back, 69.2, s, True), 2)
+        # A race started again counts from its own grid.
+        # The game keeps your average then, and counts with 2.58: 29 laps on
+        # 75.0 L and 28 on 74.7, so +3 or +4 for the same 32.
+        eng._last_snapshot = SimpleNamespace(expected_fuel=2.328)
+        for fuel, step in ((75.0, 3), (74.71, 4)):
+            eng._step_from = None
+            self.assertEqual(eng._save_step(p, e, fuel, s, True), step)
+            self.assertEqual(p.strategy.save_step_laps, 32)
+            p.strategy.save_step = step
+            goal = goal_view(p, e)
+            self.assertEqual((goal.step, goal.step_laps), (f"+{step}", "32.0 laps"))
+            # Beside 31.1 on the page, most of a lap round.
+            self.assertEqual(
+                goal_view(p, replace(e, my_fraction=0.9)).step_laps, "31.1 laps")
 
     def test_the_engine_finds_it_and_only_where_the_game_has_it(self):
         p, fuel = self.saving()
@@ -104,8 +168,8 @@ class TestOnTheDash(unittest.TestCase):
         self.assertGreaterEqual(step, 1)
         base = int(fuel / 3.1 + 0.3)
         self.assertGreaterEqual(base + step, p.laps_to_reach)
-        self.assertEqual(eng._save_step(p, e, fuel, SETTINGS, False), 0)
-        self.assertEqual(eng._save_step(p, replace(e, in_pits=True), fuel, SETTINGS, True), 0)
+        self.assertEqual(eng._save_step(p, e, fuel, SETTINGS, False), None)
+        self.assertEqual(eng._save_step(p, replace(e, in_pits=True), fuel, SETTINGS, True), None)
 
     def test_it_shows_while_you_are_saving_already(self):
         """Nothing asks for a save then, and a whole race went by without a
@@ -116,14 +180,14 @@ class TestOnTheDash(unittest.TestCase):
         eng, e = self.engine(), replace(estimate(), energy_recent=None)
         self.assertGreaterEqual(eng._save_step(p, e, fuel, SETTINGS, True), 1)
         self.assertEqual(self.engine()._save_step(
-            p, e, fuel, replace(SETTINGS, normal_per_lap=0.0), False), 0)
+            p, e, fuel, replace(SETTINGS, normal_per_lap=0.0), False), None)
 
     def test_before_the_first_lap_it_counts_with_the_games_own_burn(self):
         """75 L at 2.51 expected: 29 laps on the fuel page, 28 by a hard lap.
         +4 there was a lap too many (the owner, 26 Dec 2026)."""
         eng = Engine(Config(source="sim", log_races=False))
         self.addCleanup(eng.close)
-        eng._game_burn = 2.51
+        eng._grid_burn = 2.51
         p, _ = self.saving()
         p.laps_to_reach = 32
         s = replace(SETTINGS, normal_per_lap=2.535)
@@ -140,6 +204,85 @@ class TestOnTheDash(unittest.TestCase):
         p.laps_to_reach -= 1
         later = replace(e, my_laps_completed=e.my_laps_completed + 1)
         self.assertEqual(eng._save_step(p, later, fuel - 1.6, SETTINGS, True), step)
+
+
+class TestTheTankDoesItNow(unittest.TestCase):
+    def test_no_zero_where_the_page_ends_short(self):
+        """26.2 L did the 11 laps left, so no save was called and it said +0:
+        on the page that still ended on lap 29 of 31 (the owner, 26 Dec 2026)."""
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        p = plan(62.5, 900.0)
+        self.assertEqual(p.strategy.stops_left, 0)
+        p.strategy = replace(p.strategy, following_save=False, calls=("push", None))
+        s = replace(SETTINGS, normal_per_lap=2.535)
+        e = replace(estimate(), limit_unit="L", my_laps_completed=20,
+                    my_fraction=0.9076, session_elapsed=2248.6, energy_recent=None)
+        eng._step_from, eng._step_lap = (26.18, 29, 29.07), 20
+        p.laps_to_reach = p.laps_to_flag = 11
+        self.assertEqual(eng._save_step(p, e, 26.18, s, True), 2)
+        self.assertEqual(p.strategy.save_step_laps, 11)
+        p.laps_to_reach = p.laps_to_flag = 9       # there +0 gets there
+        self.assertEqual(eng._save_step(p, e, 26.18, s, True), 0)
+
+
+class TestStartedAgainInMidRace(unittest.TestCase):
+    """The dash alone, with the race going on (26 Dec 2026)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.snap = SimpleNamespace(track_name="Watkins Glen", session_type="RACE1")
+        self.est = replace(estimate(), my_laps_completed=5, session_elapsed=700.0)
+
+    def engine(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        eng._race_path = os.path.join(self.dir.name, "race.json")
+        return eng
+
+    def again(self, wall, est=None, snap=None):
+        first = self.engine()
+        first._step_from, first._save_called = (62.0, 29, 29.07), True
+        first._burns_known = {"a": [2.5]}
+        with mock.patch("usd.app.time.time", return_value=1000.0):
+            first._remember_race(self.est, self.snap)
+        eng = self.engine()
+        with mock.patch("usd.app.time.time", return_value=wall):
+            eng._recall_race(est or replace(self.est, session_elapsed=730.0),
+                             snap or self.snap)
+        return eng
+
+    def test_it_goes_on_where_it_was(self):
+        eng = self.again(1030.0)
+        self.assertEqual(eng._step_from, (62.0, 29, 29.07))
+        self.assertTrue(eng._save_called)
+        self.assertEqual(eng._burns_known, {"a": [2.5]})
+        # A pause in between is still that race.
+        self.assertIsNotNone(self.again(1400.0)._step_from)
+
+    def test_another_race_starts_afresh(self):
+        # Begun just after the last write, and as far in as that one was.
+        self.assertIsNone(self.again(1000.0 + 731.0)._step_from)
+        self.assertIsNone(self.again(1030.0, replace(
+            self.est, session_elapsed=600.0))._step_from)
+        self.assertIsNone(self.again(1030.0, replace(
+            self.est, session_elapsed=730.0, my_laps_completed=4))._step_from)
+        self.assertIsNone(self.again(1030.0, snap=SimpleNamespace(
+            track_name="Spa", session_type="RACE1"))._step_from)
+
+    def test_a_broken_file_or_none_is_a_fresh_start(self):
+        eng = self.engine()
+        eng._recall_race(self.est, self.snap)
+        with open(eng._race_path, "w", encoding="utf-8") as fh:
+            fh.write('{"race": 3')
+        eng._recall_race(self.est, self.snap)
+        self.assertIsNone(eng._step_from)
+
+    def test_a_test_or_a_simulation_writes_nothing(self):
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        self.assertIsNone(eng._race_path)
 
 
 class TestTheReserve(unittest.TestCase):

@@ -223,8 +223,9 @@ class RaceLog:
             g = getattr(p, "strategy", None)
             if g is not None:
                 out["stops_left"] = g.stops_left
-                if g.save_step:
+                if g.save_step is not None:
                     out["save_step"] = g.save_step
+                    out["save_step_laps"] = g.save_step_laps
                 if g.save is not None:
                     out["save"] = [round(g.save.target_per_lap, 3),
                                    round(g.save.laps_per_stint, 2),

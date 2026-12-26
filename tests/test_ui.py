@@ -334,6 +334,57 @@ class TestOverlayRenders(unittest.TestCase):
         self.assertRegex(self.app.lbl_litres.cget("text"), r"^\d+ L$")
         self.assertEqual(self.app.lbl_fill_note.cget("text"), "")
 
+    def test_the_save_target_has_its_own_box(self):
+        """In reach of nothing else in the panel (the owner, 26 Dec 2026)."""
+        from usd.render import NOTE_MOST, Goal
+        app = self.app
+        app._render(self.live())
+        app.update()
+        self.assertFalse(app.step_box.winfo_manager())      # no such page here
+        top = app.lbl_goal_lap.winfo_rooty()
+        # The lap stands still and the box keeps its width, whatever they say.
+        wide = set()
+        for goal in (Goal("pit in", "3.0", "laps", "lap 7", step="+0"),
+                     Goal("pit in", "130.0", "laps", "lap 207", step="+4",
+                          step_laps="1.0 lap"),
+                     Goal("no stop if you save", "30.4", "laps", "27 or 28",
+                          step="+3", step_laps="30.1 laps")):
+            app._set_goal(goal)
+            app.update()
+            wide.add(app.step_box.winfo_width())
+            self.assertEqual(app.lbl_goal_lap.winfo_rooty(), top)
+        self.assertEqual(len(wide), 1)
+        for size in ("1280x720", "1024x600"):
+            app.geometry(size + corner())
+            app._set_goal(Goal("no stop if you save", "30.4", "laps", "27 or 28",
+                               note="stay under 12.88 % VE  -  then 23 more"[:NOTE_MOST], step="+4", step_laps="30.1 laps"))
+            app.update()
+            box, lap, note = app.step_box, app.lbl_goal_lap, app.lbl_goal_note
+            self.assertTrue(box.winfo_ismapped())
+            low = (lap.winfo_rooty() + lap.winfo_height()
+                   - app.f_goal_lap.metrics("descent"))
+            self.assertLess(low, box.winfo_rooty())
+            self.assertLess(note.winfo_rootx() + note.winfo_reqwidth(), box.winfo_rootx())
+            # The burn, the lap and the box: one column.
+            self.assertEqual((lap.winfo_rootx(), lap.winfo_width(), lap["bg"]),
+                             (box.winfo_rootx(), box.winfo_width(), box["bg"]))
+            self.assertEqual((app.gauge.winfo_reqwidth(), app.gauge["bg"]),
+                             (box.winfo_reqwidth(), box["bg"]))
+            for text in ("lap 7", "27 or 28", "127 or 128", "lap 888"):
+                app._set_goal(Goal("pit in", "3.0", "laps", text, step="+1"))
+                x0, _, x1, _ = lap.bbox("all")
+                self.assertGreaterEqual(min(x0, lap.winfo_width() - x1), 0, text)
+                words = [lap.bbox(i) for i in lap.find_all()]
+                for a, b in zip(words, words[1:]):
+                    self.assertLess(a[2], b[0], text)
+            x0, y0, x1, y1 = box.bbox("all")
+            self.assertGreaterEqual(min(x0, box.winfo_width() - x1), 0)
+        app.geometry("1280x720" + corner())
+        app._set_goal(Goal("pit in", "3.0", "laps", "lap 7"))
+        app.update()
+        self.assertFalse(app.step_box.winfo_manager())
+        self.assertEqual(app.lbl_goal_lap.winfo_rooty(), top)
+
     def test_a_low_chance_shows_safe_and_risky_side_by_side(self):
         from usd.estimator import Estimate
         from usd.render import fill_percent

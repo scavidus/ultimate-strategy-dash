@@ -1,6 +1,7 @@
 ﻿"""Wiring: pick a telemetry source, keep it fed, produce a readout."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import threading
@@ -22,7 +23,7 @@ from .startfuel import StartFuel, start_fuel
 from .sources.base import SourceError, TelemetrySource
 from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, StopPlan,
                        cover_price, drift_for, lowest_burn, plan_fastest, stint_calls,
-                       aim_burn, save_base, save_step)
+                       GAME_COUNTS, aim_burn, save_base, save_step)
 from .tracks import (COLD_OUT_LAP, PIT_LANE_LENGTH_M, class_lane, cold_tyres,
                      lmu_stop_loss, match_track, net_lane_loss)
 from .weather import SHOWER, pace_ahead
@@ -377,6 +378,8 @@ class Engine:
         # A save is measured from your normal burn, and called once steady.
         self._burn_session: tuple = ()
         self._burn_known: list = []
+        self._save_trial = None         # since when that one is being judged
+        self._grid_pace = 0.0           # your lap time as known on the grid
         self._opening_call = False      # the save was judged off no full lap
         self._game_burn = 0.0          # what the game expected at the start
         self.normal_from = ""          # "own", "built in" or not known
@@ -386,7 +389,14 @@ class Engine:
         self._save_since: Optional[float] = None
         self._save_called = False
         self._skipping = False      # saving to skip the last stop
+        self._grid_burn = 0.0       # what the game expected before your first lap
+        self._step_shown = None     # the last `save_step`
+        self._step_idle = None      # since when there was nothing to save for
+        self._step_lap = 0
         self._step_from = None      # `_save_step`: (level, lap it ends on, laps then)
+        self._race_path: Optional[str] = None   # None: remembers nothing on disk
+        self._race_kept = float("-inf")
+        self._race_looked = self._race_recalled = False
         self._calls: tuple = (None, None)   # as shown: this stint, the next
         self._easier_since: list = [None, None]
         # The lap after the flag a save is asked for, its odds, and if it is.
@@ -441,6 +451,67 @@ class Engine:
         if clock is not None and self.learned.path:
             clock.path = os.path.join(os.path.dirname(self.learned.path),
                                       "green.json")
+        if self.learned.path:
+            self._race_path = os.path.join(os.path.dirname(self.learned.path),
+                                           "race.json")
+
+    # What a dash started again in mid-race cannot find out: where the fuel page
+    # counts from, that a save is under way, your burn before this race. Without
+    # it SET was laps out, and it could call a stop (the owner, 26 Dec 2026).
+    RACE_STATE = ("_step_from", "_step_shown", "_grid_burn", "_grid_pace",
+                  "_save_called", "_save_since", "_save_trial", "_opening_call",
+                  "_saved_for", "_skipping", "_cover_lap", "_cover_odds",
+                  "_cover_at", "_covering", "_flag_lap", "_pit_lap",
+                  "_burn_session", "_burn_tops", "_burns_known", "_burn_at",
+                  "_game_burn", "_pace_key", "_pace_laps")
+    RACE_EVERY = 5.0        # s between two writes
+
+    @staticmethod
+    def _race_name(est: Estimate, snap: Snapshot) -> list:
+        return [snap.track_name, snap.session_type, est.my_class, est.limit_unit]
+
+    def _remember_race(self, est: Estimate, snap: Optional[Snapshot]) -> None:
+        now = est.session_elapsed
+        if (not self._race_path or snap is None or now <= 0.0
+                or ends_on_the_clock(snap.session_type)
+                or 0.0 <= now - self._race_kept < self.RACE_EVERY):
+            return
+        self._race_kept, self._race_looked = now, True
+        try:
+            tmp = self._race_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"race": self._race_name(est, snap), "elapsed": now,
+                           "laps": est.my_laps_completed, "wall": time.time(),
+                           "state": {k: getattr(self, k)
+                                     for k in self.RACE_STATE}}, fh)
+            os.replace(tmp, self._race_path)
+        except (OSError, TypeError, ValueError):
+            pass                # remembering is a nicety; racing is not
+
+    def _recall_race(self, est: Estimate, snap: Optional[Snapshot]) -> None:
+        """Until the first plan stands: what the dash knew before it was
+        started again, if this is that race. One begun since has run for less
+        than the wall clock has, by all the time the old one had been going."""
+        now = est.session_elapsed
+        if self._race_looked or not self._race_path or snap is None or now <= 0.0:
+            return
+        if ends_on_the_clock(snap.session_type):
+            return
+        try:
+            with open(self._race_path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            before = float(d["elapsed"])
+            ran, passed = now - before, time.time() - float(d["wall"])
+            if (d["race"] != self._race_name(est, snap) or ran < 0.0
+                    or not 5.0 - before < ran - passed <= 10.0
+                    or est.my_laps_completed < d["laps"]):
+                return
+            state = {k: d["state"][k] for k in self.RACE_STATE}
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        for k, v in state.items():
+            setattr(self, k, tuple(v) if isinstance(v, list) else v)
+        self._race_looked = self._race_recalled = True
 
     # Seconds between looks for the main source while on the backup.
     RETRY_MAIN_SOURCE = 5.0
@@ -955,6 +1026,7 @@ class Engine:
                             pit_stop=True, pit_level=est.limit_level)
         if r.ok and not in_pits:
             self._prev_live = r
+            self._remember_race(r.estimate, self._last_snapshot)
         self._prev_in_pits = in_pits
         return r
 
@@ -1038,9 +1110,15 @@ class Engine:
     # tyres (Interlagos, 60 cars): SAFE holds those laps too.
     WET_MAY_QUICKEN = 0.05
 
+    FRESH_BURN = 0.97       # of your normal burn: under it, laps spent saving
+    STEP_KEPT = 120.0       # s without a save before the count starts afresh
+
     def _save_step(self, plan: StopPlan, est: Estimate, level: float,
-                   settings: FuelSettings, served: bool) -> int:
-        """The Save Target to set on LMU's fuel page while saving; 0 for none.
+                   settings: FuelSettings, served: bool) -> Optional[int]:
+        """The Save Target to set on LMU's fuel page: 0 when there is nothing to
+        save for, None where the game has none to set.
+
+        Always up (the owner, 26 Dec 2026): it came and went with the call to save.
 
         Also when nothing asks for a save because you are saving already: a
         whole race without a stop showed none (the owner, 26 Dec 2026).
@@ -1052,37 +1130,72 @@ class Engine:
         from .render import stint_words     # render imports us
         g = plan.strategy
         normal = settings.normal_per_lap
-        # What the game counts with is a hard lap, not one of those saved. A
-        # normal burn is an average: 1.03, as in `hard_lap`.
+        # What the game counts with is a hard lap, not one of those saved.
         hard = max(self._tracker(est).hard_lap or 0.0,
-                   normal * (1.03 if est.limit_unit == "L" else 1.0))
+                   normal * (GAME_COUNTS if est.limit_unit == "L" else 1.0))
         saving = stint_words(plan, est)[0] == "save" or (
             g.stops_left == 0 and normal > 0 and level < settings.finish_reserve
             + normal * (plan.laps_to_reach - est.my_fraction
                         # Half a lap for it to begin, or it blinks at the end.
                         - (0.5 if self._step_from is None else 0.0)))
-        if not served or est.in_pits or not hard or not saving:
-            self._step_from = None
+        done, now = est.my_laps_completed, est.session_elapsed
+        laps = g.stop_laps[0] if g.stops_left and g.stop_laps else plan.laps_to_reach
+        if not served or est.in_pits or not hard or done < self._step_lap:
+            self._step_from = self._step_shown = self._step_idle = None
+        self._step_lap = done
+        if not served or est.in_pits or not hard:
+            return None
+        snap = self._last_snapshot
+        if done == 0 and snap is not None and est.limit_unit == "L":
+            # From lap one on it is the average of your own laps: with that
+            # the dash asked for +1 where the page needed +3 (26 Dec 2026).
+            # And so it is on the grid of a race started again: 2.33 there, with
+            # 28 laps on the page. Only a fresh one counts.
+            self._grid_burn = (snap.expected_fuel if snap.expected_fuel
+                               >= self.FRESH_BURN * normal else 0.0)
+        if done and est.opening_lap_only and self._step_shown is not None:
+            # A count off the opening lap was two laps out, and took it away.
+            if self._step_shown and self._step_from is not None:
+                g.save_step_laps = self._step_from[1] - done + self._step_shown
+            return self._step_shown
+        # What you saved already is not on the page: its +0 still ends where the
+        # tank would have at first. With 11 laps to go and fuel for them, +0 was
+        # shown where the page then aimed at 9 (the owner, 26 Dec 2026).
+        if not saving and (g.stops_left and not g.stop_laps
+                           or self._step_from is None and g.stops_left
+                           or self._step_from is not None
+                           and laps <= self._step_from[1] - done):
+            # Gone for a moment, the game still counts from where it did.
+            if self._step_idle is None or now < self._step_idle:
+                self._step_idle = now
+            if now - self._step_idle > self.STEP_KEPT:
+                self._step_from = None
+            self._step_shown = 0
             return 0
-        done = est.my_laps_completed
+        self._step_idle = None
         if self._step_from is None or level > self._step_from[0] + 0.5 * hard:
             # Before you have driven a lap the game has only its own expected burn:
-            # 75 L at 2.51 was 29 laps on its page, 28 at a hard lap's.
+            # 74.4 L at 2.51 was 29 laps on its page.
             counts = hard
-            if est.limit_unit == "L" and self._game_burn > 0 and (
+            if est.limit_unit == "L" and self._grid_burn > 0 and (
                     not self._tracker(est).hard_lap):
-                counts = self._game_burn
+                counts = self._grid_burn
             base = save_base(level, est.my_fraction, counts)
-            self._step_from = level, done + base, base
+            self._step_from = (level, done + base,
+                               level / counts + est.my_fraction)
         self._step_from = (level,) + self._step_from[1:]
-        laps = g.stop_laps[0] if g.stops_left and g.stop_laps else plan.laps_to_reach
         target = g.target_per_lap[0] if g.stops_left else g.finish_per_lap
         step = save_step(self._step_from[1] - done, laps, level,
                          est.my_fraction, target, self._step_from[2])
         if step:
             # One burn beside it, the step's own: the aim keeps a lap in hand
             # that may never come, and turned +3 into +4 and back.
-            g.aim_per_lap = None
+            if saving:
+                g.aim_per_lap = None
+            g.save_step_laps = self._step_from[1] - done + step
+        elif laps > self._step_from[1] - done:
+            step = None                     # none on offer gets there: not +0
+        self._step_shown = step
         return step
 
     def _tracker(self, est: Estimate):
@@ -1147,6 +1260,21 @@ class Engine:
         self.estimator.obliged_from_the_grid(est)
         est.opening_lap_only = est.laps_are_a_guess = False
 
+    def _pace_from_the_grid(self, est: Estimate, snap: Optional[Snapshot]) -> None:
+        """In LMU your own lap time is known before you have driven one. Until a
+        lap past the opening one is in, it is not to be bettered by a guess from
+        that: 95 s for a driver of 101 made a lap too many, and so a stop
+        (the owner, 26 Dec 2026, twice in one evening)."""
+        if snap is None or snap.others_fuel_unseen or not est.my_pace:
+            return
+        if est.my_laps_completed == 0:
+            self._grid_pace = est.my_pace
+        elif (est.my_pace_opening and not est.wet
+              and est.my_pace < self._grid_pace <= self.GRID_PACE_MOST * est.my_pace):
+            est.my_pace = self._grid_pace
+
+    GRID_PACE_MOST = 1.08       # further off, it is not this car's or this track's
+
     def _before_the_first_lap(self, est: Estimate, snap: Optional[Snapshot]) -> None:
         """Fill in what is not measured yet, so there is a plan on the grid.
 
@@ -1163,7 +1291,8 @@ class Engine:
         measured = est.limit_per_lap
         # From the first measured lap on the game's figure is the average of
         # your own laps: the one from before that is the one to keep.
-        if not measured or est.energy_provisional:
+        if (not measured or est.energy_provisional) and not (
+                self._race_recalled and self._game_burn > 0.0):
             self._game_burn = (snap.expected_fuel if est.limit_unit == "L"
                                else snap.expected_energy)
         burn, source = expected_burn(
@@ -1256,7 +1385,8 @@ class Engine:
         plan = self._called_plan(**kw)
         shift = self._likely_count(plan, done, kw.get("on_the_clock", False))
         if shift:
-            kept = self._save_since, self._save_called, self._skipping
+            kept = (self._save_since, self._save_called, self._skipping,
+                    self._save_trial)
             other = self._called_plan(count_shift=shift, **kw)
             a, b = plan.strategy, other.strategy
             # Only the count may change with it, never the call.
@@ -1264,7 +1394,8 @@ class Engine:
                     and a.following_save == b.following_save):
                 plan = other
             else:
-                self._save_since, self._save_called, self._skipping = kept
+                (self._save_since, self._save_called, self._skipping,
+                 self._save_trial) = kept
         g = plan.strategy
         self._flag_lap = done + plan.laps_to_flag
         plan.or_laps = self._other_lap(plan, done, kw.get("on_the_clock", False))
@@ -1425,14 +1556,29 @@ class Engine:
     def _call_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
         # A call stands once made, and off one lap it was a coin flip: a whole
         # race saved for a lap that the next one ruled out. So one made before
-        # there is a full lap is judged afresh when there is, by the strict
-        # rule. Not made at all, the laps to save on were gone: a race won
+        # there is a full lap is judged afresh when there is: it has to win,
+        # doubt about its cost included, but not by the 8 s that starting one
+        # takes. Those threw away a save worth 9 s that was under way, for a
+        # stop, a minute after lap two began (the owner, 26 Dec 2026). It stands while it is judged: dropped at once and called again a
+        # minute later, the screen said "pit in" and SET +4 became +2 for a
+        # stop that was never needed. Not made at all, the laps to save on were gone: a race won
         # from P16 without a stop was planned with one (26 Dec 2026).
         opening = self._first_lap_pace or kw["me"].laps_done == 0
         if opening:
             self._cover_lap, self._covering = 0, False
-        elif self._opening_call:
-            self._save_called = False
+            self._save_trial = None
+        elif self._opening_call and self._save_called:
+            self._save_trial = now
+        if self._save_trial is not None and not (
+                0.0 <= now - self._save_trial < self.SAVE_STEADY):
+            strict = plan_fastest(
+                now=now, wins_by=0.1, max_save_stops=self.SAVE_STOPS,
+                max_save_laps=(max_save_laps + self.SAVE_SLACK
+                               if max_save_laps > 0 else max_save_laps),
+                **kw).strategy
+            self._save_trial = None
+            self._save_called = strict is not None and (
+                strict.following_save or strict.stops_left == 0)
         self._opening_call = opening
         called = self._save_called
         limit = max_save_laps
@@ -1457,6 +1603,7 @@ class Engine:
         # went from "no stop" to "pit in" and back with it.
         if g is None or not (g.following_save or g.stops_left == 0):
             self._save_since, self._save_called = None, False
+            self._save_trial = None
             return plan
         if self._save_since is None or now < self._save_since:
             self._save_since = now
@@ -1478,7 +1625,9 @@ class Engine:
             self.estimator.dry_pace_known = known[0] if known else None
         est = self.estimator.estimate(leader_stops_override=cfg.leader_stops)
 
+        self._recall_race(est, snap)
         self._before_the_first_lap(est, self._last_snapshot)
+        self._pace_from_the_grid(est, snap)
         self._first_lap_pace = est.opening_lap_only
 
         # Manual overrides stand in for anything telemetry has not learnt yet.

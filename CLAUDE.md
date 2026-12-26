@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1127 tests. UI tests need a display and skip without one.
+tests/                   1136 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -303,7 +303,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    margin outside, one inset in all panels. Measure the pixels of a screenshot,
    not the paddings: type and marks bring blanks of their own. The same up and down: words in a box
    are centred by their capitals (`caps_top`), not by their line. The burn is a
-   small gauge in the goal's top right corner, level with the title, so titles
+   small gauge in the goal's top right corner, the top one of three cells (burn, lap,
+   Save Target; `CELL`, one width and colour, 26 Dec 2026), so titles
    stay short enough to end before it (`_draw_gauge`, 8.0.0): last lap, difference
    and a short line; its target is the goal's note. Its state pills are gone
    (the owner). No outlines anywhere, bars are thin (`line_w`, `_gauge_size`), and their marker is
@@ -657,8 +658,11 @@ These were each arrived at the hard way. Do not relax them without asking.
     5.6 s for P1, 14.8 behind P15). Raw, the count was 2+ laps short a quarter of
     the time all through lap two. **A no-stop save IS asked for from the grid** (the
     owner, 26 Dec 2026: a race won without a stop was planned with one), but one made
-    before there is a full lap is judged afresh when there is, by the strict rule
-    (`Engine._opening_call`): off one lap it is a coin flip. Never "not called yet".
+    before there is a full lap is judged afresh when there is (`Engine._opening_call`):
+    off one lap it is a coin flip. It must win, but not by the 8 s that starting one takes:
+    that dropped a save worth 9 s under way, for a stop (26 Dec 2026). It stands for the minute it is
+    judged in (`_save_trial`), and in LMU your lap time of the grid stands until a full lap
+    is in (`_pace_from_the_grid`): twice a stop came and went (26 Dec 2026). Never "not called yet".
     `lap_certain` also needs the count to hold when a stop a front car still owes
     comes later (`later_stop_adds_a_lap`): "certain" releases the spare fuel.
     `_ODDS_KNOWN` keeps the last odds by ALL their inputs: a new argument of
@@ -696,13 +700,26 @@ These were each arrived at the hard way. Do not relax them without asking.
     SAVE, and whenever your normal burn would not get there: saving already, no save is
     called, and it stayed away a whole race.
     Before you have a lap the game counts with its own expected burn (75 L at 2.51 = 29
-    laps on its page, `_game_burn`; litres only, not checked on %VE). Read off the fuel page of an LMP2: +N = N whole laps more than the
+    laps on its page, `_grid_burn`, from lap 0 only: later it is your average, also on the
+    grid of a race restarted, where 75.0 L read 29 laps and 74.7 L 28: 2.58 L, `GAME_COUNTS` x
+    the normal burn. `FRESH_BURN` tells them apart. +4 of 29 laps was not on offer. The laps
+    stand beside the step (`save_step_laps`), as 0.3 L can shift the count by one; litres only, not checked on %VE). Read off the fuel page of an LMP2: +N = N whole laps more than the
     tank lasts at a hard lap's burn, counted from the fuel ABOARD to an EMPTY tank
     at the line. All nine readings fit within 0.015 L. Which lap's burn the game
     uses is not proven (2.585 to 2.64 fits; the hardest was 2.62, the average 2.52
     does not): `ConsumptionTracker.hard_lap`. +4 of 28 laps was offered, not +5; +1
     of 12, not +2 (`LEAST_OF_PUSH`). The lap it counts from is kept until the save
     ends, or each lap saved would take a step off.
+    **It is always up, as SAVE TARGET in a box of its own** (the owner, 26 Dec 2026: `StepBox`,
+    bottom right in the goal panel, the lap number over it in the middle cell, and the box of one width:
+    neither may move; the burn gauge, the lap and the box are one column, `_goal_column`): +0
+    only where the page's own count reaches the lap needed. "Nothing to save for" is not
+    enough: laps saved already are not on the page, and +0 there aimed two laps short. None (not shown) where the game has none to set. It stands
+    through the opening lap's count, and a break under `STEP_KEPT` restarts no count.
+    **A dash restarted in mid-race goes on where it was** (`RACE_STATE`, `race.json`, by
+    `_remember_race`/`_recall_race`): without it, it called a stop in a race being saved
+    home. New state a call or the step rests on goes into `RACE_STATE`. Only in the same
+    race: a later one has run for less than the wall clock by all the old one had run.
 36. **LMU's stops are measured** (25 Dec 2026, `tracks.LMU_STOP_LOSS`): human GT3
     drivers in 699 result files, per LAYOUT by its exact name (Spa 20.7 s, Spa
     Endurance 48.8), lane and crew in one. Under the owner's own stops, over the

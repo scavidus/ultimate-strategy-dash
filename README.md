@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.20.1.** What changed in each version:
+**Version 8.21.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -215,7 +215,8 @@ your class, the overall one under it. No cup for practice or qualifying.
   timeline and fills. If it takes away your last stop the goal reads
   **`NO STOP IF YOU SAVE`** in blue, never a plain "no stop".
 - **In Le Mans Ultimate it also says what to set as Save Target** on the
-  car's fuel page: `SET +1  -  STAY UNDER 2.39 L`, for the fuel-saving lights.
+  car's fuel page: **`SAVE TARGET +1`** in a box in the big panel, with the laps that
+  page then shows (`12.9 LAPS`), for the fuel-saving lights. It is always there; `+0` means the fuel page gets you there without one.
   The step is the lowest that reaches the lap you need. The game's step ends
   there with an empty tank; the dash's figure keeps 1 L or 1 %VE. So stay a
   little on the saving side of the lights. If the usage on the fuel page is
@@ -645,7 +646,7 @@ run.bat --write-config
 | `leader_stops` | The leader's remaining stops. `null` (default) works it out, see [Does the leader have to stop again?](#does-the-leader-have-to-stop-again); a number forces it. `l` sets it live |
 | `leader_pit_loss` | The leader's whole stop, seconds. `null` (default) works it out from the fuel they still need |
 | `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\usd\logs`) |
-| `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on |
+| `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on. `race.json` beside it lets a dash restarted in mid-race go on where it was |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |
 | `split_threshold` | Up to this extra-lap chance, SAFE and RISKY loads are shown together, and no stop is planned only for that lap. Default 0.05 |
 | `tank_capacity` | Litres, for any car. A last resort: it cannot know which class it is being asked about, and the app says so on screen when it uses it |

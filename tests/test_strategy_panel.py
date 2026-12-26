@@ -666,8 +666,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
         for goal in (Goal("save fuel to the flag", "88.8", "laps", "lap 888",
                           note="window opens lap 888  -  burn 12.88 or less"),
                      Goal("no stop if you save", "88.8", "laps", "lap 888",
-                          note="set +4  -  stay under 12.88 %  -  "
-                               "extra lap: pit lap 888"),
+                          note="stay under 12.88 % VE",
+                          step="+4", step_laps="30.1 laps"),
                      Goal("pit in", "888.8", "laps", "lap 888",
                           note="then 23 more stops  -  burn 12.88 or less"),
                      Goal("in the box - time left", "128", "s", note="in tank 63 % TANK"),
@@ -676,6 +676,8 @@ class TestTheWindowShowsIt(unittest.TestCase):
             app._set_goal(goal)
             app.update()
             for w in app.goal_card.winfo_children():
+                if not w.winfo_ismapped():
+                    continue            # a cell with nothing to say
                 self.assertLessEqual(w.winfo_reqwidth(), w.winfo_width(), goal)
                 self.assertLessEqual(w.winfo_reqheight(), w.winfo_height(), goal)
         for fill in (Fill("then fill to", "safe", 88.0, "safe", "risky", 88.0, "88 L"),

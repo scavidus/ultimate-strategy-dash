@@ -175,6 +175,8 @@ class Goal:
     text: str = ""          # in place of those: PIT THIS LAP
     note: str = ""
     tone: str = "plain"     # "plain", "save", "good", "wait" or "bad"
+    step: str = ""          # "+3", the Save Target to set, in a box of its own
+    step_laps: str = ""     # "30.1 laps", what the fuel page then shows
 
 
 def burn_target(plan, est) -> Optional[str]:
@@ -221,9 +223,35 @@ def save_gain(g) -> str:
             + (f", {won} s" if won > 0 else ""))
 
 
+# What fits on the line under the goal, in characters, beside the Save Target.
+NOTE_MOST = 25
+
+
 def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
               level: str = "") -> Goal:
-    """What the big panel says. `box` is None on track, else `box_state`."""
+    """What the big panel says. `box` is None on track, else `box_state`.
+
+    The Save Target to set has a box of its own, always in the same place
+    (the owner, 26 Dec 2026)."""
+    goal = _goal(plan, est, box, seconds, level)
+    step = getattr(plan.strategy, "save_step", None)
+    if box is None and step is not None and goal.number:
+        laps = getattr(plan.strategy, "save_step_laps", 0)
+        # The laps go with it, to check against the page: its own count hopped
+        # a lap on 0.3 L, and with it which step was right (26 Dec 2026). To a
+        # tenth and from here, as the page has them.
+        left = f"{max(0.0, laps - est.my_fraction):.1f}"
+        parts = goal.note.split("  -  ")
+        while len(parts) > 1 and len("  -  ".join(parts)) > NOTE_MOST:
+            # Whatever goes, never our own burn: the game's step keeps nothing.
+            parts.pop(next(i for i in range(len(parts) - 1, -1, -1) if i == 0
+                           or not parts[i].startswith(("stay under", "burn ", "aim for"))))
+        goal = replace(goal, note="  -  ".join(parts), step=f"+{step}",
+                       step_laps=f"{left} {laps_word(left)}" if step and laps else "")
+    return goal
+
+
+def _goal(plan, est, box: Optional[str], seconds: float, level: str) -> Goal:
     g = plan.strategy
     if box is not None:
         note = f"in tank {level}" if level else ""
@@ -242,10 +270,10 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
         return Goal("")
     target = burn_target(plan, est)
     most = f"burn {target} or less" if target else ""
-    step = target and getattr(g, "save_step", 0)
+    step = target and getattr(g, "save_step", None)
     if step:
         # The game's step leaves nothing at the line: never without our burn.
-        most = f"set +{step}  -  stay under {target} {burn_letter(est)}"
+        most = f"stay under {target} {burn_letter(est)}"
     # Free to push, a limit reads as being asked to save. Only near it.
     last = getattr(est, "limit_last_lap", None) or 0.0
     drive = stint_words(plan, est)[0]

@@ -296,6 +296,7 @@ def visible_spot(at: Optional[tuple[int, int]], w: int, h: int,
 # the bars sit on the window itself.
 BG = "#0b0f16"          # the window
 PANEL = "#364a6d"       # the goal, the fill and the tiles
+CELL = "#212d42"        # the burn, the lap and the Save Target, in the goal
 # Still bright (the owner, 14 Dec 2026): on the cheap 1024x600 dash panel a muted
 # grey or a dark tint simply disappears. Nothing may depend on PANEL showing.
 FG = "#ffffff"          # numbers and prose
@@ -585,6 +586,83 @@ class Pill(tk.Canvas):
                          fill=self._fg, anchor="n")
 
 
+class StepBox(Canvas):
+    """The Save Target to set, in a box of its own (the owner, 26 Dec 2026),
+    as wide as the column it stands in."""
+
+    def __init__(self, master, name, number, small, width, pad):
+        gap = pad           # as much round the words as between them
+        self._fonts, self._said = (name, number, small), None
+        self._between = round(0.6 * small.measure("0"))
+        cap = Overlay._cap_height
+        self._lines = pad + cap(name), pad + cap(name) + gap + cap(number)
+        super().__init__(master, bg=CELL, highlightthickness=0, bd=0, width=width,
+                         height=self._lines[1] + pad)
+
+    def say(self, step: str, laps: str) -> None:
+        if (step, laps) == self._said:
+            return
+        self._said = step, laps
+        name, number, small = self._fonts
+        self.delete("all")
+        width = int(self["width"])
+
+        def write(x, foot, text, font, colour):     # `foot`: its baseline
+            self.create_text(x, foot + font.metrics("descent"), text=text,
+                             font=font, fill=colour, anchor="sw")
+
+        # A pixel back: a letter's own blank stands on its left.
+        write((width - name.measure("SAVE TARGET")) // 2 - 1, self._lines[0],
+              "SAVE TARGET", name, DIM)
+        laps = caps(laps)
+        x = (width - number.measure(step) - (self._between + small.measure(laps)
+                                             if laps else 0)) / 2
+        write(x, self._lines[1], step, number, FG if step == "+0" else STRAT)
+        write(x + number.measure(step) + self._between, self._lines[1], laps,
+              small, FG)
+
+
+class LapLine(Canvas):
+    """"LAP 41" or "27 OR 28", from one edge of its column to the other whatever
+    the number (the owner, 26 Dec 2026). Answers config and cget as a Label."""
+
+    def __init__(self, master, font, width, pad):
+        super().__init__(master, bg=CELL, highlightthickness=0, bd=0,
+                         width=width, height=2 * pad + Overlay._cap_height(font))
+        self._font, self._text, self._fg, self._pad = font, "", FG, pad
+
+    def configure(self, cnf=None, **kw):
+        text, fg = caps(kw.pop("text", self._text)), kw.pop("fg", self._fg)
+        if (text, fg) != (self._text, self._fg):
+            self._text, self._fg = text, fg
+            self._draw()
+        if cnf or kw:
+            return super().configure(cnf, **kw)
+
+    config = configure
+
+    def cget(self, key):
+        return {"text": self._text, "fg": self._fg}.get(key) or (
+            "" if key == "text" else super().cget(key))
+
+    def _draw(self) -> None:
+        self.delete("all")
+        words, f = self._text.split(), self._font
+        w, h = int(self["width"]), int(self["height"])
+        # A letter's own blank goes over the edge, so that the ink lines up.
+        room = w - 2 * self._pad
+        wide = sum(map(f.measure, words)) + (len(words) - 1) * f.measure("0") // 3
+        if wide > room:                 # "127 OR 128": smaller, not wider
+            f = self._small = f.copy()
+            f.config(size=max(6, int(f.cget("size") * room / wide)))
+        edge = self._pad - round(0.03 * Overlay._cap_height(f))
+        foot = round((h + Overlay._cap_height(f)) / 2) + f.metrics("descent")
+        for i, word in enumerate(words):
+            left = (edge if i == 0 else w - edge - f.measure(word)
+                    if i == len(words) - 1 else (w - f.measure(word)) / 2)
+            self.create_text(left, foot, text=word, font=f, fill=self._fg, anchor="sw")
+
+
 class Caption(Canvas):
     """The words under a number, on one line. A Label but for one
     thing: `lit`, the figure in them that is drawn in LIT to stand out."""
@@ -698,8 +776,9 @@ class Overlay(tk.Tk):
         self.f_goal = font(tall, 116)
         self.f_goal_narrow = font(tall, 92)   # 100 laps or more
         self.f_goal_text = font(tall, 84)     # PIT THIS LAP
-        self.f_goal_lap = font(tall, 64)
+        self.f_goal_lap = font(tall, 56)
         self.f_fill = font(tall, 116)         # as the goal's number
+        self.f_step = font(tall, 46)          # the Save Target
         self.f_fill_narrow = font(tall, 88)   # two fills, one of them 100
         self.f_big = font(tall, 50)
         self.f_mid = font(num, 26)
@@ -1108,21 +1187,32 @@ class Overlay(tk.Tk):
         self.lbl_goal_unit.pack(
             side="left", anchor="s", padx=self._pad(8, 0),
             pady=(0, self._base(self.f_goal, self.f_title)))
-        self.lbl_goal_lap = self._tight(row, self.f_goal_lap)
-        self.lbl_goal_lap.pack(
-            side="right", anchor="s",
-            pady=(0, self._base(self.f_goal, self.f_goal_lap)))
-        # The burn, small, in the top right corner, level with the title, its
-        # target in the note at the bottom (the owner, 23 Dec 2026; it was a bar
-        # across the window). Placed, so that it never moves anything or is
-        # moved: a title has to be short enough to end before it.
-        width, height = self._gauge_size()
-        self.gauge = Canvas(card, width=width, height=height, bg=PANEL,
+        # The burn, the lap and the Save Target: one column on the right, one
+        # width and colour (the owner, 26 Dec 2026). Placed, so that nothing moves
+        # them and they move nothing: a title has to end before them. With no
+        # Save Target the other two stand where they always do.
+        wide, high = self._gauge_size()
+        inside = self._cell_pad()
+        self.gauge = Canvas(card, width=wide, height=high, bg=CELL,
                             highlightthickness=0)
-        self.gauge.place(relx=1.0, x=-self._pad(20), anchor="ne",
-                         y=self._pad(14) + (self.lbl_goal.winfo_reqheight()
-                                            - self._cap_height(self.f_title)) // 2
-                         - int(4 * self.ui_scale))      # on one baseline
+        self.lbl_goal_lap = LapLine(card, self.f_goal_lap, wide, inside)
+        self.step_box = StepBox(card, self.f_note, self.f_step, self.f_note,
+                                wide, inside)
+        edge, low = self._pad(20), self.step_box.winfo_reqheight()
+        self._cells = {
+            self.gauge: dict(relx=1.0, x=-edge, y=edge, anchor="ne"),
+            # In the middle of what the other two leave.
+            self.lbl_goal_lap: dict(relx=1.0, x=-edge, rely=0.5,
+                                    y=(high - low) // 2, anchor="e"),
+            self.step_box: dict(relx=1.0, x=-edge, rely=1.0, y=-edge, anchor="se")}
+
+    def _show_cell(self, cell, on: bool) -> None:
+        """A cell with nothing in it is not there."""
+        if on != bool(cell.winfo_manager()):
+            if on:
+                cell.place(**self._cells[cell])
+            else:
+                cell.place_forget()
 
     def _set_goal(self, goal) -> None:
         colour = {"save": STRAT, "good": SAFE, "bad": BAD,
@@ -1137,6 +1227,10 @@ class Overlay(tk.Tk):
         self.lbl_goal_unit.config(text=goal.unit)
         self.lbl_goal_lap.config(text=goal.lap, fg=colour)
         self.lbl_goal_note.config(text=goal.note)
+        self._show_cell(self.lbl_goal_lap, bool(goal.lap))
+        self._show_cell(self.step_box, bool(goal.step))
+        if goal.step:
+            self.step_box.say(goal.step, goal.step_laps)
 
     def _build_fill_card(self) -> None:
         """What to fill to at that stop, SAFE and RISKY side by side."""
@@ -1674,6 +1768,7 @@ class Overlay(tk.Tk):
             self._set_goal(Goal(""))
             self.timeline.delete("all")
             self.gauge.delete("all")
+            self._show_cell(self.gauge, False)
             return
         self._redraw_strategy()
 
@@ -1906,11 +2001,30 @@ class Overlay(tk.Tk):
                           font=self.f_pin, fill=STINT_COLOURS[call][i],
                           tags="next_stint" if i else "stint")
 
+    def _goal_column(self) -> int:
+        """The width of all that stands on the right in the goal: the most any
+        of the three can say (the owner, 26 Dec 2026)."""
+        space = round(0.4 * self.f_goal_lap.measure("0"))
+        inside = 2 * self._cell_pad()
+        note, step = self.f_note, self.f_step
+        return inside + max(
+                   int(195 * self.ui_scale), 2 * self.f_burn.measure("00.00 L"),
+                   sum(map(self.f_goal_lap.measure, ("28", "OR", "28"))) + 2 * space,
+                   self.f_goal_lap.measure("LAP") + space
+                   + self.f_goal_lap.measure("888"),
+                   note.measure("SAVE TARGET"), step.measure("+3")
+                   + round(0.6 * note.measure("0")) + note.measure("30.1 LAPS"))
+
+    def _cell_pad(self) -> int:
+        """What the three cells in the goal keep round what they say."""
+        return round(0.6 * self._cap_height(self.f_note))
+
     def _gauge_size(self) -> tuple[int, int]:
         """The small burn gauge: two figures side by side, the bar under."""
         s = self.ui_scale
-        return (max(int(215 * s), 2 * self.f_burn.measure("00.00 L")),
-                self._cap_height(self.f_burn) + int(34 * s))
+        return (self._goal_column(),
+                2 * self._cell_pad() + self._cap_height(self.f_burn)
+                + int(8 * s) + 2 * max(4, int(9 * s)))
 
     def _draw_gauge(self, g, e) -> None:
         """The burn per lap: the target as a line, the last lap as a square.
@@ -1923,6 +2037,7 @@ class Overlay(tk.Tk):
         """
         c = self.gauge
         c.delete("all")
+        self._show_cell(c, False)
         target, mode = g.target_per_lap
         w, h = self._gauge_size()
         s = self.ui_scale
@@ -1935,7 +2050,9 @@ class Overlay(tk.Tk):
         if not target or last is None:
             return                      # a line with nothing on it says nothing
         dot, bar = max(4, int(9 * s)), max(4, int(8 * s))
-        x0, x1, mid = 0, w, h - dot - 2
+        self._show_cell(c, True)
+        pad = self._cell_pad()
+        x0, x1, mid = pad, w - pad, h - pad - dot
         # A lap far off stretches the scale.
         span = max(target * 0.08, abs(last - target) / 0.9)
         xt = (x0 + x1) / 2
@@ -1947,9 +2064,9 @@ class Overlay(tk.Tk):
         colour = self._burn_colour(mode, delta, target)
         x = xt + ((x1 - x0) / 2 - dot) * min(max(delta / span, -1.0), 1.0)
         c.create_rectangle(x - dot, mid - dot, x + dot, mid + dot, fill=FG,
-                           outline=PANEL, width=max(2, int(3 * s)),
+                           outline=CELL, width=max(2, int(3 * s)),
                            tags="needle")
-        foot = self._cap_height(self.f_burn) + self.f_burn.metrics("descent") + 1
+        foot = pad + self._cap_height(self.f_burn) + self.f_burn.metrics("descent")
         c.create_text(x0 + 1, foot, anchor="sw", font=self.f_burn, fill=colour,
                       text=f"{last:.2f}" + (" L" if fuel_limits else ""),
                       tags="last_lap")

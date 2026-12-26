@@ -10,6 +10,31 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.21.0 — 2026-12-26
+
+- **Le Mans Ultimate: the Save Target to set is always on the screen**, as SAVE TARGET in
+  a box of its own in the big panel, in one column with the burn and the lap number. +0 means that the page gets there without one. It came and went with the call
+  to save, and was gone for most of a race. The laps the fuel page should show with it
+  stand beside it, +3 31.1 LAPS, counting down as there.
+  If the page shows fewer, go by the laps.
+- **It no longer asks for the wrong step after lap one.** SET +1 showed where +3 was
+  right: from then on the game's own burn figure is the average of your laps, and the
+  dash counted with that. On the grid of a race started again it is that average too,
+  and the fuel page does not count with it. The dash now counts as the page does: 29 laps
+  on 75.0 L, 28 on 74.7 L.
+- **No stop that comes and goes in the first two laps.** A race planned without a stop
+  said PIT IN during lap two, off the opening lap alone, and once more for a minute after
+  the first full lap, with another Save Target each time. Your lap time from the grid
+  now stands until you have driven a full lap, and the plan stands while it is judged.
+  A save under way is then kept while it wins at all, not only by 8 seconds.
+- **No SET +0 where the fuel page would leave you short.** With 11 laps to go and enough
+  saved for them, the dash dropped from +2 to +0. On the page +0 still ended two laps
+  before the flag. The step now stays for as long as the page needs it.
+- **The dash can be restarted in mid-race.** It then said PIT IN and SET +0 in a race
+  that was being saved home without a stop. It now goes on where it was: the save, the
+  Save Target and your normal burn. That is kept in `race.json`, next to `learned.json`,
+  and used only for the same race.
+
 ## 8.20.1 — 2026-12-26
 
 - **The Save Target is counted as the game does before your first lap.** On the grid

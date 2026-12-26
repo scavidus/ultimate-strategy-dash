@@ -515,8 +515,11 @@ class Strategy:
     # No stop left: the burn that keeps the whole reserve, as much of it as can
     # be kept (`saving_target`). What is shown; `limit_per_lap` is the alarm.
     kept_per_lap: Optional[float] = None
-    # The Save Target to set on LMU's fuel page, 0 for none (`save_step`).
-    save_step: int = 0
+    # The Save Target to set on LMU's fuel page (`save_step`): 0
+    # when no saving is needed, None where there is none to set.
+    save_step: Optional[int] = None
+    # ...and the laps the fuel page then shows, from this one on. 0: not known.
+    save_step_laps: int = 0
     calls: Optional[tuple] = None       # as called, held steady by the app
     # As you drive now and, if one can be held, the save that drops a stop.
     options: tuple = ()
@@ -725,10 +728,14 @@ def lowest_burn(s: FuelSettings, max_save_laps: float) -> float:
         return s.fuel_per_lap
     return s.tank_capacity / (round(s.tank_capacity / normal) + max_save_laps)
 
-# The steps LMU offered, in an LMP2 (26 Dec 2026): +4 on a full tank of 28 laps
-# but not +5, +1 on 12 laps but not +2. So by how much less it asks for.
+# The steps LMU offered, in an LMP2 (26 Dec 2026): +4 on 74.7 L of 28 laps but not
+# +5, no more than +3 on 75.0 L of 29, +1 on 12 laps but not +2. So by the burn it
+# asks for, against its own: 90.5% was on offer, 88.3% was not.
 MAX_SAVE_STEP = 4
-LEAST_OF_PUSH = 0.865
+LEAST_OF_PUSH = 0.895
+# That own burn, against your normal one of 2.535: 75.0 L read 29 laps and 74.7 L
+# read 28, so 2.576 to 2.586. At a hard lap's 2.61 the first was a lap out.
+GAME_COUNTS = 1.018
 # A step up is worth it when it asks for hardly less than the dash does: then
 # the car's own lights keep the reserve.
 STEP_UP = 0.01
@@ -741,19 +748,19 @@ def save_base(fuel: float, fraction: float, hard_lap: float) -> int:
 
 
 def save_step(base: int, laps: int, fuel: float, fraction: float,
-              target: float, was: int = 0) -> int:
+              target: float, was: float = 0.0) -> int:
     """The Save Target that reaches the end of lap `laps`; 0 for none.
 
     The game's +N is N whole laps more than `base`, on a tank that is empty at
     the line: it keeps no reserve. So the dash's own burn always goes with it.
-    `was`: `base` when it could first be set. What the game has on offer goes by
+    `was`: the laps the tank did when it could first be set, not rounded. What the game has on offer goes by
     that: a step set then is still on with few laps to go.
     """
     was = max(was, base)
 
     def offered(step: int) -> bool:
         return (1 <= step <= MAX_SAVE_STEP and was > 0
-                and was / (was + step) >= LEAST_OF_PUSH)
+                and was / (int(was + 1e-9) + step) >= LEAST_OF_PUSH)
 
     step = laps - base
     if step < 0 or step and not offered(step):
