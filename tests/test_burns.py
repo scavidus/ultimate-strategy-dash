@@ -168,16 +168,26 @@ class TestTheEngine(unittest.TestCase):
         self.assertEqual(store.normal_burn("k"), [3.05, 2.9])
 
 
+class TestOffAStep(unittest.TestCase):
+    def test_a_burn_of_whole_steps_is_left_out(self):
+        """2.647 was 9 steps of an LMP2's fuel reading, for a lap of 2.58."""
+        from usd.burns import off_a_step
+        step = 75.0 / 255
+        self.assertEqual(off_a_step([2.647, 2.535], step), [2.535])
+        self.assertEqual(off_a_step([2.647], step), [2.647])    # all there is
+        self.assertEqual(off_a_step([2.78, 3.096], 0.0), [2.78, 3.096])
+
+
 class TestTheCallIsSteady(unittest.TestCase):
     """It went from "save" to "one stop" and back 24 times in 18 minutes."""
 
     def setUp(self):
         self.engine = Engine(Config(source="rest", log_races=False))
 
-    def plan(self, now, remaining):
+    def plan(self, now, remaining, laps_done=5):
         return self.engine._steady_plan(
             now=now, time_remaining=remaining, leader=CarTiming(0.4, 94.5, 1, 34.0),
-            me=CarTiming(0.3, 109.5), fuel_now=96.0,
+            me=CarTiming(0.3, 109.5, laps_done=laps_done), fuel_now=96.0,
             settings=FuelSettings(
                 fuel_per_lap=3.1, tank_capacity=100.0, reserve=1.0,
                 refuel_rate=2.45, refuel_overhead=3.0, pit_lane_loss=29.0,
@@ -190,16 +200,21 @@ class TestTheCallIsSteady(unittest.TestCase):
         self.assertFalse(self.plan(59.0, 7100.0).following_save)
         self.assertTrue(self.plan(61.0, 7100.0).following_save)
 
-    def test_no_save_is_called_off_the_opening_lap(self):
-        """It stands once called: a race was saved for a lap that the next
-        lap's pace ruled out (a simulated 44 minutes at Monza, 25 Dec 2026)."""
+    def test_a_save_is_asked_for_from_the_grid(self):
+        """A race won from P16 without a stop was planned with one, until the
+        laps to save on were half gone (26 Dec 2026)."""
+        self.assertTrue(self.plan(0.0, 3400.0, laps_done=0).following_save)
+
+    def test_one_called_off_the_opening_lap_is_judged_again(self):
+        """A race was saved for a lap that the next lap's pace ruled out (a
+        simulated 44 minutes at Monza, 25 Dec 2026)."""
         self.engine._first_lap_pace = True
-        for now in (0.0, 61.0, 122.0):
-            self.assertFalse(self.plan(now, 7100.0).following_save)
+        self.assertTrue(self.plan(0.0, 3400.0, laps_done=1).following_save)
         self.assertFalse(self.engine._covering)
-        self.engine._first_lap_pace = False     # the minute starts here
-        self.assertFalse(self.plan(123.0, 7100.0).following_save)
-        self.assertTrue(self.plan(184.0, 7100.0).following_save)
+        self.engine._first_lap_pace = False
+        self.assertFalse(self.plan(20.0, 4200.0).following_save)
+        self.assertFalse(self.plan(30.0, 3400.0).following_save)
+        self.assertTrue(self.plan(91.0, 3400.0).following_save)
 
     def test_a_flicker_starts_the_minute_again(self):
         self.plan(0.0, 7100.0)
@@ -223,7 +238,7 @@ class TestTheGamesOwnPlusThree(unittest.TestCase):
         for now in (0.0, 61.0):
             p = engine._steady_plan(
                 now=now, time_remaining=remaining, fuel_now=fuel, settings=s,
-                leader=CarTiming(0.04, 95.4), me=CarTiming(my_frac, 110.2),
+                leader=CarTiming(0.04, 95.4), me=CarTiming(my_frac, 110.2, laps_done=5),
                 sigma_leader=sigma, sigma_me=sigma, mc_runs=400, seed=1,
                 stay_out_chance=0.05, max_save_laps=3.0)
         return p

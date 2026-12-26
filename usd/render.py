@@ -251,7 +251,7 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
     drive = stint_words(plan, est)[0]
     if drive == "push" and last < 0.98 * g.target_per_lap[0]:
         most = ""
-    if g.aim_per_lap is not None:
+    if g.aim_per_lap is not None and not step:
         # What is left at the line was carried, and put in, for nothing. Further off than anyone can burn, just push.
         most = (f"aim for {target} a lap" if target else "fuel to spare")
     gain = "" if step else save_gain(g)     # no room for both
@@ -262,6 +262,8 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
                   lap=(flag_laps_text(plan, est) if plan.or_laps else
                        f"lap {lap_number(est, plan.laps_to_flag)}"))
         if (plan.extra_lap_probability > 0.05 and plan.laps_to_flag > 1
+                # Not when the burn asked for does that lap too.
+                and plan.laps_to_reach <= plan.laps_to_flag
                 and plan.laps_of_fuel < plan.laps_to_flag + 1 - est.my_fraction):
             # No stop for a lap that may never come, but where it would be: the
             # end of the likely last lap, if the tank holds it. The plan waits
@@ -415,10 +417,17 @@ def _fill_to_view(plan, est, tip, in_pits, split_threshold):
                         note=_fill_note(g.flat_fill[0], est),
                         laps=_fill_laps(plan, plan.laps_before_stop,
                                         sum(g.flat_fill[2:]))), plan.laps_before_stop
-        return Fill("need to finish", "likely" if tip.split else "",
-                    tip.take, "safe", "if extra lap" if tip.split else "",
+        # "27.4 LAPS", and "IF 28.4 LAPS" beside it: LIKELY and IF EXTRA LAP
+        # with the laps to them do not fit the dash.
+        return Fill("need to finish", "",
+                    tip.take, "safe", "if" if tip.split else "",
                     tip.risky if tip.split else None,
                     _fill_note(tip.take, est),
+                    # The laps those litres are for (the owner, 26 Dec 2026).
+                    _fill_laps(plan, 0, plan.laps_to_flag if tip.split
+                               else plan.recommended_laps),
+                    _fill_laps(plan, 0, plan.recommended_laps)
+                    if tip.split else "",
                     risky_tone="safe" if tip.split and tip.risky is not None
                     and plan.fuel_now >= tip.risky else "risky"), None
     last = g.last_stop if g is not None else None
@@ -652,7 +661,7 @@ def burn_too_high(plan, est) -> Optional[str]:
             return None
         recent = (g.now_per_lap, 0)
     average, laps = recent
-    limit, most = g.limit_per_lap, g.finish_per_lap
+    most = g.finish_per_lap
     unit = getattr(est, "limit_unit", "%VE")
     per = "L" if unit == "L" else "%VE" if unit == "%VE" else "%"
     from .energy import stint_limit
@@ -661,8 +670,14 @@ def burn_too_high(plan, est) -> Optional[str]:
     if laps and by is not None and by.by_fuel and fuel_recent:
         # Fuel is the limit: judge the litres, which are what run out.
         (average, laps), per = fuel_recent, "L"
-        limit, most = limit * by.burn_ratio, most * by.burn_ratio
-    if limit <= 0 or average <= limit * 1.005:
+        most *= by.burn_ratio
+    if plan.laps_to_reach > plan.laps_to_flag:
+        # Saving for a lap that may come: no alarm while the likely flag is safe.
+        done = getattr(est, "my_fraction", 0.0)
+        most *= (plan.laps_to_reach - done) / max(1e-6, plan.laps_to_flag - done)
+    # At the reserve, not at an empty tank: there it came on the last lap but
+    # one (the owner, 26 Dec 2026).
+    if most <= 0 or average <= most * 1.005:
         return None
     over = ("burning" if not laps else
             "last lap" if laps == 1 else f"last {laps} laps")
@@ -918,9 +933,15 @@ def advice(plan, ratio: Optional[float] = None,
         # planning estimate, so the energy it implies is one too, and
         # "you can reach the line on this" would be a firmer claim than
         # anything known at this distance.
+        g = getattr(plan, "strategy", None)
+        # No stop in the plan, no level to fill to: 73 L stood there on a
+        # grid with 75 aboard.
         return Advice("info", "TOO EARLY TO CALL",
                       f"{with_laps(laps_likely_text(plan))} to go - the level shown is a "
-                      f"planning estimate", plan.fill_to)
+                      f"planning estimate", **(
+                          finish if g is not None and g.stops_left == 0
+                          and plan.finishes_on_this_tank
+                          else dict(take=plan.fill_to)))
 
     if plan.finishes_on_this_tank:
         # The question stops being "what do I fill to" and becomes "does
@@ -1046,7 +1067,7 @@ def risk_label(plan) -> tuple[str, str]:
             return "LAP COUNT ESTIMATED", "too few laps driven to be sure of the pace"
         return "LAP COUNT SURE", "no extra lap possible"
     if extra_lap_aboard(plan):
-        return "EXTRA LAP COVERED", "the tank holds one more lap, should it come"
+        return "ENOUGH FOR EXTRA LAP", "the tank holds one more lap, should it come"
     if p_extra < 0.05:
         return "EXTRA LAP UNLIKELY", "an extra lap is possible but unlikely"
     if p_extra < 0.35:

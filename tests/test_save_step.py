@@ -100,21 +100,32 @@ class TestOnTheDash(unittest.TestCase):
     def test_the_engine_finds_it_and_only_where_the_game_has_it(self):
         p, fuel = self.saving()
         eng, e = self.engine(), estimate()
-        step = eng._save_step(p, e, fuel, True)
+        step = eng._save_step(p, e, fuel, SETTINGS, True)
         self.assertGreaterEqual(step, 1)
         base = int(fuel / 3.1 + 0.3)
         self.assertGreaterEqual(base + step, p.laps_to_reach)
-        self.assertEqual(eng._save_step(p, e, fuel, False), 0)
-        self.assertEqual(eng._save_step(p, replace(e, in_pits=True), fuel, True), 0)
+        self.assertEqual(eng._save_step(p, e, fuel, SETTINGS, False), 0)
+        self.assertEqual(eng._save_step(p, replace(e, in_pits=True), fuel, SETTINGS, True), 0)
+
+    def test_it_shows_while_you_are_saving_already(self):
+        """Nothing asks for a save then, and a whole race went by without a
+        step on the screen (the owner, 26 Dec 2026)."""
+        p, fuel = self.saving()
+        p.strategy = replace(p.strategy, following_save=False, calls=None,
+                             now_per_lap=p.strategy.finish_per_lap * 0.99)
+        eng, e = self.engine(), replace(estimate(), energy_recent=None)
+        self.assertGreaterEqual(eng._save_step(p, e, fuel, SETTINGS, True), 1)
+        self.assertEqual(self.engine()._save_step(
+            p, e, fuel, replace(SETTINGS, normal_per_lap=0.0), False), 0)
 
     def test_what_is_saved_already_takes_no_step_off(self):
         p, fuel = self.saving()
         eng, e = self.engine(), estimate()
-        step = eng._save_step(p, e, fuel, True)
+        step = eng._save_step(p, e, fuel, SETTINGS, True)
         # A lap on, with a whole lap more aboard than it was counted with.
         p.laps_to_reach -= 1
         later = replace(e, my_laps_completed=e.my_laps_completed + 1)
-        self.assertEqual(eng._save_step(p, later, fuel - 1.6, True), step)
+        self.assertEqual(eng._save_step(p, later, fuel - 1.6, SETTINGS, True), step)
 
 
 class TestTheReserve(unittest.TestCase):
@@ -129,11 +140,48 @@ class TestTheReserve(unittest.TestCase):
 
     def test_the_burn_shown_on_the_last_stint_keeps_it(self):
         for fuel in (30.0, 35.0, 45.0):
-            self.assertAlmostEqual(self.left(fuel, 700.0)[0], 1.0, 6)
+            self.assertAlmostEqual(
+                self.left(fuel, 700.0)[0], SETTINGS.reserve, 6)
 
     def test_it_calls_no_stop_and_no_alarm(self):
         _, g = self.left(35.0, 700.0)
         self.assertGreater(g.limit_per_lap, g.target_per_lap[0])
+
+    def test_a_litre_or_a_percent(self):
+        cfg = Config()
+        self.assertEqual((cfg.reserve_litres, cfg.reserve_energy), (1.0, 1.0))
+
+
+class TestInWithNoStopPlanned(unittest.TestCase):
+    def test_the_fill_is_safe_when_driven_hard(self):
+        """Two laps from the end with just enough: shown as it was, 0.14 L
+        short of what they took (a stored LMP3 race, 26 Dec 2026)."""
+        from usd.render import advice, fill_view
+        s = replace(SETTINGS, safe_per_lap=3.1 * 1.15)
+        kw = dict(now=0.0, time_remaining=170.0, leader=CarTiming(0.4, 94.5),
+                  me=CarTiming(0.3, 109.5), settings=s, sigma_leader=0.7,
+                  sigma_me=0.6, mc_runs=200, seed=1)
+        p = plan_fastest(fuel_now=9.0, **kw)
+        self.assertEqual(p.strategy.stops_left, 0)
+        q = p.made_now()
+        need = 3.1 * 1.15 * (p.laps_to_flag - 1)
+        self.assertGreater(q.fill_to, need)
+        self.assertGreater(q.fill_to, p.fuel_at_stop)
+        shown = fill_view(q, estimate(), advice(q), in_pits=True)
+        self.assertAlmostEqual(shown.value, q.fill_to, places=6)
+        # Plenty aboard: nothing changes.
+        p = plan_fastest(fuel_now=60.0, **kw)
+        self.assertIsNone(p.if_in_anyway)
+
+
+class TestTheLapsOfNeedToFinish(unittest.TestCase):
+    def test_it_says_for_how_many_laps(self):
+        from usd.render import advice, fill_view
+        p = plan(45.0, 700.0)
+        e = estimate()
+        fill = fill_view(p, e, advice(p))
+        self.assertEqual(fill.title, "need to finish")
+        self.assertIn("lap", fill.laps.lower())
 
 
 if __name__ == "__main__":

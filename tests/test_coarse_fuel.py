@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from usd.estimator import ConsumptionTracker
+from usd.estimator import CoarseLevel, ConsumptionTracker
 from usd.model import CarSnapshot
 
 TANK = 75.0
@@ -114,6 +114,30 @@ class TestMisreadLap(unittest.TestCase):
             fuel.append(level)
             level -= burn
         self.assertAlmostEqual(self.hardest(fuel), 3.5, delta=0.01)
+
+
+class TestBetweenTheSteps(unittest.TestCase):
+    def test_the_level_goes_on_down_between_two_readings(self):
+        """A reading is up to a step too high, near half of the reserve."""
+        c = CoarseLevel()
+        worst = 0.0
+        for i in range(0, 1200):
+            at = i / 100.0
+            true = 70.0 - 2.53 * at
+            read = math.ceil(true / STEP) * STEP
+            c.see(read, 75.0, at)
+            if at > 3:
+                worst = max(worst, abs(c.between(read, at) - true))
+        self.assertLess(worst, 0.1)
+
+    def test_two_laps_read_as_the_first_one_do_not_stay(self):
+        """3.18 L a lap stood for a class that burned 2.6 (26 Dec 2026)."""
+        t = ConsumptionTracker()
+        level = 100.0
+        for n, burn in enumerate([0.0, 7.5] + [3.4] * 8):
+            level -= burn
+            t.update(CarSnapshot(slot_id=0, laps_completed=n), level)
+        self.assertAlmostEqual(t.hardest, 3.4, delta=0.01)
 
 
 if __name__ == "__main__":

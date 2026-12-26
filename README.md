@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.19.0.** What changed in each version:
+**Version 8.20.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -315,7 +315,7 @@ The words under the bar at the bottom say how sure the lap count is: `LAP COUNT 
 UNLIKELY` (under 5%), `EXTRA LAP POSSIBLE`, `EXTRA LAP 50/50`, `MAYBE ONE LAP
 LESS` (5% or more that the race ends a lap sooner), or `LAP COUNT ESTIMATED`
 while the flag is too far off to say. With no stop left and a tank that does the
-extra lap too it is `EXTRA LAP COVERED`, in green.
+extra lap too it is `ENOUGH FOR EXTRA LAP`, in green.
 
 **The rule is simple: any chance of an extra lap above zero, and the number
 on screen includes it.** A 1% chance is still a chance of running dry on the
@@ -626,7 +626,7 @@ run.bat --write-config
 | Setting | Meaning |
 | --- | --- |
 | `source` | `auto` (whichever game runs), `rest` or `sharedmem` (Le Mans Ultimate), `r3e` (RaceRoom) or `sim` |
-| `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count once the tank aboard reaches the flag: using it up is no alarm |
+| `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count for calling a stop once the tank aboard reaches the flag: using it up is no alarm |
 | `reserve_litres` | The same, in litres, for a car planned in litres. Default 1.0 |
 | `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
 | `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default `null`: 2.0, and what was measured for an LMP2 in Le Mans Ultimate; your stops refine it (RaceRoom's crew does about 4.4) |
@@ -1029,8 +1029,9 @@ pit lane that is never entered still pushed a crossing past the flag.
 Once what is in the tank reaches the line, the question stops being "what do
 I fill to" and becomes "does what I have get me there". The headline changes
 with it: **NEED TO FINISH** and what the rest of the race costs, in litres or in
-%VE with the litres beside it. The figure is for the likely lap count; while an extra lap
-is possible, **IF EXTRA LAP** beside it says what that one would need.
+%VE with the litres beside it, and under it for how many laps that is. The figure is for
+the likely lap count; while an extra lap is possible, a second one beside it says what
+that would need: `IF 23.7 LAPS`.
 
 The last laps are run on an expired clock — a timed race ends on the leader's
 next crossing *after* the clock reaches zero — and the overlay keeps planning

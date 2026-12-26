@@ -9,11 +9,11 @@ from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from .burns import (built_in, expected_burn, game_normal, mixed_burn,
-                    normal_burn)
+                    normal_burn, off_a_step)
 from .config import Config, default_config_path
 from .energy import (DEFAULT_LITRE_RATE, DEFAULT_REFUEL_RATE, VE_FULL,
                      litre_rate, tank_seconds)
-from .estimator import PAUSED, Estimate, Estimator, saves_it_home
+from .estimator import BYTE, PAUSED, Estimate, Estimator, saves_it_home
 from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
 from .model import RaceSetup, Snapshot, ends_on_the_clock
@@ -377,6 +377,7 @@ class Engine:
         # A save is measured from your normal burn, and called once steady.
         self._burn_session: tuple = ()
         self._burn_known: list = []
+        self._opening_call = False      # the save was judged off no full lap
         self._game_burn = 0.0          # what the game expected at the start
         self.normal_from = ""          # "own", "built in" or not known
         self._burn_tops: dict = {}      # the most burnt this session, by key
@@ -973,7 +974,10 @@ class Engine:
         # A lap in the wet costs less: kept apart, or it is taken for saving.
         key += "|wet" if est.wet else ""
         if key not in self._burns_known:
-            self._burns_known[key] = self.learned.normal_burn(key)
+            self._burns_known[key] = off_a_step(
+                self.learned.normal_burn(key),
+                (getattr(est, "limit_capacity", None) or 0.0) / BYTE
+                if est.limit_unit == "L" else 0.0)
         self._burn_known = self._burns_known[key]
         return key
 
@@ -1034,8 +1038,11 @@ class Engine:
     WET_MAY_QUICKEN = 0.05
 
     def _save_step(self, plan: StopPlan, est: Estimate, level: float,
-                   served: bool) -> int:
+                   settings: FuelSettings, served: bool) -> int:
         """The Save Target to set on LMU's fuel page while saving; 0 for none.
+
+        Also when nothing asks for a save because you are saving already: a
+        whole race without a stop showed none (the owner, 26 Dec 2026).
 
         The lap it counts from is kept until the save is over or the tank is
         filled: the game keeps the lap a step ends on, and counted again every
@@ -1043,9 +1050,17 @@ class Engine:
         """
         from .render import stint_words     # render imports us
         g = plan.strategy
-        hard = self._tracker(est).hard_lap
-        if (not served or est.in_pits or est.energy_provisional or not hard
-                or stint_words(plan, est)[0] != "save"):
+        normal = settings.normal_per_lap
+        # What the game counts with is a hard lap, not one of those saved. A
+        # normal burn is an average: 1.03, as in `hard_lap`.
+        hard = max(self._tracker(est).hard_lap or 0.0,
+                   normal * (1.03 if est.limit_unit == "L" else 1.0))
+        saving = stint_words(plan, est)[0] == "save" or (
+            g.stops_left == 0 and normal > 0 and level < settings.finish_reserve
+            + normal * (plan.laps_to_reach - est.my_fraction
+                        # Half a lap for it to begin, or it blinks at the end.
+                        - (0.5 if self._step_from is None else 0.0)))
+        if not served or est.in_pits or not hard or not saving:
             self._step_from = None
             return 0
         done = est.my_laps_completed
@@ -1054,8 +1069,14 @@ class Engine:
             self._step_from = level, done + base, base
         self._step_from = (level,) + self._step_from[1:]
         laps = g.stop_laps[0] if g.stops_left and g.stop_laps else plan.laps_to_reach
-        return save_step(self._step_from[1] - done, laps, level,
-                         est.my_fraction, g.target_per_lap[0], self._step_from[2])
+        target = g.target_per_lap[0] if g.stops_left else g.finish_per_lap
+        step = save_step(self._step_from[1] - done, laps, level,
+                         est.my_fraction, target, self._step_from[2])
+        if step:
+            # One burn beside it, the step's own: the aim keeps a lap in hand
+            # that may never come, and turned +3 into +4 and back.
+            g.aim_per_lap = None
+        return step
 
     def _tracker(self, est: Estimate):
         """The burns in the unit the stint is planned in."""
@@ -1346,7 +1367,7 @@ class Engine:
         if not self._covering:
             return None
         saving = plan_fastest(now=now, max_save_laps=limit,
-                              cover_to=reach - done, **kw)
+                              cover_to=reach - done, by_the_odds=True, **kw)
         g = saving.strategy
         return saving if g is not None and not g.stops_left else None
 
@@ -1368,23 +1389,30 @@ class Engine:
         return plan
 
     def _call_plan(self, *, now: float, max_save_laps: float, **kw) -> StopPlan:
-        if self._first_lap_pace:
-            # A call stands once made, and off one lap it was a coin flip: a
-            # whole race saved for a lap that the next one ruled out.
-            self._save_since, self._save_called = None, False
+        # A call stands once made, and off one lap it was a coin flip: a whole
+        # race saved for a lap that the next one ruled out. So one made before
+        # there is a full lap is judged afresh when there is, by the strict
+        # rule. Not made at all, the laps to save on were gone: a race won
+        # from P16 without a stop was planned with one (26 Dec 2026).
+        opening = self._first_lap_pace or kw["me"].laps_done == 0
+        if opening:
             self._cover_lap, self._covering = 0, False
-            return plan_fastest(allow_save=False, now=now,
-                                max_save_laps=max_save_laps, **kw)
+        elif self._opening_call:
+            self._save_called = False
+        self._opening_call = opening
         called = self._save_called
         limit = max_save_laps
         if limit > 0:
             limit += self.SAVE_SLACK - (0.0 if called else self.SAVE_ROOM)
         # Once called it stands, unless it is no longer the fastest at all.
         plan = plan_fastest(now=now, max_save_laps=limit,
-                            wins_by=0.0 if called else SAVE_WINS_BY,
-                            max_save_stops=None if called else self.SAVE_STOPS,
-                            **kw)
-        covered = self._cover_the_lap(plan, now, limit, kw)
+                            # At the start saving is free to try: dropped, it
+                            # cost seconds, not begun it is gone.
+                            wins_by=0.0 if called or opening else SAVE_WINS_BY,
+                            max_save_stops=None if called else
+                            0 if opening else self.SAVE_STOPS, **kw)
+        covered = (None if opening
+                   else self._cover_the_lap(plan, now, limit, kw))
         if covered is not None:
             self._save_since, self._save_called = now, True
             return covered
@@ -1397,7 +1425,9 @@ class Engine:
             return plan
         if self._save_since is None or now < self._save_since:
             self._save_since = now
-        self._save_called = called or now - self._save_since >= self.SAVE_STEADY
+        # Every lap counts there, and nothing jumps about yet.
+        self._save_called = (called or opening
+                             or now - self._save_since >= self.SAVE_STEADY)
         if self._save_called or not g.following_save:
             return plan
         return plan_fastest(allow_save=False, now=now,
@@ -1577,6 +1607,8 @@ class Engine:
         # gone. Planned on the lesser, as energy: with the fuel short, the
         # laps, the stops and the burn to the flag are the fuel's.
         level = est.limit_level
+        if est.limit_unit == "L" and self.estimator.fuel.level:
+            level = min(level, self.estimator.fuel.level)
         reserve = cfg.reserve_energy if est.uses_energy else cfg.reserve_litres
         by = stint_limit(est)
         if by is not None:
@@ -1682,7 +1714,7 @@ class Engine:
                     plan, settings, not est.leader_stops_uncertain)
             if plan.strategy is not None:
                 plan.strategy.save_step = self._save_step(
-                    plan, est, level, lane.lmu and not timed
+                    plan, est, level, settings, lane.lmu and not timed
                     and not (by is not None and by.by_fuel))
         except ValueError as exc:
             return Readout(ok=False, status=f"cannot compute: {exc}",

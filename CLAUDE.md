@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1117 tests. UI tests need a display and skip without one.
+tests/                   1125 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -187,12 +187,12 @@ These were each arrived at the hard way. Do not relax them without asking.
    (`slack` from the odds; 19 Dec 2026): the odds said 0, the stop was made
    and 0.1% turned up with the tank a lap short. Only the fill LEVELS move,
    never the count, the stops or a warning. With no stop left and the lap
-   aboard the pill is EXTRA LAP COVERED, green (`render.extra_lap_aboard`).
+   aboard the pill is ENOUGH FOR EXTRA LAP, green (`render.extra_lap_aboard`).
    **That is for a FILL. No stop is
    planned only for an extra lap at or under `split_threshold`**
    (`plan_stop(stay_out_chance)`, `laps_to_reach`, `short_if_extra_lap`;
    the owner, 15 Dec 2026): a tank that reaches the likely flag stays out, shown
-   as NEED TO FINISH / IF EXTRA LAP. **While a stop can still be made
+   as NEED TO FINISH 22.7 LAPS / IF 23.7 LAPS. **While a stop can still be made
    `LATER_LAPS` (2) crossings on, the limit is `LATER_CHANCE` (35%)** (16 Dec
    2026; 3 until 25 Dec 2026, which called a splash with a lap in hand): at Watkins Glen the 5% rule asked for a stop thirty laps early over
    a 20% chance, on a race +3 made without one. The goal then names the
@@ -634,6 +634,7 @@ These were each arrived at the hard way. Do not relax them without asking.
     real last stints short without, 2 with), RISKY too: that gambles
     on the lap count only. In 124 real last stints the burn of the last laps was
     short 15 times, by up to 8.6 %VE. A short fill in a replay is a bug.
+    In the pits with no stop planned the fill is a safe one too (`StopPlan.if_in_anyway`).
     A save that skips the last stop aims for the whole reserve (`saving_target`,
     `FuelSettings.skipping`); a plain no-stop is still called on `finish_reserve`.
 32. **PUSH, HOLD or SAVE on the timeline, this stint and the next** (the owner,
@@ -647,14 +648,17 @@ These were each arrived at the hard way. Do not relax them without asking.
     until then after every lap that could still come, one more at the least** (the owner,
     24 Dec 2026: at most 1% at the line; 26 Dec: 1 L or 1 %VE). `aim_burn`, mode "aim".
     Without an aim it is `Strategy.finish_per_lap`; `limit_per_lap` (0.3 left)
-    is only for the alarms and the calls.
+    is only for the calls. The alarm goes by the reserve too (`burn_too_high`, 26 Dec 2026),
+    but by the likely flag's while saving for a lap that may come.
     `StopPlan.lap_certain` is stricter than LAP COUNT SURE (`SURE_PACE`: no extra
     lap even 4% quicker): two real races were SURE at the last stop and wrong.
 34. **The opening lap is never a pace as it stands** (25 Dec 2026):
     `normal_from_opening` takes off what a start costs by place (392 real races:
     5.6 s for P1, 14.8 behind P15). Raw, the count was 2+ laps short a quarter of
-    the time all through lap two. No save is called off it either
-    (`Engine._first_lap_pace`): a call stands, and one lap is a coin flip.
+    the time all through lap two. **A no-stop save IS asked for from the grid** (the
+    owner, 26 Dec 2026: a race won without a stop was planned with one), but one made
+    before there is a full lap is judged afresh when there is, by the strict rule
+    (`Engine._opening_call`): off one lap it is a coin flip. Never "not called yet".
     `lap_certain` also needs the count to hold when a stop a front car still owes
     comes later (`later_stop_adds_a_lap`): "certain" releases the spare fuel.
     `_ODDS_KNOWN` keeps the last odds by ALL their inputs: a new argument of
@@ -681,12 +685,16 @@ These were each arrived at the hard way. Do not relax them without asking.
     taking the median, which was 3.4% out over six laps (now 0.65%, on the owner's
     %VE logs made coarse). Own car only; other cars get the average alone.
     `replay.py` with `BYTE=1` sends fuel that way: use it for cars without VE.
+    `CoarseLevel.between`: a reading is up to a step too high, so level and reserve are
+    worked out between the drops. `burns.off_a_step` skips normal burns kept as
+    whole steps.
     `MISREAD`: a lap over 1.5 x the usual burn is no hard lap. What the dash read of
     those cars was not logged; that it was one lap of about double follows from the fill
     (cap reached within a lap) against the result file. `class_burn` is in the race log now.
 38. **The Save Target to set, never without our own burn** (the owner, 26 Dec
     2026, for the car's lights): `save_step`, `Engine._save_step`, LMU only, on
-    SAVE only. Read off the fuel page of an LMP2: +N = N whole laps more than the
+    SAVE, and whenever your normal burn would not get there: saving already, no save is
+    called, and it stayed away a whole race. Read off the fuel page of an LMP2: +N = N whole laps more than the
     tank lasts at a hard lap's burn, counted from the fuel ABOARD to an EMPTY tank
     at the line. All nine readings fit within 0.015 L. Which lap's burn the game
     uses is not proven (2.585 to 2.64 fits; the hardest was 2.62, the average 2.52
@@ -707,7 +715,9 @@ These were each arrived at the hard way. Do not relax them without asking.
     to be called; once called it stands while it is still the fastest.
 29. **A lap saved for stays covered** (`Engine._cover_the_lap`): called when the
     stop times its averaged odds costs more than the saving, let go only when
-    next to nothing is left of them. The count hops; the advice must not.
+    next to nothing is left of them. The count hops; the advice must not. The saving
+    is priced from the burn the likely flag allows, never from yours (`cover_price`):
+    who saves already made that lap look free, and +4 was asked where +3 won.
 30. **Run `tools/scenarios.py` before and after any strategy change.** A race
     that runs dry is a bug whatever the total says. LMU's result files
     (`UserData/Log/Results`) hold real races to replay; in them `et` is when a

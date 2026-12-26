@@ -586,6 +586,18 @@ class CoarseLevel:
         rate = (lap[0][1] - low) / (at - lap[0][0])
         return low - max(-self.step, min(self.step, rate * (line - at)))
 
+    def between(self, level: float, at: float) -> float:
+        """`level` with what went since the last step: it reads up to a step
+        too high, which is nearly half of the reserve."""
+        if self.step is None or not self._drops or self._drops[-1][1] != level:
+            return level
+        since, low = self._drops[-1]
+        first = next(d for d in self._drops if since - d[0] <= 1.05)
+        if since - first[0] < 0.25:
+            return level
+        rate = (first[1] - low) / (since - first[0])
+        return low - max(0.0, min(self.step, rate * (at - since)))
+
 
 @dataclass
 class ConsumptionTracker:
@@ -705,6 +717,9 @@ class ConsumptionTracker:
         self._latest_level = level
         self.coarse.see(level, full, None if fraction is None
                         else car.laps_completed + fraction)
+        if fraction is not None:
+            self._latest_level = self.coarse.between(
+                level, car.laps_completed + fraction)
         if car.in_pits:
             self._dirty_lap = True
             self.recent.clear()         # a new stint starts from nothing
@@ -728,6 +743,14 @@ class ConsumptionTracker:
                         statistics.median(self.burns), self.hardest or 0.0)):
                     self.run.append(burn)
                 self.burns.append(burn)
+                if self.hardest is None and len(self.run) == self.HARD_LAPS:
+                    # The first laps had nothing to be judged by. In that class
+                    # two were read as one, and 3.18 L stood all race for 2.6.
+                    most = self.MISREAD * statistics.median(self.run)
+                    if max(self.run) > most:
+                        good = [b for b in self.run if b <= most]
+                        self.run.clear()
+                        self.run.extend(good)
                 if len(self.run) == self.HARD_LAPS:
                     self.hardest = max(self.hardest or 0.0,
                                        statistics.mean(self.run))
@@ -768,6 +791,11 @@ class ConsumptionTracker:
             return None
         estimate = used / lap_fraction
         return estimate if 0.05 < estimate < 60.0 else None
+
+    @property
+    def level(self) -> Optional[float]:
+        """What is aboard now, worked out between the steps of a coarse one."""
+        return self._latest_level
 
     @property
     def samples(self) -> int:

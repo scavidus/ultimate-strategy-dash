@@ -681,8 +681,10 @@ class TestTheWindowShowsIt(unittest.TestCase):
         for fill in (Fill("then fill to", "safe", 88.0, "safe", "risky", 88.0, "88 L"),
                      Fill("then fill to", "", 100.0,
                           note="last stop: 100 on lap 888"),
-                     Fill("need to finish", "likely", 100.0, "safe",
-                          "if extra lap", 100.0, "100 L")):
+                     Fill("need to finish", "", 100.0, "safe",
+                          "if", 100.0, "100 L",
+                          laps="28.8 LAPS", risky_laps="29.8 LAPS"),
+                     Fill("need to finish", "", 100.0, laps="28.8 LAPS")):
             app._set_fill(fill, estimate())
             app.update()
             body = app.fill_card.winfo_children()[0]
@@ -1979,9 +1981,11 @@ class TestBurnTooHighToFinish(unittest.TestCase):
     def test_not_when_the_burn_reaches_the_flag(self):
         from usd.render import burn_too_high
         p = plan(96.0, 1500.0)
-        limit = p.strategy.limit_per_lap
-        self.assertIsNone(burn_too_high(p, self.est((limit * 0.98, 3))))
-        self.assertIsNone(burn_too_high(p, self.est((limit, 3))))
+        most = p.strategy.finish_per_lap        # the reserve still aboard
+        self.assertIsNone(burn_too_high(p, self.est((most * 0.98, 3))))
+        self.assertIsNone(burn_too_high(p, self.est((most, 3))))
+        self.assertIsNotNone(burn_too_high(p, self.est(
+            (max(most * 1.006, p.strategy.limit_per_lap), 3))))
         self.assertIsNone(burn_too_high(p, self.est(None)))       # no laps yet
 
     def test_a_short_tank_is_never_green_for_want_of_a_clean_lap(self):

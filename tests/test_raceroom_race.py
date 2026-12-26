@@ -368,9 +368,9 @@ class TestThePitWindow(unittest.TestCase):
     def test_an_unlikely_extra_lap_aboard_is_covered(self):
         p = self.plan(6.3, fuel=60.0).plan
         p.extra_lap_probability = 0.12
-        self.assertEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+        self.assertEqual(risk_label(p)[0], "ENOUGH FOR EXTRA LAP")
         p.tank_does = False
-        self.assertNotEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+        self.assertNotEqual(risk_label(p)[0], "ENOUGH FOR EXTRA LAP")
 
     def test_setting_the_tyres_is_called_until_it_is_done(self):
         def call(until, **kw):

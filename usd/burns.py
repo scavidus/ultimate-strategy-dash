@@ -30,6 +30,18 @@ SAME_EVENT = 0.06
 SAVING = 0.96
 
 
+def off_a_step(own: Iterable[float], step: float) -> list[float]:
+    """Without the burns that are a whole number of steps of a coarse reading.
+
+    Until 8.18.3 an LMP2's lap was kept as 9 steps of 0.294 L, 2.647, for one
+    of 2.58. At the start of a race that made a save look too dear (26 Dec
+    2026). When there is nothing else they stay."""
+    own = list(own)
+    fine = [v for v in own if step <= 0
+            or abs(v / step - round(v / step)) > 0.004]
+    return fine or own
+
+
 def fits(normal: float, live: float) -> bool:
     """Could someone who normally burns `normal` be burning `live` today?
 
@@ -130,7 +142,9 @@ def expected_burn(own: Iterable[float], track: str, car_class: str, unit: str,
         return 0.0, ""
 
     def near(value: float, other: float) -> bool:
-        return 0.8 * other <= value <= 1.3 * other
+        # Wide: a part of a lap can read a quarter low, and another rate is at
+        # least 1.5 times this one.
+        return 0.7 * other <= value <= 1.45 * other
 
     rows = BURNS.get((track, car_class), ())
 

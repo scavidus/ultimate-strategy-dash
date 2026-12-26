@@ -117,7 +117,7 @@ class TestCovered(unittest.TestCase):
     def test_aboard_is_green(self):
         p = self.plan()
         self.assertTrue(extra_lap_aboard(p))
-        self.assertEqual(risk_label(p)[0], "EXTRA LAP COVERED")
+        self.assertEqual(risk_label(p)[0], "ENOUGH FOR EXTRA LAP")
         self.assertEqual(pill_colour(p), SAFE)
 
     def test_short_of_it_is_not(self):

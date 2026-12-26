@@ -559,7 +559,7 @@ def reading_it(pdf: Pdf) -> None:
         "UNLIKELY (under 5%), EXTRA LAP POSSIBLE (under 35%) or EXTRA LAP "
         "50/50 - MAYBE ONE LAP LESS when there is 5% or more that the race "
         "ends a lap sooner, and LAP COUNT ESTIMATED while the flag is still "
-        "far off. EXTRA LAP COVERED, in green: no stop left, and the tank "
+        "far off. ENOUGH FOR EXTRA LAP, in green: no stop left, and the tank "
         "does the extra lap too.")
 
     pdf.subheading("When there is no stop left")
@@ -584,7 +584,8 @@ def reading_it(pdf: Pdf) -> None:
         "reaches that lap for less than the likely stop costs, it is asked for "
         "early and kept up.")
     shot(pdf, "manual-finish.png",
-         "NEED TO FINISH: what the run to the line costs, not a level "
+         "NEED TO FINISH: what the run to the line costs and for how "
+         "many laps that is, not a level "
          "to set in a pit menu you are not going to open.")
     pdf.para(
         "The last lap or two are run on a clock reading zero, which is normal "

@@ -2146,7 +2146,7 @@ def pill_colour(plan) -> str:
         return SAFE if (getattr(plan, "pace_proven", True)
                         and not one_less_likely(plan)) else DIM
     if extra_lap_aboard(plan) and not getattr(plan, "or_laps", 0):
-        return SAFE                                  # EXTRA LAP COVERED
+        return SAFE                                  # ENOUGH FOR EXTRA LAP
     # An extra lap is on the cards: red only if the tank cannot carry it.
     # at the planned stop either - not just if you came in right now.
     return BAD if (plan.recommended_limited

@@ -185,8 +185,9 @@ on: it cannot watch the game from another machine.
    with UNKNOWN TRACK, it is a general figure until your first stop there.
 
    Once the tank can reach the line, the fill changes to NEED TO FINISH: what
-   the rest of the race costs, not something to set in the pit menu. If there
-   is more aboard than that, AIM FOR 3.40 A LAP says how much you can burn.
+   the rest of the race costs and for how many laps, not something to set in
+   the pit menu. If there is more aboard than that, AIM FOR 3.40 A LAP says how
+   much you can burn.
 
 
 THE COLOURS

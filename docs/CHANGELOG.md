@@ -10,6 +10,37 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.20.0 — 2026-12-26
+
+- **A race that saving can finish without a stop is planned that way from the grid.** A
+  51-minute LMP2 race was won from 16th without a stop, while the dash had planned
+  one at the start. It waited for a full lap before it asked for any saving, and it
+  measured the saving from a normal burn that was too high: 2.65 L, which came from the
+  coarse fuel reading of before 8.18.3. Now it asks from the start, and judges it again
+  once there is a full lap. Replayed, that race never plans a stop, and says SET +3 from
+  lap 2 to the flag.
+- **SET +1 to +4 now also shows while you are saving already.** It only showed when the
+  dash had called for the save itself, so it was hardly ever there.
+- **The dash saves for a possible extra lap only when that is worth it.** It counted from
+  what you burn, so who had saved a little more than needed was asked for yet another
+  lap. It counts from what the likely finish lets you burn. While it does save for that
+  lap, the screen turns red only when the likely finish itself is in danger.
+- **The 1 L left at the flag is a real litre in an LMP2.** Its fuel comes in steps of
+  0.29 L and reads up to a step too high; the dash now works out the level between the
+  steps.
+- **Coming in when no stop is planned, you get a safe fill too.** The dash then showed no
+  more than what was aboard. In one of the replayed races that was 0.14 L less than the
+  last two laps took. Now it is a fill for driving on without saving.
+- **The warning that your burn is too high comes when you would finish with less than
+  1 L or 1% VE**, no longer when you would hardly finish at all.
+- **NEED TO FINISH says for how many laps**: 22.7 LAPS under the litres, and IF 23.7
+  LAPS under those for an extra lap.
+- EXTRA LAP COVERED is now **ENOUGH FOR EXTRA LAP**.
+- On lap two the advice no longer switches back and forth between your burn of
+  earlier races and the game's estimate.
+- What your class burns, which the last fill allows for, is no longer spoiled by a
+  misread first lap: 3.18 L a lap stood there all race for cars that burned 2.6.
+
 ## 8.19.0 — 2026-12-26
 
 - **Le Mans Ultimate: when you have to save, the dash says what to set as Save Target

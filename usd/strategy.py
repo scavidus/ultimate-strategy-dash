@@ -353,6 +353,17 @@ class StopPlan:
         race on a tank kept short."""
         if self.if_stopping is not None:
             return self.if_stopping.made_now()
+        if self.if_in_anyway is not None:
+            # No stop in the plan, but here you are. What is aboard was only
+            # enough at the burn of the last laps: two laps from the end that
+            # left a stored LMP3 race 0.14 L short (26 Dec 2026).
+            safe, laps, exact, laps_exact = self.if_in_anyway
+            return replace(
+                self, if_in_anyway=None, fill_to=safe, fill_laps=laps,
+                fill_to_exact=exact, fill_laps_exact=laps_exact,
+                finishes_on_this_tank=False, finishes_before_stop=False,
+                is_last_stop=True, waiting_covers=False,
+                strategy=self.strategy and self.strategy.made_now())
         return replace(self, waiting_covers=(
             self.waiting_covers and not self.is_last_stop), strategy=(
             self.strategy.made_now() if self.strategy is not None else None))
@@ -372,6 +383,9 @@ class StopPlan:
     # What is aboard now, and what is left of it at the flag if no stop is
     # made: on the expected lap, and on one more.
     fuel_now: float = 0.0
+    # With no stop planned, and too little aboard for one driven hard: what to
+    # fill to if you come in all the same, (SAFE, its laps, RISKY, its laps).
+    if_in_anyway: Optional[tuple] = None
     left_at_flag: float = 0.0
     left_if_extra: float = 0.0
     # The other lap the flag may well fall on, as a count like `laps_to_flag`;
@@ -1408,6 +1422,10 @@ def plan_stop(
                 p for laps, p in odds.items() if laps >= count) <= stay_out_chance:
             stopping = False
             no_stop = _shifted(no_stop, -1, me.lap_time)
+        elif not stopping and cover_to >= count and sum(
+                p for laps, p in odds.items() if laps >= count) < 0.5:
+            # Saved for, a lap that may come is still not the likely one.
+            no_stop = _shifted(no_stop, -1, me.lap_time)
     # ...or the stop in the timeline asks for nothing, which says the same in
     # a different way: a stop that takes no fuel on is not a stop you make.
     # That is the other end of the race - nearly dry, a lap still owed, where
@@ -1717,12 +1735,13 @@ def plan_stop(
     if rec_laps < fill_laps and slack.get(laps_to_flag, math.inf) < FILL_CUSHION:
         safe_laps = fill_laps
 
-    def enough(level: float, laps: int, crossing: int) -> tuple[float, int]:
+    def enough(level: float, laps: int, crossing: int,
+               stop: bool = bool(plan_delays)) -> tuple[float, int]:
         """(the level that is enough driven hard, the laps it gives)"""
         gives = laps_on_fill(level, crossing, settings)
         # Any stop in the plan, also the one for a tank that is all but dry
         # with a lap to go: that splash was for the burn of the moment.
-        if not plan_delays or level <= 0 or laps <= crossing:
+        if not stop or level <= 0 or laps <= crossing:
             return level, gives
         need = (_laps_of_fuel_needed(laps, crossing, hard) * hard.fuel_per_lap
                 + hard.reserve)
@@ -1735,8 +1754,14 @@ def plan_stop(
     fill_exact, fill_laps_exact = enough(fill_level(add), laps_to_flag,
                                          laps_before_stop)
     fill_safe, fill_laps_safe = enough(fill_safe, more, laps_before_stop)
+    anyway = None
     if plan_delays:
         rec_add = max(rec_add, fill_safe - max(fuel_at_stop, 0.0))
+    else:
+        anyway = (enough(fill_safe, more, laps_before_stop, True)
+                  + enough(fill_exact, laps_to_flag, laps_before_stop, True))
+        if anyway[0] <= fill_safe + 1e-6:
+            anyway = None               # the tank does it, hard driven too
     for name in ("last_stop", "if_now"):
         it = getattr(strategy, name)
         if it is not None:
@@ -1758,6 +1783,7 @@ def plan_stop(
 
     return StopPlan(
         strategy=strategy,
+        if_in_anyway=anyway,
         fill_laps=fill_laps_safe,
         fill_laps_exact=fill_laps_exact,
         race_end=race_end,
@@ -2054,7 +2080,13 @@ def cover_price(laps: int, fuel_now: float, me: CarTiming, s: FuelSettings,
     target = saving_target(fuel_now, distance, s, floor)
     if target >= s.fuel_per_lap or target < floor:
         return None
-    saving = (1.0 - target / s.fuel_per_lap) * 100.0 * save_cost * distance
+    # Against what the lap before it lets you burn. Whoever is under that
+    # already has seconds in hand to spend later: counted from there, a lap of
+    # one chance in four looked free, and +4 was asked for in a race that +3
+    # won (the owner, 26 Dec 2026).
+    free = max(s.fuel_per_lap, min(s.normal_per_lap, saving_target(
+        fuel_now, max(1e-6, distance - 1.0), s, floor)))
+    saving = (1.0 - target / free) * 100.0 * save_cost * distance
     return saving, s.pit_lane_loss + service_time(s.fuel_per_lap, s)[0]
 
 
