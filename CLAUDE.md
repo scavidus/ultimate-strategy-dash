@@ -83,7 +83,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1144 tests. UI tests need a display and skip without one.
+tests/                   1145 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -267,7 +267,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    has room. Skipping the last stop never counts the repair as time gained.
    A booked repair does NOT force the stop: LMU books one by itself on any
    damage and the driver can still change it, so it is never a final
-   decision. Saving to skip the last stop stays on offer (the owner, 15 Dec 2026).
+   decision. So neither `_cover_the_lap` nor the lap count by the odds
+   (`plan_stop`, `by_the_odds`) looks at it; one without the other hops. Saving to skip the last stop stays on offer (the owner, 15 Dec 2026).
    `ServiceLearner` drops any visit with a repair. Shown in the FOURTH
    tile, beside the tyres (the owner, 15 Dec 2026; it was a title-bar pill for
    one version): `render.repair_tile`.

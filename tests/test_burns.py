@@ -181,6 +181,8 @@ class TestOffAStep(unittest.TestCase):
 class TestTheCallIsSteady(unittest.TestCase):
     """It went from "save" to "one stop" and back 24 times in 18 minutes."""
 
+    repair = 0.0        # seconds of damage booked at the next stop
+
     def setUp(self):
         self.engine = Engine(Config(source="rest", log_races=False))
 
@@ -249,7 +251,7 @@ class TestTheCallIsSteady(unittest.TestCase):
         s = FuelSettings(fuel_per_lap=2.3, tank_capacity=75.0, reserve=1.0,
                          refuel_rate=1.0, refuel_overhead=3.0, pit_lane_loss=29.0,
                          pit_exit_fraction=0.05, pit_lane_fuel=0.3,
-                         normal_per_lap=2.535)
+                         normal_per_lap=2.535, repair_time=self.repair)
         def reach(now, burn, odds):
             kw = dict(time_remaining=1950.0, leader=CarTiming(0.4, 96.0, 12),
                       me=CarTiming(0.3, 100.0, laps_done=11), fuel_now=51.0,
@@ -277,13 +279,20 @@ class TestTheCallIsSteady(unittest.TestCase):
         eng._covering = False
         self.assertIsNone(reach(20.0, edge - 0.03, 0.19))
 
+    def test_a_waiting_repair_changes_no_plan_without_a_stop(self):
+        """25 s of damage from the first lap: a race of 31 laps was planned as
+        30, and nothing was saved for a lap more (26 Dec 2026)."""
+        self.repair = 25.0
+        self.test_a_lap_saved_for_stays_when_the_tank_just_reaches_it()
+        self.test_the_flag_is_the_likely_one_with_no_stop_to_come()
+
     def test_the_flag_is_the_likely_one_with_no_stop_to_come(self):
         """21 laps were shown at 27%, 20 at 72%, as the leader may not stop:
         the seconds in it moved the lap, and SET +3 (26 Dec 2026)."""
         s = FuelSettings(fuel_per_lap=2.298, tank_capacity=75.0, reserve=1.0,
                          refuel_rate=1.0, refuel_overhead=3.0, pit_lane_loss=29.0,
                          pit_exit_fraction=0.05, pit_lane_fuel=0.3,
-                         normal_per_lap=2.535)
+                         normal_per_lap=2.535, repair_time=self.repair)
         for remaining in range(1900, 2000, 10):
             p = plan_fastest(
                 now=0.0, max_save_laps=3.0, settings=s,

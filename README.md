@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.21.3.** What changed in each version:
+**Version 8.21.4.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -826,7 +826,8 @@ every two seconds. They are charged once, at the next stop, on top of fuel
 and tyres. The crew can take up to about 5 s longer: the game adds a random
 delay it does not announce. A long repair can take a lap off your race, so
 EXACT drops; SAFE still covers the lap you would owe if you call the repair
-off, when the tank has room for it. With no stop left to make, the bottom
+off, when the tank has room for it. A repair does not make a stop: with none
+planned, the laps and the saving are worked out as without the damage, and the bottom
 strip says what coming in for the repair would cost. Whether a repair is
 worth it is your call: the app does not know what the damage costs you a lap.
 `practice.bat --damage 30` rehearses it with 30 s of damage.

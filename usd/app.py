@@ -1559,7 +1559,7 @@ class Engine:
         if (g is None or g.stops_left > (1 if self._covering else 0)
                 or kw.get("on_the_clock") or kw.get("pit_window") is not None
                 or not plan.distribution_available
-                or kw["settings"].repair_time > 0 or limit <= 0):
+                or limit <= 0):
             self._cover_lap, self._covering = 0, False
             return None
         s, flag = kw["settings"], done + plan.laps_to_flag

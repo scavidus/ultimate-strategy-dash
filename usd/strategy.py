@@ -1413,9 +1413,10 @@ def plan_stop(
     # When seconds decide whether a lap is added, the timeline says one thing
     # in one frame and another in the next, and a stop came and went with it.
     # With the tank good for the lap before, the odds of not stopping decide.
+    # With a repair booked too: it does not force a stop. Left out, a race of 31
+    # laps was planned as 30 (26 Dec 2026, 25 s of damage from the first lap).
     count = no_stop.my_laps_remaining
     if (by_the_odds and owed is None and 1 < count <= MC_LAST_STOP_MAX_LAPS
-            and settings.repair_time <= 0
             and fuel_now >= need_without_stopping - settings.fuel_per_lap):
         odds = lap_count_distribution(
             now, time_remaining, leader, me, sigma_leader, sigma_me,

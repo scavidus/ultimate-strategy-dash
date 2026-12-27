@@ -853,7 +853,8 @@ def assumptions(pdf: Pdf) -> None:
         "next stop, on top of the fuel and the tyres; the crew can take up "
         "to about 5 s longer. A long repair can take a lap off your race, "
         "but SAFE still covers the lap you would owe if you call it off, "
-        "when the tank has room. Whether it is worth repairing is your "
+        "when the tank has room. With no stop planned, the laps and the "
+        "saving are worked out as without the damage. Whether it is worth repairing is your "
         "call: the app does not know what the damage costs you a lap. Stops "
         "with repairs are never learned as tyre changes. RaceRoom does not say "
         "how long a repair takes, so there none is planned.")

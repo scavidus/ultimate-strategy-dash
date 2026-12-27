@@ -10,6 +10,14 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.21.4 — 2026-12-27
+
+- **Damage waiting to be repaired no longer changes a plan without a stop.** With a repair
+  booked the dash did not go by the odds for the lap count, and did not save early for a
+  lap that may come. In a race of 31 laps with 25 s of damage from the first lap it
+  counted 30 on lap 2. Both work as without damage now. In 168 simulated races on about
+  one tank, with 25 s of damage, 57 had a stop where it was 61; none ran dry before or after.
+
 ## 8.21.3 — 2026-12-27
 
 - **A little saving instead of a stop in the last three laps.** The dash asks for a save
