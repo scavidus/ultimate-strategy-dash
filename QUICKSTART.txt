@@ -218,6 +218,7 @@ THE BAR AT THE BOTTOM
 
 IF SOMETHING LOOKS WRONG
 ------------------------
+   report.bat     how your last race went: stops, fuel left, was the dash right
    config.bat     shows which settings are in force and where they came from
    discover.bat   shows what the game is serving; read discover.txt
 

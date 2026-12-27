@@ -600,7 +600,10 @@ def reading_it(pdf: Pdf) -> None:
     pdf.subheading("After the flag")
     shot(pdf, "manual-flag.png",
          "Your place, with a gold, silver or bronze cup for the podium. With "
-         "more than one class it is the place in yours.")
+         "more than one class it is the place in yours. Under it how the race "
+         "went: what was left, what the stops cost, your use a lap, and since "
+         "when the lap count was right. The yellow line is what is most worth "
+         "knowing; the rest is in the report (report.bat).")
 
     pdf.subheading("Everything behind the numbers")
     pdf.para("The overlay keeps its labels short so the type can be big. "
@@ -929,6 +932,14 @@ def limits(pdf: Pdf) -> None:
     pdf.subheading("The numbers look implausible")
     pdf.para("config.bat shows which settings are in force and where they came "
              "from. discover.bat shows what the game is actually serving.")
+
+    pdf.subheading("The report after a race")
+    pdf.para(
+        "Double-click report.bat after a race for one page in your browser: "
+        "what each stop cost beside what was planned, what was left at the "
+        "flag, from which lap on the lap count was right, what the dash asked "
+        "for, and on top what is worth a look. It is made from the race log, "
+        "kept beside it on your PC, and names no other driver.")
 
     pdf.subheading("The race log")
     pdf.para(

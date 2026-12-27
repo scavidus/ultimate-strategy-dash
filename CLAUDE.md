@@ -46,6 +46,7 @@ make-shortcut.bat         desktop and Start menu shortcuts (pythonw, no terminal
 run.bat                   the overlay (reads the game); no terminal unless given arguments
 practice.bat              the overlay against a simulated race (--source sim)
 discover.bat              what each game exposes, written to discover.txt
+report.bat                a page about the last race, from its log (usd/report.py)
 config.bat                show the settings in force and where they came from
 build-manual.bat          rebuild docs/Ultimate-Strategy-Dash-Manual.pdf (screenshots, then the PDF)
 run.bat selftest          the test suite  (python -m unittest discover -s tests)
@@ -64,6 +65,7 @@ usd/energy.py            virtual energy <-> litres; fuel-ratio tracking; refuel-
 usd/render.py            the "advice" (what to do) + all text formatting. Testable without a display.
 usd/tracks.py            per-track pit lane time, matched loosely from the reported track name
 usd/racelog.py           one JSON line per couple of seconds of what each plan was built from
+usd/report.py            the report after a race: facts from a log, then a page. Never another driver's name in it
 usd/burns.py             normal burn per track and class: base figures, until the owner's own take over
 usd/weather.py           is the line wet, is it drying, and the lap times of the rest of the race
 usd/startfuel.py         START WITH: the fuel (or %VE) for the race, before it starts
@@ -85,7 +87,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1189 tests. UI tests need a display and skip without one.
+tests/                   1208 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -960,7 +962,9 @@ Verified on the owner's PC (Spa, LMGT3, 36 cars, 18 Sep 2026 — `discover.txt`)
   a thread every 5 s, unless REST was given up on for reporting no energy.
 - **Past your own flag nothing is planned** (`Estimate.finished`,
   `app.FINISHED`), and the pit hold is dropped. The finish screen
-  (`render.finish_view`, `Overlay._draw_finish`) is drawn once per change.
+  (`render.finish_view`, `Overlay._draw_finish`) is drawn once per change. How the race
+  went stands under the place (27 Dec 2026): `Engine._race_result` reads the race's own
+  log on a thread, `render.result_tiles` picks four figures, `facts["note"]` the one line.
 - `RepairAndRefuel` has `fuelInfo.maxFuel` (120 for the owner's GT3 at Watkins
   Glen) and `pitStopTimes`, neither used yet.
 - **The game's own normal burn IS served** (17 Dec 2026; this said it was not):

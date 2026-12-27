@@ -564,9 +564,55 @@ class Finish:
     place: str = ""
     line: str = ""
     trophy: int = 0
+    # (figure, caption, whether it came close) four times, and the one thing
+    # most worth knowing: `result_tiles`. Empty until the log has been read.
+    tiles: tuple = ()
+    note: str = ""
 
 
-def finish_view(est, race: bool = True) -> Finish:
+def result_tiles(f: dict) -> tuple:
+    """What matters most of `report.facts`, one figure a tile."""
+    unit = f["unit"]
+    what, u = ("fuel", " L") if unit == "L" else ("fuel", "%") if unit != "%VE" else ("VE", "%")
+    left = f["left"]
+    out = [("--" if left is None else f"{max(0.0, left):.1f}{u}",
+            f"{what} left at flag", left is not None and left < 0.3)]
+    stops, lost = f["stops"], [s["lost"] for s in f["stops"]]
+    # A dash started in mid-race has not seen the stops before it.
+    since = f"  >  since lap {f['from_lap'] + 1}" if f["from_lap"] else ""
+    count = f"{len(stops)} stop{'' if len(stops) == 1 else 's'}"
+    if not stops:
+        out.append(("no", "stop" + since, False))
+    elif None in lost:
+        out.append((str(len(stops)), ("stop" if len(stops) == 1 else "stops") + since, False))
+    else:
+        plan = [s["expected"] for s in stops]
+        out.append((f"{sum(lost):.0f}s", f"{count}" + (since or (
+            f"  >  {sum(plan):.0f}s planned" if all(plan) else "")), False))
+    burn, normal = f["burn"], f["normal"]
+    told = ""
+    if burn and normal:
+        saved = round(100 * (1 - burn / normal))
+        told = ("  >  as usual" if saved == 0 else
+                f"  >  {abs(saved)}% {'saved' if saved > 0 else 'over normal'}")
+    out.append(("--" if burn is None else f"{burn:.2f}{u}", "a lap" + told, False))
+    c = f["count"] or {}
+    if c.get("right_from"):
+        out.append((f"lap {c['right_from']}", "lap count right since", False))
+    else:
+        out.append(("--", "lap count", False))
+    return tuple(out)
+
+
+def finish_view(est, race: bool = True, result: Optional[dict] = None) -> Finish:
+    """`_place`, and how the race went once that is known."""
+    view = _place(est, race)
+    if not race or not result:
+        return view
+    return replace(view, tiles=result_tiles(result), note=result["note"])
+
+
+def _place(est, race: bool) -> Finish:
     """Where you came home. In your class when there are more than one: that
     is the race you were in, and its podium has the trophies. Practice and
     qualifying have a place too, but nobody gets a cup for it."""

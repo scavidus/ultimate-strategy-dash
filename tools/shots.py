@@ -276,7 +276,10 @@ def main() -> int:
     shoot("manual-flag.png", Readout(
         ok=False, status=FINISHED, estimate=Estimate(
             my_place=14, my_class_place=2, classes=3, my_class="LMGT3"),
-        snapshot=Snapshot(session_type="RACE1")))
+        snapshot=Snapshot(session_type="RACE1"), result=dict(
+            unit="%VE", left=1.4, from_lap=0, burn=3.21, normal=3.32,
+            stops=[dict(lost=56.0, expected=58.0)], count=dict(right_from=6),
+            note="plan changed and changed back on lap 9")))
     # A class with no virtual energy: the whole plan is in litres.
     shoot("manual-litres.png", litres_readout())
     # The strategy panel's three states, in a two-hour GT3 race.

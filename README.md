@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.23.0.** What changed in each version:
+**Version 8.24.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -189,6 +189,19 @@ view (`d`) was removed when the overlay moved to the dash screen.
 **After the flag** the dash shows where you finished, with a gold, silver or
 bronze cup for the podium. With more than one class it is your place in
 your class, the overall one under it. No cup for practice or qualifying.
+Within a few seconds of the flag of a race it also shows how it went:
+
+| Tile | Meaning |
+|---|---|
+| `0.9 L` `FUEL LEFT AT FLAG` | Fuel, or VE, left in the car. Yellow under 0.3 |
+| `51s` `1 STOP > 55s PLANNED` | What your stops cost against your usual lap, and what the dash had planned |
+| `2.47 L` `A LAP > 3% SAVED` | Your use on clean laps, against your normal |
+| `LAP 26` `LAP COUNT RIGHT SINCE` | From that lap on, the dash had the right number of laps |
+
+The yellow line over them is the one thing most worth knowing, if there is any: a close
+finish, less filled than asked for, a stop dearer than planned, a plan that wavered. The rest is in
+[the report](#the-report-after-a-race). It comes from the race log, so with `log_races` off there is only
+your place.
 
 ## The goal, and saving fuel to reach it
 
@@ -1026,6 +1039,23 @@ cars at the front with a measured burn is run to the end of the clock with the
 stops it still owes, and so are you; the flag is for whoever is ahead by then.
 The console says `Lead at the flag: ...` when that is somebody else. If the
 leader's own energy is not known the app assumes they keep the lead.
+
+## The report after a race
+
+Double-click **`report.bat`** (or `python -m usd report`) after a race. It makes one page from
+the race log and opens it in your browser:
+
+- **Worth a look**: what went wrong or came close. A call taken back, a stop dearer than planned, less
+  filled than asked for, a warning that was up for minutes in a race that came out fine.
+- **Stops**: what each cost against your usual lap, beside what the dash had planned.
+- **Fuel or VE**: use per lap against your normal, and what was left at the flag.
+- **The lap count**: from which lap on it was right for good.
+- **What the dash asked for**, what **damage** cost you a lap, every **lap**, and the **warnings** shown.
+
+It takes the last race in the newest log; `python -m usd report --log FILE` takes another. The
+page (`report-....html`) is kept beside the log, on your PC only, and names no other driver.
+Practice is left out, as is a race of fewer than two laps. What the log does not hold is not
+guessed: without the flag in it, there is no fuel left at the flag.
 
 ## The race log
 

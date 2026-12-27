@@ -4,6 +4,7 @@
     python -m usd --console        print the same numbers to a terminal
     python -m usd --source sim     rehearse against a simulated race
     python -m usd discover         report what each game exposes on this PC
+    python -m usd report           how the last race went, as a page in the browser
     python -m usd selftest         run the maths against known scenarios
 """
 from __future__ import annotations
@@ -190,6 +191,25 @@ def cmd_selftest(cfg: Config, args) -> int:
     return 0 if result.wasSuccessful() else 1
 
 
+def cmd_report(cfg: Config, args) -> int:
+    import webbrowser
+    from pathlib import Path
+    from .report import write
+    try:
+        made = write(args.log, directory=cfg.log_dir)
+    except OSError as exc:
+        print(f"Could not make the report: {exc}", file=sys.stderr)
+        return 2
+    if made is None:
+        print("No race of two laps or more in "
+              + (args.log or "the race logs") + ".", file=sys.stderr)
+        return 1
+    print(f"wrote {made}")
+    if not args.no_open:
+        webbrowser.open(Path(made).resolve().as_uri())
+    return 0
+
+
 def cmd_gui(cfg: Config, args) -> int:
     from .ui import run_window
     return run_window(cfg, stop_in=args.stop_in, config_path=args.config)
@@ -210,7 +230,11 @@ def _main(argv=None) -> int:
     ap.add_argument("--version", action="version",
                     version=f"Ultimate Strategy Dash {__version__}")
     ap.add_argument("command", nargs="?", default="run",
-                    choices=["run", "discover", "selftest", "config"])
+                    choices=["run", "discover", "selftest", "config", "report"])
+    ap.add_argument("--log", default=None, metavar="FILE",
+                    help="report: this race log instead of the last race")
+    ap.add_argument("--no-open", action="store_true",
+                    help="report: write the page without opening it")
     ap.add_argument("--console", action="store_true",
                     help="print to the terminal instead of opening a window")
     ap.add_argument("--source", default=None,
@@ -253,6 +277,8 @@ def _main(argv=None) -> int:
         if args.source is None:
             args.source = "auto"
         return cmd_discover(cfg, args)
+    if args.command == "report":
+        return cmd_report(cfg, args)
     if args.command == "selftest":
         return cmd_selftest(cfg, args)
     return cmd_console(cfg, args) if args.console else cmd_gui(cfg, args)

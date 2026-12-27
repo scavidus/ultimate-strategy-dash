@@ -86,6 +86,8 @@ class Readout:
     # that says of the repair: "yes", "no" or "" (`damage.DamageWatch`).
     damage_loss: Optional[float] = None
     repair_verdict: str = ""
+    # Past the flag: how the race went (`report.facts`), once worked out.
+    result: Optional[dict] = None
     # How long the stop being made still takes: `energy.StopClock`.
     box_state: str = ""
     box_seconds: float = 0.0
@@ -443,6 +445,7 @@ class Engine:
         self._first_lap_pace = False    # nothing but opening laps to go by
         self._damage = DamageWatch()
         self._damage_sky = False
+        self._result: Optional[list] = None     # `_race_result`: None until asked for
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
@@ -1033,10 +1036,30 @@ class Engine:
         if self.log is not None and self.source is not None:
             # With where the car really is, not where the plan was held.
             r.slowest = getattr(self.source, "slowest", (0.0, ""))
-            if self.log.record(replace(r, estimate=live.estimate)):
-                if hasattr(self.source, "slowest"):
-                    self.source.slowest = (0.0, "")
+            wrote = self.log.record(replace(r, estimate=live.estimate))
+            if wrote and hasattr(self.source, "slowest"):
+                self.source.slowest = (0.0, "")
+            r.result = self._race_result(live.estimate, wrote)
         return r
+
+    def _race_result(self, est: Optional[Estimate], wrote: bool) -> Optional[dict]:
+        """How the race went, off its own log, once the flag is in there. On a
+        thread: a long race is tens of megabytes to read."""
+        if est is None or not est.finished:
+            self._result = None
+            return None
+        if self._result is None and wrote and self.log.path:
+            box, path = [], self.log.path
+            self._result = box
+
+            def work() -> None:
+                from .report import finished
+                try:
+                    box.append(finished(path))
+                except Exception:
+                    pass            # the place alone, as without a log
+            threading.Thread(target=work, daemon=True).start()
+        return self._result[0] if self._result else None
 
     def _time_the_stop(self, r: Readout, tyres: int) -> tuple[str, float]:
         """Where the stop being made is, and the seconds it still takes."""

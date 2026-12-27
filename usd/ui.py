@@ -1050,6 +1050,10 @@ class Overlay(tk.Tk):
                             tags="chequer")
         big, small = self.f_goal, self.f_title
         room = h - 2 * (x0 + 2 * sq)
+        top = 0
+        if view.tiles:
+            room = self._draw_result(view, c, x0, w - x0, x0 + 2 * sq, h - x0 - 2 * sq)
+            top = x0 + 2 * sq
         parts = []                      # (height, draw at this y)
         if view.trophy:
             unit = max(1, int(0.44 * room / len(CUP)))
@@ -1067,10 +1071,42 @@ class Overlay(tk.Tk):
         words(view.place or "finished", big, colour, "place")
         words(view.line or "chequered flag", small, DIM, "line")
         gap = round(0.055 * room)
-        y = (h - sum(p[0] for p in parts) - gap * (len(parts) - 1)) // 2
+        tall = sum(p[0] for p in parts) + gap * (len(parts) - 1)
+        y = top + ((room if top else h) - tall) // 2
         for height, draw in parts:
             draw(y)
             y += height + gap
+
+    def _draw_result(self, view, c, left: int, right: int, top: int, bottom: int) -> int:
+        """How the race went, over the lower band: four tiles as wide as it, and
+        over them the one thing most worth knowing. Returns the height left."""
+        # Not `_pad`: fullscreen on the small screen it is cut to 0.6 for a
+        # layout that is full, and here there is room.
+        gap, inset, edge, line = (round(n * self.ui_scale) for n in (14, 16, 17, 15))
+        num, cap = self._cap_height(self.f_big), self._cap_height(self.f_cap)
+        tall = 2 * edge + num + line + cap
+        y1 = bottom - gap
+        y0 = y1 - tall
+        wide = (right - left - 3 * gap) / 4
+        for i, (value, caption, close) in enumerate(view.tiles):
+            x = round(left + i * (wide + gap))
+            c.create_rectangle(x, y0, round(x + wide), y1, fill=BG, outline="",
+                               tags=("tile", f"tile{i}"))
+            y = y0 + edge
+            c.create_text(x + inset, caps_top(self.f_big, y + num / 2),
+                          text=caps(value), font=self.f_big, anchor="nw",
+                          fill=WARN if close else FG, tags=("result", f"value{i}"))
+            y += num + line
+            c.create_text(x + inset, caps_top(self.f_cap, y + cap / 2),
+                          text=caps(caption), font=self.f_cap, anchor="nw",
+                          fill=DIM, tags=("result", f"caption{i}"))
+        if view.note:
+            high = self._cap_height(self.f_note)
+            y0 -= round(1.3 * gap) + high
+            c.create_text((left + right) // 2, caps_top(self.f_note, y0 + high / 2),
+                          text=caps(view.note), font=self.f_note, anchor="n",
+                          fill=WARN, tags=("result", "note"))
+        return y0 - top
 
     def _draw_start(self, view, c, w: int, h: int) -> None:
         """What to start the race with, on the screen where you set it."""
@@ -1677,7 +1713,7 @@ class Overlay(tk.Tk):
         if not r.ok or r.plan is None:
             self._blank(r.status, finish_view(
                 r.estimate, r.snapshot is None
-                or not ends_on_the_clock(r.snapshot.session_type))
+                or not ends_on_the_clock(r.snapshot.session_type), r.result)
                 if r.status == FINISHED else None)
             # While waiting, the source is worth knowing; once live it is not.
             self._set_status(r.alert or (

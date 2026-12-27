@@ -10,6 +10,18 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.24.0 — 2026-12-27
+
+- **A report after the race.** Double-click `report.bat` for one page about your last race: what
+  each stop cost beside what the dash planned, what was left at the flag, from which lap on
+  the lap count was right, what was asked of you, and what damage cost you a lap. On top is what is worth a
+  look, such as a call taken back or less filled than asked for. It is made from the race
+  log, so earlier races can be looked at too (`--log`). Lap times in it were within 0.22 s of
+  the game's own result file in the race checked.
+- **The screen after the flag shows how the race went**, under your place: fuel or VE left, what
+  your stops cost and what was planned, your use a lap against your normal, and since which lap
+  the lap count was right. One yellow line over it names what is most worth knowing.
+
 ## 8.23.0 — 2026-12-27
 
 - **The damage tile says when a repair is worth it**: `+30s` `REPAIR IF 1.2s A LAP SLOWER`.

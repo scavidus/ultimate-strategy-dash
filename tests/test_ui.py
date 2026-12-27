@@ -279,6 +279,32 @@ class TestOverlayRenders(unittest.TestCase):
             self.assertEqual(self.tile(self.app.tile_repair), want)
             self.assertEqual(self.app.tile_repair[0].cget("fg"), colour)
 
+    def test_the_result_fits_under_the_place(self):
+        from usd.estimator import Estimate
+        from usd.app import FINISHED
+        from usd.model import Snapshot
+        result = dict(unit="% tank", left=0.1, from_lap=136, burn=12.34, normal=9.99,
+                      stops=[dict(lost=1234.0, expected=1000.0)] * 12,
+                      count=dict(right_from=196),
+                      note="filled to 100 on lap 168  -  asked 100% of a tank")
+        self.app._render(self.readout(
+            ok=False, status=FINISHED, result=result, snapshot=Snapshot(session_type="RACE1"),
+            estimate=Estimate(my_place=2, field_size=30)))
+        self.settle()
+        c = self.app.finish
+        for i in range(4):
+            tile = c.bbox(f"tile{i}")
+            for what in ("value", "caption"):
+                box = c.bbox(f"{what}{i}")
+                self.assertLess(box[2], tile[2], c.itemcget(f"{what}{i}", "text"))
+                # By the middle: the box has blanks over and under the capitals.
+                self.assertTrue(tile[1] < (box[1] + box[3]) / 2 < tile[3])
+        band = c.bbox("chequer")
+        self.assertLess(abs((c.bbox("tile0")[0] - band[0])
+                            - (band[2] - c.bbox("tile3")[2])), 3)
+        self.assertLess(c.bbox("line")[3], c.bbox("note")[1] + 4)
+        self.assertGreater(c.bbox("cup")[1], band[1])
+
     def test_no_tile_is_wider_than_its_quarter(self):
         # The longest things each can say, all at once.
         from usd.model import Snapshot
