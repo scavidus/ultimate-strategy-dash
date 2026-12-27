@@ -627,19 +627,49 @@ def ratio_advice(plan, est) -> Optional[float]:
     return needed if limit.by_fuel else None
 
 
-def repair_tile(snap) -> tuple[str, str, bool]:
+def repair_pays(plan, repair: float, lane: float) -> Optional[float]:
+    """Seconds a lap the damage has to cost for the repair to win its time back;
+    infinite when there is no lap left to win it on.
+
+    A sum, not advice: how much the car has lost is for the driver to feel. A few
+    laps cannot tell it (scatter 1 s a lap, more than most damage costs). With a
+    stop planned the repair adds its own seconds; without one, the lane too.
+    Counted from the first lap that stop can be made on, or an extra stop now if
+    that asks less: from the planned one, the last possible, it read 30 s a lap.
+    """
+    g = getattr(plan, "strategy", None)
+    if g is None or not repair:
+        return None
+    ways = [(repair + lane, 1)]
+    if g.stops_left:
+        first = g.window[0] if g.window else g.stop_laps[0] if g.stop_laps else 1
+        ways.append((repair, max(1, first)))
+    return min((cost / (plan.laps_to_flag - stop) for cost, stop in ways
+                if plan.laps_to_flag > stop), default=math.inf)
+
+
+def repair_tile(snap, pays: Optional[float] = None,
+                verdict: str = "") -> tuple[str, str, bool]:
     """The damage tile: (value, caption, whether the car is damaged).
 
-    "+113s" REPAIR ALL is in the plan; NO "REPAIR > CAR DAMAGED" is not.
-    Plain REPAIR when the pit menu has not said which repair it is.
+    "+113s" is in the plan; NO "REPAIR > CAR DAMAGED" is not. Under it from what
+    loss a lap the repair pays (`repair_pays`), or without that which repair it is:
+    plain REPAIR when the pit menu has not said. `verdict` is what your own laps
+    say of it (`damage.DamageWatch`): sure enough of NOT WORTH IT, not of the other.
     """
     choice = getattr(snap, "repair_choice", None)
     if choice == "none":
-        return "NO", "REPAIR  >  CAR DAMAGED", True
+        return "NO", ("REPAIR  >  LIKELY PAYS OFF" if verdict == "yes"
+                      else "REPAIR  >  CAR DAMAGED"), True
     booked = getattr(snap, "repair_booked", None)
     if booked is not None:
         what = {"all": "REPAIR ALL", "body": "REPAIR BODY"}.get(choice, "REPAIR")
         if booked > 0:
+            if pays is not None:
+                what = ("REPAIR NO LONGER PAYS" if pays == math.inf else
+                        "REPAIR NOT WORTH IT" if verdict == "no" else
+                        "REPAIR LIKELY PAYS OFF" if verdict == "yes" else
+                        f"REPAIR IF {max(0.1, pays):.1f}s A LAP SLOWER")
             return f"+{booked:.0f}s", what, True
         return "?", f"{what}  >  TIME UNKNOWN", True
     if choice is None and getattr(snap, "repair_seconds", None) is None:
@@ -1352,6 +1382,17 @@ def format_readout(r: Readout, width: int = 66) -> str:
     value, caption, damaged = repair_tile(getattr(r, "snapshot", None))
     if damaged:
         out.append(f"  Damage: {value} {caption}")
+        pays = getattr(r, "repair_pays", None)
+        if pays is not None:
+            out.append("          too late to win the repair's time back"
+                       if pays == math.inf else
+                       f"          the repair wins its time back only if the damage "
+                       f"costs you more than {pays:.1f}s a lap")
+            loss = getattr(r, "damage_loss", None)
+            if loss is not None:
+                out.append(f"          since the hit you are {loss:+.1f}s a lap: "
+                           + {"no": "not worth it", "yes": "likely pays off"}.get(
+                               r.repair_verdict, "too close to tell"))
     if r.pit_lane_text:
         out.append(f"  Pit lane {r.pit_lane_text}   (lost per stop: "
                    f"{p.pit_loss:.0f}s with the service)")

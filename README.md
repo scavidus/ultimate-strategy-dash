@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.22.1.** What changed in each version:
+**Version 8.23.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -169,8 +169,8 @@ The window is laid out for a glance on a straight, top to bottom:
    to fill to `IF YOU STOP NOW`, or with no stop left the laps of VE or fuel
    in the car (green with a lap to spare at the flag, yellow with less, red
    up to a lap short); the tyres at the stop (**`+13s` `4 TYRES`** or **`NO`
-   `TYRE CHANGE`**); and the damage repair (**`+113s` `REPAIR ALL`** or **`NO`
-   `DAMAGE`**). Tyres are read from the game's pit menu; the repair only in Le
+   `TYRE CHANGE`**); and the damage repair (**`+30s` `REPAIR IF 1.2s A LAP
+   SLOWER`** or **`NO` `DAMAGE`**). Tyres are read from the game's pit menu; the repair only in Le
    Mans Ultimate, as RaceRoom does not give its time. With no stop
    left the first is what is **in the tank** and the third what will be left
    **at the flag** (green; yellow if an extra lap of 1% or more would not be reached; red if
@@ -814,8 +814,12 @@ damage, in yellow when there is any:
 
 | Tile | Means |
 | --- | --- |
-| `+113s` `REPAIR ALL` | The pit menu is set to repair everything; this much is in the plan |
-| `+30s` `REPAIR BODY` | Set to repair the body only |
+| `+30s` `REPAIR IF 1.2s A LAP SLOWER` | The repair adds 30 s to the stop, which is in the plan. It wins that back only if the damage makes you more than 1.2 s a lap slower. Lose less and leaving the damage is faster |
+| `+30s` `REPAIR NOT WORTH IT` | Measured on your own laps: the damage costs you less than that, so leaving it is faster. Set the damage to Do Not Repair in the pit menu |
+| `+30s` `REPAIR LIKELY PAYS OFF` | Measured the same way: the damage costs you more than that |
+| `NO` `REPAIR > LIKELY PAYS OFF` | The same, with the pit menu set to leave the damage |
+| `+30s` `REPAIR NO LONGER PAYS` | No whole lap is left after the stop to win the time back on |
+| `+113s` `REPAIR ALL`, `+30s` `REPAIR BODY` | The same without that figure: in the pits, in practice, and while there is no plan |
 | `NO` `REPAIR > CAR DAMAGED` | The car is damaged and the menu says do not repair; nothing is charged |
 | `+30s` `REPAIR` | The pit menu cannot be read; the game's repair time is in the plan |
 | `?` `REPAIR ALL > TIME UNKNOWN` | A repair is set but the game has not said how long it takes; nothing is charged |
@@ -829,8 +833,22 @@ delay it does not announce. A long repair can take a lap off your race, so
 the likely count drops; SAFE still covers the lap you would owe if you call the repair
 off, when the tank has room for it. A repair does not make a stop: with none
 planned, the laps and the saving are worked out as without the damage, and the line
-at the top says what coming in for the repair would cost. Whether a repair is
-worth it is your call: the app does not know what the damage costs you a lap.
+at the top says what coming in for the repair would cost. **Is a repair worth it?** First the tile says how much slower the damage has to make you.
+That is the repair's seconds over the laps left after the
+first lap you can make your stop on (30 s over 25 laps is 1.2 s a lap), so it goes up as you wait; with no stop planned the time in the
+lane counts too. It looks at lap time only: a car that is hard to
+keep on the road is another reason to repair.
+
+After three clean laps the app compares your lap times with those from before the hit and says
+which side you are on, if that is clear; otherwise the figure stays. In 2,235 hits in stored
+races `NOT WORTH IT` was right 97 times in 100. `LIKELY PAYS OFF` was right two times
+in three and won about 30 s on average. It is only said of a repair of up to a minute at a stop you
+make anyway. Neither is said with fewer than three clean laps before the hit, after a pit stop, when
+the track turns wet or dry, and the second not while you are saving fuel.
+
+In stored Le Mans Ultimate races a contact of medium force cost about 0.2 s a lap, a hard one 0.5 and
+a very hard one 1.2, for those who drove on. The game books a repair by itself after any
+damage, so turn it off in the pit menu if you do not want it.
 `practice.bat --damage 30` rehearses it with 30 s of damage.
 
 The time a tyre change **takes** is remembered per class, in

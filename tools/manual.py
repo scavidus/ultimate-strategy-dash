@@ -506,8 +506,9 @@ def reading_it(pdf: Pdf) -> None:
                "from the game's pit menu, so set tyres there as usual. TYRES "
                "> NOT READ means the menu could not be read, and no tyres "
                "are planned.")
-    pdf.bullet("+113s REPAIR ALL, +30s REPAIR BODY or NO DAMAGE - what the "
-               "repair adds to the next stop, in yellow. NO REPAIR > CAR "
+    pdf.bullet("+30s REPAIR IF 1.2s A LAP SLOWER, or NO DAMAGE - what the "
+               "repair adds to the next stop, in yellow, and from what loss of "
+               "pace it wins that back. NO REPAIR > CAR "
                "DAMAGED means the pit menu is set to leave the damage. "
                "RaceRoom does not give repair times: DAMAGE > NOT READ.")
 
@@ -848,18 +849,29 @@ def assumptions(pdf: Pdf) -> None:
     pdf.subheading("Damage repairs")
     pdf.para(
         "In Le Mans Ultimate the fourth tile says what the next stop does about "
-        "damage: +113s "
-        "REPAIR ALL, +30s REPAIR BODY, or NO REPAIR > CAR DAMAGED when the "
-        "pit menu says to leave it. The "
+        "damage: +30s REPAIR IF 1.2s A LAP SLOWER, or NO REPAIR > CAR "
+        "DAMAGED when the pit menu says to leave it. The "
         "seconds are the game's own estimate. They are charged once, at the "
         "next stop, on top of the fuel and the tyres; the crew can take up "
         "to about 5 s longer. A long repair can take a lap off your race, "
         "but SAFE still covers the lap you would owe if you call it off, "
         "when the tank has room. With no stop planned, the laps and the "
-        "saving are worked out as without the damage. Whether it is worth repairing is your "
-        "call: the app does not know what the damage costs you a lap. Stops "
+        "saving are worked out as without the damage. Stops "
         "with repairs are never learned as tyre changes. RaceRoom does not say "
         "how long a repair takes, so there none is planned.")
+    pdf.para(
+        "REPAIR IF 1.2s A LAP SLOWER: the repair wins its time back only if "
+        "the damage makes you more than 1.2 s a lap slower. It is the seconds "
+        "of the repair over the laps left after the first lap your stop can "
+        "be made on, and with no stop planned the time in the lane as well. "
+        "It goes up as you wait. After three clean laps your lap times are compared with those from "
+        "before the hit. REPAIR NOT WORTH IT: you lose less than that, so "
+        "leave the damage (right 97 times in 100 in stored races). REPAIR "
+        "LIKELY PAYS OFF: you lose more (right two times in three), only said "
+        "of a repair of up to a minute at a stop you make anyway. When it is "
+        "too close to tell, the figure stays. REPAIR NO LONGER PAYS means no whole lap is left "
+        "after the stop. The game books a repair by itself after any damage; "
+        "turn it off in the pit menu if you do not want it.")
 
     pdf.subheading("Every stop is counted")
     pdf.para(

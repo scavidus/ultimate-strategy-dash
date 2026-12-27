@@ -10,6 +10,20 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.23.0 — 2026-12-27
+
+- **The damage tile says when a repair is worth it**: `+30s` `REPAIR IF 1.2s A LAP SLOWER`.
+  The repair takes 30 s, and wins that back only if the damage makes you more than 1.2 s a
+  lap slower. With no stop planned the time in the lane counts too. Le Mans Ultimate books a repair
+  by itself after any damage, and in 853 stored race files most hits cost less than a repair.
+  **After three clean laps it says which side you are on**, from your own lap times before and
+  since the hit: `REPAIR NOT WORTH IT` or `REPAIR LIKELY PAYS OFF`. When it is too close to
+  tell, the figure stays. Tried on 2,235 hits in stored races: the first was right 97 times in 100,
+  the second two in three, so that one is only said of a repair of up to a minute at a
+  stop you make anyway.
+  Near the end it reads `REPAIR NO LONGER PAYS`. Which repair is set (all or body) is no
+  longer in the tile while this is. The plan itself is unchanged.
+
 ## 8.22.1 — 2026-12-27
 
 From a full review of everything:

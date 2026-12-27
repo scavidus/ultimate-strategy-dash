@@ -1609,7 +1609,9 @@ class Overlay(tk.Tk):
         self._set_ratio(r.estimate, r.plan if r.ok else None,
                         getattr(r, "tyres_owed", 0), getattr(r, "tyres_call", ""))
         self._set_tyres(r)
-        value, caption, damaged = repair_tile(r.snapshot)
+        value, caption, damaged = repair_tile(
+            r.snapshot, None if r.pit_stop else r.repair_pays,
+            "" if r.pit_stop else r.repair_verdict)
         self._set_tile(self.tile_repair, value, caption, WARN if damaged else DIM)
         if not r.pit_lane_text:
             self.lbl_lane.config(text="")

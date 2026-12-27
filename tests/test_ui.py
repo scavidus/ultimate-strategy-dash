@@ -288,6 +288,8 @@ class TestOverlayRenders(unittest.TestCase):
                      Snapshot(repair_choice="all"),
                      Snapshot(repair_seconds=30.0, repair_choice="none")):
             r.snapshot = snap
+            r.repair_pays = 12.2 if snap.repair_choice == "body" else None
+            r.repair_verdict = "yes" if snap.repair_choice == "none" else ""
             self.app._render(r)
             self.settle()
             for val, cap in (self.app.tile_laps, self.app.tile_stay,

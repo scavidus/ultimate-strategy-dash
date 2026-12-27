@@ -12,6 +12,7 @@ from typing import Optional
 from .burns import (built_in, expected_burn, game_normal, mixed_burn,
                     normal_burn, off_a_step)
 from .config import Config, default_config_path
+from .damage import DamageWatch
 from .energy import (DEFAULT_LITRE_RATE, DEFAULT_REFUEL_RATE, VE_FULL,
                      litre_rate, tank_seconds)
 from .estimator import (BYTE, NEW_SESSION_REWIND, PAUSED, Estimate, Estimator,
@@ -78,6 +79,13 @@ class Readout:
     # you - and `pit_level` is what is in the tank right now.
     pit_stop: bool = False
     pit_level: float = 0.0
+    # What the damage has to cost you, in seconds a lap, for the repair to win
+    # its time back (`render.repair_pays`); None when there is nothing to say.
+    repair_pays: Optional[float] = None
+    # Seconds a lap you have lost since the hit, None until measured, and what
+    # that says of the repair: "yes", "no" or "" (`damage.DamageWatch`).
+    damage_loss: Optional[float] = None
+    repair_verdict: str = ""
     # How long the stop being made still takes: `energy.StopClock`.
     box_state: str = ""
     box_seconds: float = 0.0
@@ -433,6 +441,8 @@ class Engine:
         self._saved_for = 0             # the lap the no-stop save reaches
         self._covering = False
         self._first_lap_pace = False    # nothing but opening laps to go by
+        self._damage = DamageWatch()
+        self._damage_sky = False
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
@@ -666,6 +676,7 @@ class Engine:
         if snap is not None:
             self._watch_the_car(snap)
             self.estimator.update(snap)
+            self._watch_the_damage(snap)
             self._last_snapshot = snap
             self._last_read = time.monotonic()
             me = snap.player
@@ -673,6 +684,20 @@ class Engine:
                 self._tyres_at_stop = self.tyre_plan()[0]
             self._note_usability(snap)
         return snap
+
+    def _watch_the_damage(self, snap: Snapshot) -> None:
+        me, was = snap.player, self._last_snapshot
+        if me is None:
+            return
+        wet = self.estimator.sky.wet
+        if wet != self._damage_sky or (
+                was is not None and snap.session_elapsed + NEW_SESSION_REWIND
+                < was.session_elapsed):
+            self._damage.start_over()       # other laps count from here
+            self._damage_sky = wet
+        used = self.estimator.energy if snap.has_energy else self.estimator.tank
+        self._damage.update(me.laps_completed, me.last_lap_time or 0.0, me.in_pits,
+                            snap.repair_seconds, used.last_burn)
 
     # Seconds without a reading after which the numbers on screen are taken
     # away: a fill worked out before the game went quiet still looks live.
@@ -2107,6 +2132,15 @@ class Engine:
             # The plan has no stop, so the repair is not in it: say its price.
             warnings.insert(0, f"no stop needed for {what} - coming in for the "
                                f"repair costs about {lane.seconds + repair:.0f}s")
+        pays = None
+        # Also when the menu is set to leave the damage: it may be worth it.
+        hurt = repair or (snap.repair_seconds if snap is not None else None)
+        verdict, loss = "", None
+        if hurt and not timed and not est.in_pits:
+            from .render import repair_pays
+            pays = repair_pays(plan, hurt, lane.seconds)
+            verdict = self._damage.judge(pays, extra_stop=not (g and g.stops_left))
+            loss = self._damage.loss
         if hot:
             # First: the one warning there is still time to do something about.
             warnings.insert(0, hot)
@@ -2117,6 +2151,7 @@ class Engine:
             warnings=warnings, background=background,
             pit_lane_text=lane.text, pit_lane_known=lane.known,
             normal_burn=settings.normal_per_lap, normal_from=self.normal_from,
+            repair_pays=pays, repair_verdict=verdict, damage_loss=loss,
         )
 
     def close(self) -> None:

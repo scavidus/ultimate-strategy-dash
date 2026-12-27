@@ -1,8 +1,10 @@
 """Damage repair time: read from the game, charged once, never learned as tyres."""
 
+import math
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +14,7 @@ from usd.config import Config
 from usd.energy import ServiceLearner
 from usd.model import Snapshot
 from usd.racelog import RaceLog
-from usd.render import repair_tile
+from usd.render import format_readout, repair_pays, repair_tile
 from usd.sources.rest import (PIT_ESTIMATE_PATH, parse_pit_estimate,
                                   repair_in_pit_menu)
 from usd.sources.sim import SimSource
@@ -130,6 +132,41 @@ class TestWhatIsBooked(unittest.TestCase):
         self.assertEqual(tile(0.0, "clean"), ("NO", "DAMAGE", False))
         self.assertEqual(tile(0.0, None), ("NO", "DAMAGE", False))
         self.assertEqual(repair_tile(None), ("--", "DAMAGE  >  NOT READ", False))
+
+    def test_from_what_loss_it_pays(self):
+        def tile(pays, choice="all"):
+            return repair_tile(Snapshot(repair_seconds=30.0, repair_choice=choice), pays)
+        self.assertEqual(tile(1.2), ("+30s", "REPAIR IF 1.2s A LAP SLOWER", True))
+        self.assertEqual(tile(math.inf), ("+30s", "REPAIR NO LONGER PAYS", True))
+        self.assertEqual(tile(0.01)[1], "REPAIR IF 0.1s A LAP SLOWER")
+        # Set to leave it: no price to win back.
+        self.assertEqual(tile(1.2, "none")[1], "REPAIR  >  CAR DAMAGED")
+
+
+class TestWhenARepairPays(unittest.TestCase):
+    def plan(self, stops_left, stop_laps, flag=30, window=None):
+        return SimpleNamespace(laps_to_flag=flag, strategy=SimpleNamespace(
+            stops_left=stops_left, stop_laps=stop_laps, window=window))
+
+    def test_over_the_laps_after_the_stop(self):
+        self.assertAlmostEqual(repair_pays(self.plan(1, (5,)), 30.0, 28.0), 1.2)
+        self.assertAlmostEqual(repair_pays(self.plan(2, (5, 20)), 30.0, 28.0), 1.2)
+
+    def test_from_the_first_lap_the_stop_can_be_made_on(self):
+        # Planned on lap 29 of 30 it read 30 s a lap.
+        self.assertAlmostEqual(
+            repair_pays(self.plan(1, (29,), window=(5, 29)), 30.0, 28.0), 1.2)
+        # An extra stop now asks less than waiting for a late window.
+        self.assertAlmostEqual(
+            repair_pays(self.plan(1, (28,), window=(26, 28)), 30.0, 28.0), 2.0)
+
+    def test_with_no_stop_planned_the_lane_counts_too(self):
+        self.assertAlmostEqual(repair_pays(self.plan(0, ()), 30.0, 28.0), 58.0 / 29)
+
+    def test_too_late_and_nothing_to_say(self):
+        self.assertEqual(repair_pays(self.plan(0, (), 1), 30.0, 28.0), math.inf)
+        self.assertIsNone(repair_pays(self.plan(1, (5,)), 0.0, 28.0))
+        self.assertIsNone(repair_pays(None, 30.0, 28.0))
 
 
 def settings(**kw):
@@ -256,6 +293,10 @@ class TestInTheApp(unittest.TestCase):
                                delta=8.0)      # a lap less fuel, at most
         self.assertEqual(repair_tile(hurt.snapshot)[:2], ("+60s", "REPAIR ALL"))
         self.assertEqual(repair_tile(clean.snapshot)[:2], ("NO", "DAMAGE"))
+        p = hurt.plan
+        self.assertAlmostEqual(hurt.repair_pays, repair_pays(p, 60.0, 41.0), delta=1.0)
+        self.assertIsNone(clean.repair_pays)
+        self.assertIn("wins its time back only if", format_readout(hurt))
         logged = RaceLog.row(hurt)
         self.assertEqual((logged["repair_s"], logged["repair_set"]), (60.0, "all"))
 

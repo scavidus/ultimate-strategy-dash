@@ -77,6 +77,7 @@ tools/shortcut.py          what make-shortcut.bat runs
 tools/scenarios.py         whole races driven by the screen's advice: run before and after a strategy change
 tools/burns.py             made usd/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
+usd/damage.py            what damage costs a lap, from your own laps; is the repair worth it
 usd/chime.py             the sound when the Save Target changes (winsound); played from `_tick` only
 usd/ui.py                the tkinter overlay. Thin shell over render.py.
 usd/app.py               Engine: source selection/fallback, readout assembly
@@ -84,7 +85,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1171 tests. UI tests need a display and skip without one.
+tests/                   1189 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -278,7 +279,14 @@ These were each arrived at the hard way. Do not relax them without asking.
    (`plan_stop`, `by_the_odds`) looks at it; one without the other hops. Saving to skip the last stop stays on offer (the owner, 15 Dec 2026).
    `ServiceLearner` drops any visit with a repair. Shown in the FOURTH
    tile, beside the tyres (the owner, 15 Dec 2026; it was a title-bar pill for
-   one version): `render.repair_tile`.
+   one version): `render.repair_tile`. **It names the break-even**
+   (`repair_pays`, 27 Dec 2026): repair seconds, plus the lane with no stop planned, over
+   the laps after the first lap the stop can be made on (from the planned one it read 30 s).
+   **Then which side of it you are on** (`usd/damage.py`, asked for the same day): own
+   clean laps before and since the hit. NOT WORTH IT was right 97%, PAYS OFF 66% (45 calls, +31 s
+   each), so that says LIKELY and is held to stops made anyway and repairs up to 60 s: beyond
+   that 15 of 34 were right. Do not widen it without such a test. A pit lap
+   picked by traffic was worked out too: 0.3 s a stop over 7,765 stops, not built.
    From other projects' recordings, NOT yet seen on the owner's game.
 9. **One meaning per colour** in the overlay: green = safe, yellow = a risk
    exists, red = the tank cannot hold it, blue = strategy (a goal that

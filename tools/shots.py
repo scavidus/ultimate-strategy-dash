@@ -27,6 +27,7 @@ from usd.config import Config                                 # noqa: E402
 from usd.model import RaceSetup, Snapshot                     # noqa: E402
 from usd.startfuel import StartFuel                           # noqa: E402
 from usd.estimator import Estimate                            # noqa: E402
+from usd.render import repair_pays                            # noqa: E402
 from usd.strategy import (CarTiming, FuelSettings, plan_fastest,   # noqa: E402
                           save_base, save_step)
 
@@ -172,6 +173,7 @@ def strategy_readout(fuel: float, remaining: float, my_fraction: float,
     return Readout(ok=True, status="live", plan=plan, estimate=est,
                    source="rest", pit_lane_text="29s measured x2",
                    pit_lane_known=True, split_threshold=0.05,
+                   repair_pays=repair_pays(plan, repair, 29.0),
                    snapshot=Snapshot(repair_seconds=repair, repair_choice=(
                        "all" if repair else "clean")), **kw)
 

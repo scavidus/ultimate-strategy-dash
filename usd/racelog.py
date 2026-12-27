@@ -186,6 +186,9 @@ class RaceLog:
                               bool(est is not None and est.wet))
             out["repair_s"] = snap.repair_seconds
             out["repair_set"] = snap.repair_choice
+            out["repair_pays"] = [_r(x, 2) if x is not None and x < 1e6 else None
+                                  for x in (r.repair_pays, r.damage_loss)]
+            out["repair_verdict"] = r.repair_verdict
             # What the game expects a lap to use: how good is that, per track?
             out["expected"] = [_r(snap.expected_energy, 3), _r(snap.expected_fuel, 3)]
         p = r.plan
