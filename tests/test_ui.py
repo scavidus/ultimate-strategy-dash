@@ -198,6 +198,23 @@ class TestOverlayRenders(unittest.TestCase):
         from usd.app import Readout
         return Readout(**kw)
 
+    def test_the_save_target_on_screen_goes_to_the_sound(self):
+        from unittest import mock
+        from usd.render import Goal
+
+        def shown(r):
+            self.app._set_goal(Goal("save", "12", "laps", step="+3",
+                                    step_laps="12.4 laps"))
+
+        with mock.patch.object(self.app, "after", lambda *a, **k: None), \
+                mock.patch.object(self.app, "_render", shown), \
+                mock.patch.object(self.app, "chime") as chime:
+            self.app._tick()
+            self.assertEqual(chime.see.call_args[0][0], "+3")
+            self.app._render = lambda r: None       # nothing said this time
+            self.app._tick()
+            self.assertEqual(chime.see.call_args[0][0], "")
+
     def test_figures_go_when_the_plan_keeps_failing(self):
         """The game answers but no plan can be made: after a few updates in
         a row the old figures are taken away, not left standing as live."""

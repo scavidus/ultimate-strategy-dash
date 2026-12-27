@@ -161,6 +161,9 @@ class Config:
     # of your lap time, as measured (strategy.SAVE_COST_SHARE): 0.11 s at Monza,
     # 0.24 at Le Mans in a GT3. Decides which strategy is called fastest.
     fuel_save_cost: Optional[float] = None
+    # How loud the sound is when the Save Target on screen changes, 0 to 1.
+    # 0 = none.
+    save_target_volume: float = 0.6
     pit_exit_fraction: float = 0.05   # where you rejoin, as a fraction of a lap
 
     # How much margin you want on the lap count.

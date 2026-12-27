@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.21.4.** What changed in each version:
+**Version 8.22.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -218,6 +218,9 @@ your class, the overall one under it. No cup for practice or qualifying.
 - **In Le Mans Ultimate it also says what to set as Save Target** on the
   car's fuel page: **`SAVE TARGET +1`** in a box in the big panel, with the laps that
   page then shows (`12.9 LAPS`), for the fuel-saving lights. It is always there; `+0` means the fuel page gets you there without one.
+  **A sound tells you when it changes**: two rising tones for a higher step, two falling
+  ones for a lower. The new step has to stand for 2 seconds first. `save_target_volume`
+  sets how loud, 0 is off; it plays on the Windows default sound device.
   The step is the lowest that reaches the lap you need. The game's step ends
   there with an empty tank; the dash's figure keeps 1 L or 1 %VE. So stay a
   little on the saving side of the lights. If the usage on the fuel page is
@@ -641,6 +644,7 @@ run.bat --write-config
 | `tyre_change_time` | How long the tyre change itself takes, added after the fuelling when the pit menu has them, until one of your own tyre changes has been measured, this race or an earlier one. Default 13 (four tyres, as timed in the game). Replaces `tyre_service_time`, which is ignored |
 | `tyre_change_time_two` | How long changing one or two tyres takes, when the pit menu asks for that. Default 5. In RaceRoom it is 15, measured there |
 | `fuel_save_max_laps` | The most saving ever asked for, as LMU's own Save Target: laps on what a tank normally lasts. Default 3.0 |
+| `save_target_volume` | How loud the sound is when the Save Target changes, 0 to 1. Default 0.6; 0 is off |
 | `fuel_save_cost` | Lap time saving fuel costs: seconds a lap per 1% less burn. Decides which strategy is called fastest. `null` (default): 0.1% of your lap time, as measured in Le Mans Ultimate |
 | `pit_exit_fraction` | Where you rejoin, as a fraction of a lap |
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |

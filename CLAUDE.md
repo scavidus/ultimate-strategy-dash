@@ -77,13 +77,14 @@ tools/shortcut.py          what make-shortcut.bat runs
 tools/scenarios.py         whole races driven by the screen's advice: run before and after a strategy change
 tools/burns.py             made usd/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
+usd/chime.py             the sound when the Save Target changes (winsound); played from `_tick` only
 usd/ui.py                the tkinter overlay. Thin shell over render.py.
 usd/app.py               Engine: source selection/fallback, readout assembly
 usd/windowless.py        no terminal under pythonw: prints go to app.log, a crash gets a box
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1145 tests. UI tests need a display and skip without one.
+tests/                   1152 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes

@@ -10,6 +10,13 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.22.0 — 2026-12-27
+
+- **A sound when the Save Target changes**: two rising tones when it goes up (save more),
+  two falling ones when it goes down. The new step has to stand for 2 seconds, so one that
+  blinks is not heard. In replays of three races it played once in each.
+  `save_target_volume` sets how loud (0 to 1, default 0.6; 0 is off).
+
 ## 8.21.4 — 2026-12-27
 
 - **Damage waiting to be repaired no longer changes a plan without a stop.** With a repair

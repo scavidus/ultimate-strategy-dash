@@ -421,7 +421,9 @@ def reading_it(pdf: Pdf) -> None:
                "empty tank, the dash's figure keeps 1 L or 1% VE: stay a "
                "little on the saving side of the lights. Is the usage on the "
                "fuel page clearly higher than the dash's, go one step up. No "
-               "step is shown when none gets you there.")
+               "step is shown when none gets you there. A sound tells you when "
+               "it changes: two rising tones for a higher step, two falling ones "
+               "for a lower (save_target_volume, 0 is off).")
     pdf.bullet("Never more than three laps extra out of a tank "
                "(fuel_save_max_laps), as LMU's own Save Target does at +3: laps on what a tank normally "
                "lasts. Counted from the burn of the moment, as it once was, "

@@ -16,12 +16,14 @@ import math
 import os
 import re
 import sys
+import time
 import tkinter as tk
 from tkinter import font as tkfont
 from typing import Optional
 
 from . import __version__
 from .app import FINISHED, Engine, Readout
+from .chime import StepChime
 from .config import Config
 from .energy import stint_limit
 from .model import ends_on_the_clock
@@ -729,6 +731,8 @@ class Overlay(tk.Tk):
         self.config_path = config_path
         self.engine = Engine(cfg)
         self.engine.laps_before_stop = stop_in
+        self.chime = StepChime(cfg.save_target_volume)
+        self._step_said = ""        # the Save Target on screen, as "+2"
         self.connected = False
         self._drag = (0, 0)
 
@@ -1234,6 +1238,7 @@ class Overlay(tk.Tk):
         self.lbl_goal_note.config(text=goal.note)
         self._show_cell(self.lbl_goal_lap, bool(goal.lap))
         self._show_cell(self.step_box, bool(goal.step))
+        self._step_said = goal.step
         if goal.step:
             self.step_box.say(goal.step, goal.step_laps)
 
@@ -1492,10 +1497,15 @@ class Overlay(tk.Tk):
         interval = int(1000 / max(self.cfg.update_hz, 0.5))
         try:
             self.engine.poll()
+            self._step_said = ""
             if self.engine.setting_up:
                 self._render_setup(self.engine.start_fuel())
             else:
-                self._render(self.engine.readout())
+                r = self.engine.readout()
+                self._render(r)
+                if r.estimate is not None:
+                    self.chime.see(self._step_said, r.estimate.my_laps_completed,
+                                   time.monotonic())
             self._failed = 0
         except Exception as exc:
             # The game still answering, the figures of before it went wrong
