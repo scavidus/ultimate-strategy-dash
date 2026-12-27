@@ -14,7 +14,8 @@ from .burns import (built_in, expected_burn, game_normal, mixed_burn,
 from .config import Config, default_config_path
 from .energy import (DEFAULT_LITRE_RATE, DEFAULT_REFUEL_RATE, VE_FULL,
                      litre_rate, tank_seconds)
-from .estimator import BYTE, PAUSED, Estimate, Estimator, saves_it_home
+from .estimator import (BYTE, NEW_SESSION_REWIND, PAUSED, Estimate, Estimator,
+                        saves_it_home)
 from .energy import StopClock, stint_limit
 from .learned import LearnedStore, default_learned_path
 from .model import RaceSetup, Snapshot, ends_on_the_clock
@@ -311,29 +312,40 @@ def build_source(cfg: Config, which: Optional[str] = None) -> TelemetrySource:
     raise SourceError(f"unknown source {which!r}")
 
 
+def _let_go(src: Optional[TelemetrySource]) -> None:
+    """Close a source that was no good, whatever state it is in."""
+    try:
+        if src is not None:
+            src.close()
+    except Exception:
+        pass
+
+
 def connect(cfg: Config) -> tuple[TelemetrySource, list[str]]:
     """Open the configured source, or try each in turn when set to auto."""
     notes: list[str] = []
     order = ([cfg.source] if cfg.source != "auto"
              else list(AUTO_ORDER + OTHER_GAMES))
     for which in order:
+        src = None
         try:
             src = build_source(cfg, which)
             src.open()
+            # Every source is checked before we trust a single number from it.
+            validate = getattr(src, "validate", None)
+            ok, problems = validate() if validate is not None else (True, [])
         except SourceError as exc:
             notes.append(f"{which}: {exc}")
+            _let_go(src)
             continue
         except Exception as exc:                      # a broken source must not
             notes.append(f"{which}: unexpected error: {exc}")   # kill the app
+            _let_go(src)
             continue
-        # Every source is checked before we trust a single number from it.
-        validate = getattr(src, "validate", None)
-        if validate is not None:
-            ok, problems = validate()
-            if not ok:
-                notes.append(f"{which}: failed validation: {'; '.join(problems)}")
-                src.close()
-                continue
+        if not ok:
+            notes.append(f"{which}: failed validation: {'; '.join(problems)}")
+            _let_go(src)
+            continue
         if which in OTHER_GAMES:
             # LMU not running is no news when another game is.
             notes = [n for n in notes
@@ -362,14 +374,30 @@ class Engine:
             default_litre_rate=(None if cfg.refuel_litres_per_second is None
                                 else max(0.1, cfg.refuel_litres_per_second)),
         )
-        self.laps_before_stop = 1
-        # The tyres planned while the car was in the pits, so a stop
-        # changing only two is not remembered as a full change.
-        self._tyres_at_stop: Optional[int] = None
         self.warnings: list[str] = []
         # In memory until a source is connected with logging on: an engine
         # built bare, as the tests do, must never read or write your folder.
         self.learned = LearnedStore()
+        self._race_path: Optional[str] = None   # None: remembers nothing on disk
+        self._last_read = 0.0
+        self._driving: tuple = ()       # (source, track, class) of these figures
+        self._driving_new = 0           # readings in a row that say otherwise
+        self._new_car()
+        self._last_snapshot: Optional[Snapshot] = None
+        self._unusable_frames = 0
+        self._tried: list[str] = []
+        self._retry_at = 0.0
+        self._retry: Optional[threading.Thread] = None
+        self._found: Optional[TelemetrySource] = None
+        self._fallback_notes: list[str] = []
+        self.log: Optional[RaceLog] = RaceLog(cfg.log_dir) if cfg.log_races else None
+
+    def _new_car(self) -> None:
+        """All that belongs to one car at one track, as at the start."""
+        self.laps_before_stop = 1
+        # The tyres planned while the car was in the pits, so a stop
+        # changing only two is not remembered as a full change.
+        self._tyres_at_stop: Optional[int] = None
         self._lane_seen = 0
         self._stop_seen = None
         self._pit_frozen: Optional[Readout] = None
@@ -396,7 +424,6 @@ class Engine:
         self._step_idle = None      # since when there was nothing to save for
         self._step_lap = 0
         self._step_from = None      # `_save_step`: (level, lap it ends on, laps then)
-        self._race_path: Optional[str] = None   # None: remembers nothing on disk
         self._race_kept = float("-inf")
         self._race_looked = self._race_recalled = False
         self._calls: tuple = (None, None)   # as shown: this stint, the next
@@ -410,7 +437,6 @@ class Engine:
         self._flag_lap = self._pit_lap = self._plan_laps = 0
         self._plan_at = float("-inf")
         self._either: frozenset = frozenset()    # "27 OR 28", when it is
-        self._last_read = 0.0
         self._stop_clock = StopClock()
         self._tyres_set: Optional[bool] = None      # by the pit menu
         self._tyres_at = 0.0
@@ -418,14 +444,34 @@ class Engine:
         self._pace_key, self._pace_laps = "", 0
         self._start: tuple = (None, None)       # a setup screen and its fuel
         self._tank_did = False         # the last answer of `_tank_does`
-        self._last_snapshot: Optional[Snapshot] = None
-        self._unusable_frames = 0
-        self._tried: list[str] = []
-        self._retry_at = 0.0
-        self._retry: Optional[threading.Thread] = None
-        self._found: Optional[TelemetrySource] = None
-        self._fallback_notes: list[str] = []
-        self.log: Optional[RaceLog] = RaceLog(cfg.log_dir) if cfg.log_races else None
+
+    # Readings in a row that have to agree on another car or track: one glitched
+    # reading must not wipe a race. A session that starts anew needs only one.
+    CAR_SETTLED = 3
+
+    def _watch_the_car(self, snap: Snapshot) -> None:
+        """Start afresh when you are in another class of car or at another track."""
+        me = snap.player
+        if me is None or not me.car_class or not snap.track_name:
+            return
+        now = (getattr(self.source, "name", ""), snap.track_name, me.car_class)
+        was = self._driving
+        same = not was or was[1:] == now[1:]
+        if not same and was[0] != now[0] and {was[0], now[0]} <= set(AUTO_ORDER):
+            # LMU's backup taking over in mid-race need not spell them the same.
+            a, b = ("".join(filter(str.isalnum, c)).upper()
+                    for c in (was[2], now[2]))
+            same = a in b or b in a
+        if not same:
+            self._driving_new += 1
+            before = self._last_snapshot
+            if (self._driving_new < self.CAR_SETTLED and before is not None
+                    and snap.session_elapsed + NEW_SESSION_REWIND
+                    >= before.session_elapsed):
+                return
+            self.estimator.start_over()
+            self._new_car()
+        self._driving, self._driving_new = now, 0
 
     def connect(self) -> str:
         if self.source is None:
@@ -581,6 +627,7 @@ class Engine:
             if which in self._tried:
                 continue
             self._tried.append(which)
+            candidate = None
             try:
                 candidate = build_source(self.cfg, which)
                 candidate.open()
@@ -590,10 +637,11 @@ class Engine:
                     if not ok:
                         self.warnings.append(
                             f"{which}: {'; '.join(problems)}")
-                        candidate.close()
+                        _let_go(candidate)
                         continue
             except Exception as exc:
                 self.warnings.append(f"{which}: {exc}")
+                _let_go(candidate)
                 continue
             old = self.source
             self.source = candidate
@@ -616,6 +664,7 @@ class Engine:
         self._return_to_the_main_source()
         snap = self.source.read()
         if snap is not None:
+            self._watch_the_car(snap)
             self.estimator.update(snap)
             self._last_snapshot = snap
             self._last_read = time.monotonic()
@@ -933,6 +982,14 @@ class Engine:
     def readout(self) -> Readout:
         self._harvest()
         live = self._readout()
+        # What is wrong with the settings file comes after all there is to say
+        # about the race: the title row shows the first warning only.
+        notes = [w for w in live.warnings if w in self.cfg.load_notes]
+        if notes:
+            calls = [w for w in live.warnings if w not in notes]
+            n = next((i for i, w in enumerate(calls) if w in live.background),
+                     len(calls))
+            live.warnings = calls[:n] + notes + calls[n:]
         if live.estimate is not None:
             self._note_pace(live.estimate, live.snapshot)
         r = self._hold_in_the_pits(live)

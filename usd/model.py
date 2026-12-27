@@ -29,7 +29,8 @@ class CarSnapshot:
     lap_start_et: float = -1.0
     in_pits: bool = False
     pit_state: int = 0
-    finished: bool = False
+    finished: bool = False           # took the flag
+    retired: bool = False            # out of the race, or disqualified
     # Stops this car has completed, as the game counts them (-1 = not
     # reported). Cumulative, so it covers stops made before the app was
     # started or while it was looking elsewhere, which watching the pit lane
@@ -239,7 +240,7 @@ class Snapshot:
         chequered flag is shown when the fastest car overall comes round,
         whatever class it is in.
         """
-        running = [c for c in self.cars if not c.finished]
+        running = [c for c in self.cars if not c.finished and not c.retired]
         pool = running or self.cars
         if not pool:
             return None

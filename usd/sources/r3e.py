@@ -97,6 +97,7 @@ def snapshot_from(s, class_names: dict[int, str], tank_capacity: float = 0.0,
             in_pits=int(d.in_pitlane) == 1,
             pit_state=max(0, int(s.pit_state)) if me else 0,
             finished=int(d.finish_status) == FINISHED,
+            retired=int(d.finish_status) > FINISHED,
             stops_completed=int(d.num_pitstops),
             energy_pct=(float(d.virtual_energy) * 100.0
                         if float(d.virtual_energy) >= 0 else None),

@@ -10,6 +10,27 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.22.1 — 2026-12-27
+
+From a full review of everything:
+
+- **Change car or track with the dash left on, and it starts afresh.** After a GT3 it
+  planned an LMP2 in %VE on the GT3's burn, and asked for a fill of 5 where 41 L was
+  needed. The same car at the same track keeps what it learnt, and one wrong reading
+  changes nothing.
+- **A leader who retires or is disqualified is not the chequered flag.** In the last five
+  minutes of a race it was taken for one, so the dash counted your next crossing as the
+  finish. It now follows whoever leads after that.
+- **A mistake in the settings file no longer throws all settings away without a word.** The
+  dash names the line and uses what it can still read. It also names a misspelt setting,
+  and refuses a figure that cannot be right: a reserve of -5 made every fill too small.
+  Files saved by Notepad or PowerShell are read, whatever way they are encoded.
+- **The console of an LMP2 or another car planned in litres is in litres.** It said
+  67 % VE (50 L) where 67 L was meant. The dash itself was right.
+- **A lap time that cannot be one, such as 0.001 s, is ignored.** The dash could hang on it.
+- `run.bat` finds a Python that works: not the Windows Store's stand-in, nor one older
+  than 3.10, and says so when there is none.
+
 ## 8.22.0 — 2026-12-27
 
 - **A sound when the Save Target changes**: two rising tones when it goes up (save more),

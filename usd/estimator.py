@@ -72,6 +72,9 @@ MIN_STINT_LAPS = 4
 # numbers have restarted, and anything indexed by them is meaningless.
 NEW_SESSION_REWIND = 30.0
 
+# No lap of any track in either game is this short, in seconds.
+SHORTEST_LAP = 10.0
+
 # Classes that carry no virtual energy at all: the fuel tank is the limit,
 # the pit menu asks for litres, and there is no fuel ratio in the car to read.
 FUEL_ONLY_CLASSES = ("lmp2", "lmp3")
@@ -1208,6 +1211,7 @@ class Estimator:
 
     def __init__(self, default_refuel_rate: float = DEFAULT_REFUEL_RATE,
                  default_litre_rate: Optional[float] = None) -> None:
+        self._rates = (default_refuel_rate, default_litre_rate)
         self.pace: dict[int, PaceTracker] = {}
         # One per car at the front of the field, so the leader's burn is
         # known before they have ever pitted in front of us.
@@ -1250,6 +1254,17 @@ class Estimator:
         # first change seen once the race is under way, which is kept.
         self._capacity_seen: Optional[float] = None
         self._capacity_changed: Optional[tuple] = None
+
+    def start_over(self) -> None:
+        """Another class of car, or another track: nothing measured holds.
+
+        What a car's stint is limited in is settled once, and stayed that of
+        the car before: an LMP2 driven after a GT3 was planned in %VE, on the
+        GT3's burn, with a fill of 5 where 41 L was needed (27 Dec 2026).
+        """
+        clock = self.clock._clock
+        self.__init__(*self._rates)
+        self.clock._clock = clock
 
     def _tracker(self, slot: int) -> PaceTracker:
         if slot not in self.pace:
@@ -1356,6 +1371,11 @@ class Estimator:
             # race is a car nobody can measure, not one about to run dry.
             if car.energy_pct is not None and car.energy_pct <= 0.0:
                 car.energy_pct = None
+            # Nor is a lap of a second a lap: planned with, it is thousands
+            # of stops for that car and a dash that hangs (27 Dec 2026).
+            for name in ("last_lap_time", "best_lap_time", "estimated_lap_time"):
+                if not (getattr(car, name) or 0.0) >= SHORTEST_LAP:
+                    setattr(car, name, -1.0)
             self._tracker(car.slot_id).update(car, snap.session_elapsed)
             # Only the front of the field: one of them will be shown the
             # flag, and tracking a whole grid buys nothing.
@@ -1458,7 +1478,7 @@ class Estimator:
         FLAG_MARGIN after zero, and never on an estimated clock: there, only
         the game calling the leader finished will do.
         """
-        first = min((c for c in snap.cars if c.place_overall > 0),
+        first = min((c for c in snap.cars if c.place_overall > 0 and not c.retired),
                     key=lambda c: c.place_overall, default=None)
         if first is not None and first.finished \
                 and snap.session_time_remaining < NEAR_THE_END:
@@ -1481,17 +1501,17 @@ class Estimator:
 
         The lap count goes on past it, and the dash called a stop and a lap
         37 to a car that had finished on 36 (the owner, 16 Dec 2026)."""
+        over = me.finished or me.retired
         if not self.flag_fallen:
             self._my_laps_at_flag = None
-            self.finished = (me.finished
+            self.finished = (over
                              and snap.session_time_remaining < NEAR_THE_END)
             return
         if self._my_laps_at_flag is None:
             # Leading, the crossing that brought the flag down was yours.
             self._my_laps_at_flag = (me.laps_completed
                                      - (1 if me.place_overall == 1 else 0))
-        self.finished = (me.finished
-                         or me.laps_completed > self._my_laps_at_flag)
+        self.finished = over or me.laps_completed > self._my_laps_at_flag
 
     @staticmethod
     def _place_in_class(est: Estimate, snap: Snapshot, me: CarSnapshot) -> None:
@@ -1616,7 +1636,8 @@ class Estimator:
             cars = sorted(
                 (c for c in snap.cars
                  if c.slot_id not in (leader.slot_id, me.slot_id)
-                 and not c.finished and c.car_class == me.car_class
+                 and not c.finished and not c.retired
+                 and c.car_class == me.car_class
                  and (c.stops_completed > 0) == made
                  and c.has_position(snap.track_length)
                  and round_(c) <= ahead),
@@ -1855,7 +1876,8 @@ class Estimator:
              est.leader_stop_spent) = measured
             est.leader_stops_basis = "energy"
         for car in snap.cars:
-            if (car.slot_id in (leader.slot_id, me.slot_id) or car.finished
+            if (car.slot_id in (leader.slot_id, me.slot_id)
+                    or car.finished or car.retired
                     or not 0 < car.place_overall <= LEADER_POOL
                     or not car.has_position(snap.track_length)):
                 continue

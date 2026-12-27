@@ -408,13 +408,23 @@ def interpret_fuel(raw: Any, ve: Optional[float] = None,
     return None, "unknown"
 
 
-def _finished(value: Any) -> bool:
-    """"FSTAT_FINISHED" - or DNF, DQ - against "FSTAT_NONE" while running.
+RETIRED = ("FSTAT_DNF", "FSTAT_DQ")
 
-    `_truthy` knew none of these words, so no car ever finished."""
+
+def _finished(value: Any) -> bool:
+    """"FSTAT_FINISHED", against "FSTAT_NONE" while running.
+
+    `_truthy` knew none of these words, so no car ever finished. Nor is a car
+    that is out of the race one that finished: a leader who retired in the last
+    minutes was taken for the flag (27 Dec 2026)."""
     if isinstance(value, str) and value.strip().upper().startswith("FSTAT"):
-        return value.strip().upper() != "FSTAT_NONE"
+        return value.strip().upper() == "FSTAT_FINISHED"
     return _truthy(value)
+
+
+def _retired(value: Any) -> bool:
+    """"FSTAT_DNF" and "FSTAT_DQ"."""
+    return isinstance(value, str) and value.strip().upper() in RETIRED
 
 
 def _truthy(value: Any) -> bool:
@@ -663,6 +673,7 @@ class LmuRestSource(TelemetrySource):
             in_pits=_truthy(pit_raw),
             pit_state=int(_num(pit_raw, 0)) if isinstance(pit_raw, (int, float)) else 0,
             finished=_finished(find_key(row, f["finished"])),
+            retired=_retired(find_key(row, f["finished"])),
             lap_fraction_direct=fraction,
             time_into_lap=t_lap,
             lap_start_et=_num(find_key(row, ("lapStartET",)), -1.0),

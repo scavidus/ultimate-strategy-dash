@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.22.0.** What changed in each version:
+**Version 8.22.1.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -394,31 +394,29 @@ possible there than in the dry. When to change tyres is up to you.
 Ultimate race; for a car planned in litres the same lines are in litres.
 
 ```
-  ADD  41.4 % VE  (34.4 L)      [LAP COUNT SURE]
+  FILL TO  71 % VE  (59 L)   (adds 50.9%, arriving on 19.1%)      [EXTRA LAP POSSIBLE]
 
-  Covers 8.6 more laps (90% confidence). the lap count is not in doubt.
+  Laps to the flag, covered : 9.9   (expected 8.9, fill to  63 % VE  (52 L))
+  If it goes one lap longer : 9.9   (fill to  71 % VE  (59 L), +3.0s in the pits)
+  Lap count odds            : 8.9 laps 87.9%   9.9 laps 12.1%
 
-  Expected laps to the flag : 8.6  (exactly enough: 41.4%  (34.4 L))
-  If it goes one lap longer : 9.6  (49.0%  (40.7 L), +3.0s in the pits)
-  Lap count odds            : 8.6 laps 97.8%   9.6 laps 2.2%
+  Leader (Hypercar) takes the flag on their lap 35
+  Clock left 32:24   leader finishes in 35:05
+  You take the flag 30s after them
+  One MORE lap if they finish 30s later   |   one FEWER if 202s earlier
 
-  Leader (Hypercar) takes the flag on their lap 104
-  Clock left 30:08   leader finishes in 32:17
-  You take the flag 184s after them
-  One MORE lap if they finish 184s later   |   one FEWER if 46s earlier
-
-  Energy  26.7 % VE  = 22.1 L   use 7.51 %/lap  = 6.2 L/lap
-  At the stop 19.2 %  (15.9 L)   stop 20s (0.40 s/%VE baseline)
-  Your pace 3:50.4 (+/-1.5s)   leader 3:28.0 (+/-1.3s)
-  Stop on your 1st crossing   energy lasts to your 3rd   (last stop)
-  Fuel ratio 0.830 (config)   full tank 83.0 L
+  Energy  26.3 % VE  = 21.9 L   use 7.42 %/lap  = 6.2 L/lap
+  At the stop 19.1%  (15.9 L)   stop 17s (0.40 s/%VE baseline)
+  Your pace 3:52.3 (+/-2.0s)   leader 3:28.0 (+/-0.9s)
+  Stop on your 1st crossing   can stay out 2.6 more laps   (last stop)
+  Fuel ratio 0.83 measured (api)   full tank 83.0 L
 ```
 
 The two margins are the heart of it:
 
-- **"one MORE lap if they finish 180s later"** — your cushion. Big number,
+- **"one MORE lap if they finish 30s later"** — your cushion. Big number,
   safe.
-- **"one FEWER if 50s earlier"** — how close you came to not needing this lap
+- **"one FEWER if 202s earlier"** — how close you came to not needing this lap
   at all. Small number, and you are carrying nearly a lap of dead fuel.
 
 The bar along the bottom of the window says how **likely** each is, and the
@@ -438,7 +436,7 @@ the words and the timeline name both: `LAP 27 OR 28`.
 
 ## The manual
 
-**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 22 pages: installing
+**[docs/Ultimate-Strategy-Dash-Manual.pdf](docs/Ultimate-Strategy-Dash-Manual.pdf)** — 23 pages: installing
 it, reading the display, and a section each on the choices behind the numbers
 and the assumptions they rest on, with what each one costs when it is wrong.
 Rebuild it with `build-manual.bat`.
@@ -633,11 +631,11 @@ run.bat --write-config
 | `source` | `auto` (whichever game runs), `rest` or `sharedmem` (Le Mans Ultimate), `r3e` (RaceRoom) or `sim` |
 | `reserve_energy` | %VE a fill at a stop leaves aboard at the flag. Default 1.0. It does not count for calling a stop once the tank aboard reaches the flag: using it up is no alarm |
 | `reserve_litres` | The same, in litres, for a car planned in litres. Default 1.0 |
-| `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
 | `refuel_litres_per_second` | Litres a second while fuelling, for a car planned in litres. Default `null`: 2.0, and what was measured for an LMP2 in Le Mans Ultimate; your stops refine it (RaceRoom's crew does about 4.4) |
 | `refuel_seconds_per_percent` | Seconds to take on 1% VE. Default 0.40; your stops refine it |
 | `refuel_overhead` | Fixed crew seconds on any stop that takes energy. `null` (default): 0.5 in Le Mans Ultimate, 3 in RaceRoom |
 | `pit_lane_energy` | %VE used crawling through the lane |
+| `pit_lane_litres` | The same, in litres, for a car planned in litres. Default 0.3 |
 | `pit_lane_loss` | Seconds in the lane, service excluded — the **fallback** for tracks the app does not know (see below) |
 | `pit_lane_lengths` | Lane lengths in metres for tracks the table lacks, keyed by any fragment of the name: `{"Circuit of the Americas": 500}` |
 | `other_service_time` | Driver change or any other service on every stop; added after the fuelling. Default 0 |
@@ -691,9 +689,8 @@ area** — which is how a window reads on a desk, and the reason halving it is
 0.125 rather than 0.25. Doubling the area is `0.25` (1280x720); halving it
 again is `0.0625`.
 
-The layout is drawn for that shape: the load you are reading on the left, the
-four supporting numbers in a block beside it, the call across the bottom above
-the margin bar. It is one layout at one set of proportions — type, gaps and
+The layout is drawn for that shape: the goal and the fill side by side, the
+timeline and the four tiles under them, the margin bar along the bottom. It is one layout at one set of proportions — type, gaps and
 all — scaled to whatever window it is given, between 0.65x and as large as you
 like. The floor is set by the chance-of-an-extra-lap cell: a font rounded down
 to whole points stops shrinking as fast as the box drawn around it, so that is
@@ -829,16 +826,16 @@ The seconds are the game's own estimate for the damage on the car, read
 every two seconds. They are charged once, at the next stop, on top of fuel
 and tyres. The crew can take up to about 5 s longer: the game adds a random
 delay it does not announce. A long repair can take a lap off your race, so
-EXACT drops; SAFE still covers the lap you would owe if you call the repair
+the likely count drops; SAFE still covers the lap you would owe if you call the repair
 off, when the tank has room for it. A repair does not make a stop: with none
-planned, the laps and the saving are worked out as without the damage, and the bottom
-strip says what coming in for the repair would cost. Whether a repair is
+planned, the laps and the saving are worked out as without the damage, and the line
+at the top says what coming in for the repair would cost. Whether a repair is
 worth it is your call: the app does not know what the damage costs you a lap.
 `practice.bat --damage 30` rehearses it with 30 s of damage.
 
 The time a tyre change **takes** is remembered per class, in
-`learned.json`: the next race starts from your own crew's figure (`+13s
-REMEMBERED x3`) instead of the config's. 
+`learned.json`: the next race starts from your own crew's figure
+instead of the config's.
 
 ### Held in the pits
 
@@ -1098,7 +1095,10 @@ config.bat
 ```
 
 Prints the config file's location, the settings in force, and anything it had
-to ignore. `"source": "sim"` in a config file is always ignored: practice mode
+to ignore. The dash says that too, on the line at the top when nothing about the
+race needs that line: a typing mistake in the file (with its line number; the
+settings that can still be read are used), a misspelt setting, or a figure that
+cannot be right, such as a negative reserve. Such a setting keeps its default. `"source": "sim"` in a config file is always ignored: practice mode
 runs only from the command line, so a stale entry cannot quietly replay a
 simulation when you meant to read the game.
 

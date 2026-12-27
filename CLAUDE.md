@@ -84,7 +84,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1152 tests. UI tests need a display and skip without one.
+tests/                   1171 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -141,8 +141,11 @@ These were each arrived at the hard way. Do not relax them without asking.
      63 L car, then settles. Harmless there — no plan is made at lap 0 — so
      the estimator ignores a capacity change before the first lap and latches
      a warning for one after it. The `Estimator` is **not** rebuilt between
-     sessions (it outlives a car swap), which is why the tank is re-read each
-     frame rather than latched. It does notice a new session — session time
+     sessions of the same car at the same track. **Another class or track starts
+     it afresh** (`Engine._watch_the_car`, 27 Dec 2026: an LMP2 after a GT3 was
+     planned in %VE), with all of `Engine._new_car`: put new per-race state in there.
+     At once in a new session, else after `CAR_SETTLED` (3) readings, as one
+     glitched frame must not wipe a race. It does notice a new session — session time
      running back by more than `NEW_SESSION_REWIND` (30 s) — and then drops
      only what is indexed by lap number: per-car pit visits and stop counts,
      crossing baselines, the leader-pool burn trackers, and any refuel or
@@ -213,6 +216,9 @@ These were each arrived at the hard way. Do not relax them without asking.
    `persist_ui_state` edits the raw JSON - it never writes defaults into the
    file (that froze the owner's tyre time at 12 s after the default became 13),
    and leaves an unreadable file alone. Only `--write-config` writes the lot.
+   **What is wrong in the file is said on the dash** (`Config.load_notes`, 27 Dec
+   2026), after all there is to say about the race; a new number setting gets its
+   bounds in `config.LIMITS`.
 7b. **By default a window, on a display that exists** (`screen: "saved"`,
    `ui.visible_spot`; the owner, 23 Dec 2026, for others who download it). The owner's
    own config.json says `"screen": "smallest"`: **fullscreen on the SMALLEST
@@ -771,6 +777,9 @@ flip is left for a leader whose fuel is not known.
   odds drawing the tyres all or nothing. It was lane + 5 s. In doubt with
   the margin NEGATIVE the other answer is one stop FEWER, never one more.
   `leader_pit_loss` is null by default; a number fixes the stop.
+- **`finished` is who took the flag, `retired` who is out** (DNF, DQ; 27 Dec 2026):
+  LMU leaves a retired leader at P1 until passed, which was taken for the flag. A
+  retired car leads nothing; your own retirement in the last minutes still ends your race.
 - **The flag is for who leads at the END** (`contest`, `rivals` through
   `strategy`): highest lap at zero, then first across. Only cars with a
   measured burn take part - one without a reading looks like a car that never
@@ -1081,5 +1090,4 @@ with `build-manual.bat` after changing anything it describes.
 
 Match the existing code: comments explain *why*, rarely *what*; docstrings on
 anything with a non-obvious rule; keep modules stdlib-only; batch launchers use
-`if errorlevel` (never `%errorlevel%` inside parentheses). Commits: none yet
-beyond the initial import - history starts on the Windows machine.
+`if errorlevel` (never `%errorlevel%` inside parentheses).

@@ -94,7 +94,7 @@ class TestUiStatePersistence(unittest.TestCase):
         p = os.path.join(tempfile.mkdtemp(), "config.json")
         Config(window_x=5, window_y=6).persist_ui_state(p)
         with open(p, encoding="utf-8") as fh:
-            self.assertEqual(set(json.load(fh)), set(Config.UI_OWNED))
+            self.assertEqual(set(json.load(fh)), {"window_x", "window_y"})
 
     def test_an_unreadable_file_is_left_alone(self):
         p = os.path.join(tempfile.mkdtemp(), "config.json")
@@ -257,3 +257,63 @@ class TestOverridesAreTheReadersOwn(unittest.TestCase):
         self.assertEqual(mine.FIELDS["laps"], ["myLaps"] + before)
         self.assertEqual(LmuRestSource.FIELDS["laps"], before)
         self.assertEqual(LmuRestSource().FIELDS["laps"], before)
+
+
+class TestAFileWithAMistakeInIt(unittest.TestCase):
+    """A typing mistake threw every setting away without a word: no fullscreen,
+    no tank sizes, and nothing to say why (27 Dec 2026)."""
+
+    GOOD = '{\n  "screen": "smallest",\n  "tank_capacities": {"LMP2": 75}\n}'
+
+    def load(self, text, encoding="utf-8"):
+        p = os.path.join(tempfile.mkdtemp(), "config.json")
+        with open(p, "w", encoding=encoding) as fh:
+            fh.write(text)
+        self.path = p
+        return Config.load(p)
+
+    def test_what_can_be_read_is_used_and_the_line_named(self):
+        cfg = self.load(self.GOOD.replace("75}\n", "75},\n"))
+        self.assertEqual((cfg.screen, cfg.tank_capacities),
+                         ("smallest", {"LMP2": 75}))
+        self.assertRegex(cfg.load_notes[0], "line [34]")      # by Python version
+
+    def test_what_cannot_be_read_is_named(self):
+        cfg = self.load('{"screen": "smallest", "reserve_energy": 1,5}')
+        self.assertEqual((cfg.screen, cfg.reserve_energy), ("smallest", 1.0))
+        self.assertIn("reserve_energy", cfg.load_notes[0])
+
+    def test_as_windows_programs_save_it(self):
+        for encoding in ("utf-8-sig", "utf-16"):
+            cfg = self.load(self.GOOD, encoding)
+            self.assertEqual((cfg.screen, cfg.load_notes), ("smallest", []))
+            cfg.window_x = 5
+            cfg.persist_ui_state(self.path)
+            self.assertEqual(Config.load(self.path).window_x, 5)
+
+    def test_a_misspelt_name_is_pointed_out(self):
+        self.assertIn('"screen"', self.load('{"scren": "smallest"}').load_notes[0])
+        # ...but not one of another version.
+        self.assertEqual(self.load('{"dash_colour": 1}').load_notes, [])
+
+    def test_a_figure_that_cannot_be_right_keeps_the_default(self):
+        for name, value in (("reserve_energy", -5), ("reserve_litres", -1),
+                            ("manual_my_pace", -3), ("leader_stops", 1.5),
+                            ("mc_runs", 0), ("refuel_seconds_per_percent", 0),
+                            ("pit_exit_fraction", 2)):
+            cfg = self.load(json.dumps({name: value}))
+            self.assertEqual(getattr(cfg, name), getattr(Config(), name), name)
+            self.assertIn(name, cfg.load_notes[0])
+
+    def test_a_whole_number_may_be_written_as_1500_0(self):
+        cfg = self.load('{"mc_runs": 1500.0}')
+        self.assertEqual((cfg.mc_runs, cfg.load_notes), (1500, []))
+        self.assertIsInstance(cfg.mc_runs, int)
+
+    def test_the_defaults_are_within_their_own_limits(self):
+        cfg = self.load(json.dumps({k: v for k, v in vars(Config()).items()}))
+        self.assertEqual(cfg.load_notes, [])
+
+    def test_nothing_is_left_beside_it(self):
+        self.load(self.GOOD).persist_ui_state(self.path)
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.json"])

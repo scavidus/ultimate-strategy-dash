@@ -86,6 +86,10 @@ def crossing_times(
     return out
 
 
+# More than any race has. A figure gone wrong is thousands, placed one by one.
+MOST_STOPS = 200
+
+
 def spread_stop_delays(stops: int, pit_loss: float, over_laps: int) -> dict[int, float]:
     """Place `stops` remaining stops across the laps still to run.
 
@@ -95,6 +99,7 @@ def spread_stop_delays(stops: int, pit_loss: float, over_laps: int) -> dict[int,
     """
     if stops <= 0 or pit_loss <= 0 or over_laps <= 0:
         return {}
+    stops = min(stops, MOST_STOPS)
     delays: dict[int, float] = {}
     for k in range(1, stops + 1):
         lap = max(1, min(over_laps, round(k * over_laps / (stops + 1))))
@@ -1447,8 +1452,8 @@ def plan_stop(
     # That is the other end of the race - nearly dry, a lap still owed, where
     # "you must stop" and "the stop needs no fuel" are both true at once and
     # the timeline has to pick the reading that does not call it done.
-    # Not with a repair booked: that stop is made, fuel or no fuel, and a long
-    # repair can itself take away the lap the fuel was for.
+    # Not with a repair booked: a stop for that alone may well be made, and a
+    # long repair can itself take away the lap the fuel was for.
     phantom = (add <= 0 and settings.repair_time <= 0 and owed is None
                and no_stop.my_laps_remaining > laps_to_flag)
     if not stopping or phantom:
@@ -1477,8 +1482,6 @@ def plan_stop(
         laps = bare_end.my_laps_remaining
         if not _add_for(laps, laps_before_stop, fuel_at_stop, settings)[2]:
             cover_laps = max(cover_laps, laps)
-
-    refuel_time, stop_time = stop_stationary(add, settings)
 
     add_more, _, _ = _add_for(laps_to_flag + 1, laps_before_stop, fuel_at_stop, settings)
     add_less, _, _ = _add_for(max(laps_to_flag - 1, laps_before_stop),

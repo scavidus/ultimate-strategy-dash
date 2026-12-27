@@ -1015,6 +1015,11 @@ def advice(plan, ratio: Optional[float] = None,
                       f"no harm).")
         else:
             detail = f"{with_laps(laps_likely_text(plan))}, certain. No extra lap possible."
+        if not getattr(plan, "pace_proven", True):
+            # As the pill: never certain off a lap or two.
+            return Advice("info", risk_label(plan)[0],
+                          f"{with_laps(laps_likely_text(plan))} to go - "
+                          f"{risk_label(plan)[1]}", plan.fill_to)
         return Advice("ok", "LAP COUNT SETTLED", detail,
                       plan.fill_to, chance=0.0, chance_text="0%")
 
@@ -1213,7 +1218,12 @@ def format_readout(r: Readout, width: int = 66) -> str:
 
     p, e = r.plan, r.estimate
     word, why = risk_label(p)
-    ratio = e.fuel_ratio
+    # In what the plan is in. A car on fuel has its levels in litres already:
+    # as "% VE" and through the ratio, 67 L read as 50 (27 Dec 2026).
+    unit = fill_unit(e)
+    on_ve = unit == "% VE"
+    ratio = e.fuel_ratio if on_ve else None
+    short = "L" if unit == "L" else "%"
 
     def litres(ve):
         text = as_litres(ve, ratio)
@@ -1221,9 +1231,12 @@ def format_readout(r: Readout, width: int = 66) -> str:
 
     def fill(ve):
         text = fill_litres(ve, ratio)
-        return f"{fill_percent(ve):>3s} % VE" + (f"  ({text})" if text else "")
+        return f"{fill_percent(ve):>3s} {unit}" + (f"  ({text})" if text else "")
 
-    tip = advice(p, ratio, r.split_threshold)
+    def some(amount):
+        return f"{amount:.1f}" + (" L" if short == "L" else "%")
+
+    tip = advice(p, ratio, r.split_threshold, unit=short)
     marker = {"risk": "!!", "covered": " *", "ok": "  ", "info": "  "}[tip.level]
     out.append(line)
     # Levels to fill TO, as the pit menu asks; the add is shown as a delta.
@@ -1235,12 +1248,12 @@ def format_readout(r: Readout, width: int = 66) -> str:
         out.append(f"  FILL TO  SAFE {fill(tip.safe)}"
                    f"    RISKY {fill(tip.risky)}"
                    f"      [{word}]")
-        out.append(f"           (adds {p.recommended_add:.1f}% / {p.add:.1f}%; "
-                   f"arriving on {p.fuel_at_stop:.1f}%)")
+        out.append(f"           (adds {some(p.recommended_add)} / {some(p.add)}; "
+                   f"arriving on {some(p.fuel_at_stop)})")
     else:
         out.append(f"  FILL TO {fill(p.fill_to)}"
-                   f"   (adds {p.recommended_add:.1f}%, arriving on "
-                   f"{p.fuel_at_stop:.1f}%)      [{word}]")
+                   f"   (adds {some(p.recommended_add)}, arriving on "
+                   f"{some(p.fuel_at_stop)})      [{word}]")
     out.append(line)
     out.append(f"{marker} {tip.headline}   [extra lap: {tip.chance_text}]")
     out.append("   " + tip.detail.replace("\n", "\n   "))
@@ -1259,17 +1272,17 @@ def format_readout(r: Readout, width: int = 66) -> str:
                 options_line(o) + (" <- FASTEST" if i == p.strategy.best else "")
                 for i, o in enumerate(opts)))
         if view.last_value != "--":
-            out.append(f"            LAST STOP fill to {view.last_value} - "
+            out.append(f"            LAST STOP fill to {view.last_value} {unit} - "
                        f"{view.last_note}")
     if getattr(r, "pit_stop", False):
         out.append(f"  IN THE PITS - plan held from pit entry; in the tank "
-                   f"now {r.pit_level:.1f}"
+                   f"now {some(r.pit_level)}"
                    + (f" - {box_call(r)}" if box_call(r) else ""))
     out.append("")
 
     if p.tank_limited:
         out.append(f"  Laps to the flag, covered : {to_run_text(p)}"
-                   f"   (fills the tank at 100% - not enough to finish)")
+                   f"   (a full tank - not enough to finish)")
     else:
         out.append(f"  Laps to the flag, covered : {to_run_text(p)}"
                    f"   (expected {laps_likely_text(p)}, "
@@ -1312,22 +1325,28 @@ def format_readout(r: Readout, width: int = 66) -> str:
                    f"   |   one FEWER if {save_txt}")
     out.append("")
 
-    tank = f"{e.energy:5.1f} % VE"
-    tank_l, tank_sep = tank_reading(e)
-    per_lap = ("~" if e.energy_provisional else "") + (
-        f"{e.energy_per_lap:.2f}" if e.energy_per_lap else "--")
-    # Per-lap litres at the ratio the car actually burns at, not the menu's.
-    burn = getattr(e, "burn_ratio", None) or ratio
-    per_lap_l = as_litres(e.energy_per_lap, burn) if e.energy_per_lap else ""
-    out.append(f"  Energy {tank}{'  ' + tank_sep + ' ' + tank_l if tank_l else ''}"
-               f"   use {per_lap} %/lap"
-               f"{'  = ' + per_lap_l + '/lap' if per_lap_l else ''}")
-    if e.refuel_measured:
-        rate_note = (f"{e.refuel_seconds_per_percent:.2f} s/%VE, baseline refined "
-                     f"by {e.refuel_stops_seen} stop(s)")
+    sure = "~" if e.energy_provisional else ""
+    if on_ve:
+        tank_l, tank_sep = tank_reading(e)
+        # Per-lap litres at the ratio the car actually burns at, not the menu's.
+        burn = getattr(e, "burn_ratio", None) or ratio
+        per_lap = f"{e.energy_per_lap:.2f}" if e.energy_per_lap else "--"
+        per_lap_l = as_litres(e.energy_per_lap, burn) if e.energy_per_lap else ""
+        out.append(f"  Energy {e.energy:5.1f} % VE"
+                   f"{'  ' + tank_sep + ' ' + tank_l if tank_l else ''}"
+                   f"   use {sure}{per_lap} %/lap"
+                   f"{'  = ' + per_lap_l + '/lap' if per_lap_l else ''}")
     else:
-        rate_note = f"{e.refuel_seconds_per_percent:.2f} s/%VE baseline"
-    out.append(f"  At the stop {p.fuel_at_stop:.1f} %"
+        per_lap = f"{e.limit_per_lap:.2f}" if e.limit_per_lap else "--"
+        out.append(f"  Fuel {e.limit_level:5.1f} {unit}"
+                   f"   use {sure}{per_lap} {burn_unit(e)}")
+    per_unit = "%VE" if on_ve else unit
+    if e.refuel_measured:
+        rate_note = (f"{e.refuel_seconds_per_percent:.2f} s/{per_unit}, baseline "
+                     f"refined by {e.refuel_stops_seen} stop(s)")
+    else:
+        rate_note = f"{e.refuel_seconds_per_percent:.2f} s/{per_unit} baseline"
+    out.append(f"  At the stop {some(p.fuel_at_stop)}"
                f"{litres(p.fuel_at_stop)}"
                f"   stop {p.stop_time:.0f}s ({rate_note})")
     value, caption, damaged = repair_tile(getattr(r, "snapshot", None))
@@ -1347,8 +1366,9 @@ def format_readout(r: Readout, width: int = 66) -> str:
     rv = ratio_view(e)
     if rv is not None:
         ratio_txt = f"{rv[0]} measured ({rv[1].lower()})"
-    out.append(f"  Fuel ratio {ratio_txt}"
-               + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
+    if on_ve:
+        out.append(f"  Fuel ratio {ratio_txt}"
+                   + (f"   full tank {as_litres(100.0, ratio)}" if ratio else ""))
     if not getattr(e, "uses_energy", True):
         # No virtual energy: the tank IS the plan, so say whose size it is.
         if getattr(e, "limit_unit", "") == "L":

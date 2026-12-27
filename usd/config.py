@@ -1,8 +1,11 @@
 """User settings, stored as JSON next to the app (or in %APPDATA%)."""
 from __future__ import annotations
 
+import codecs
+import difflib
 import json
 import os
+import re
 from dataclasses import asdict, dataclass, field, fields
 from typing import ClassVar, Optional
 
@@ -83,6 +86,61 @@ def default_config_path() -> str:
     return os.path.join(
         os.path.expanduser("~"), ".config", "usd", "config.json"
     )
+
+
+# What a figure may be: (least, most), both allowed; None is no limit. Outside
+# it the plan stops, or a fill comes out short: a reserve of -5 took five off it.
+LIMITS = {
+    "tank_capacity": (0, 500), "update_hz": (0.1, 20),
+    "reserve_energy": (0, 50), "reserve_litres": (0, 50),
+    "pit_lane_litres": (0, 20), "pit_lane_energy": (0, 20),
+    "refuel_litres_per_second": (0.1, 50),
+    "refuel_seconds_per_percent": (0.01, 10), "refuel_overhead": (0, 120),
+    "pit_lane_loss": (0, 300), "other_service_time": (0, 600),
+    "tyre_change_time": (0, 120), "tyre_change_time_two": (0, 120),
+    "fuel_save_max_laps": (0, 20), "fuel_save_cost": (0, 10),
+    "save_target_volume": (0, 1), "pit_exit_fraction": (0, 0.95),
+    "confidence": (0.5, 0.99), "split_threshold": (0, 1),
+    "mc_runs": (100, 20000), "mc_max_laps": (0, 200),
+    "pit_loss_uncertainty": (0, 60), "pit_loss_uncertainty_unknown": (0, 60),
+    "leader_stops": (0, 50), "leader_pit_loss": (0, 600),
+    "manual_energy_per_lap": (0.01, 100), "manual_my_pace": (10, 3600),
+    "manual_leader_pace": (10, 3600), "opacity": (0.1, 1), "scale": (0.2, 5),
+    "window_w": (100, 20000), "window_h": (100, 20000),
+    "window_fraction": (0.01, 1),
+}
+
+
+def _text_of(raw: bytes) -> str:
+    """Notepad and PowerShell put a mark in front, or save as UTF-16."""
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16")
+    return raw.decode("utf-8-sig")
+
+
+def _what_can_be_read(text: str, names: list[str]) -> dict:
+    """The settings of a file with a typing mistake in it, one by one."""
+    found: dict = {}
+    for name in names:
+        at = re.search(rf'"{name}"\s*:\s*', text)
+        if at is None:
+            continue
+        try:
+            value, end = json.JSONDecoder().raw_decode(text, at.end())
+        except ValueError:
+            continue
+        # "1,5" is not a 1: the figure has to end where the setting does.
+        if re.match(r'\s*($|[}\n/#]|,\s*($|["}\n/#]))', text[end:].replace("\r", "")):
+            found[name] = value
+    return found
+
+
+def _write(path: str, data: dict) -> None:
+    """All of it or nothing: a file cut off half way is every setting lost."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+    os.replace(path + ".tmp", path)
 
 
 @dataclass
@@ -246,20 +304,44 @@ class Config:
         path = path or default_config_path()
         if not os.path.exists(path):
             return cls()
+        said: list = []
         try:
-            with open(path, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-        except (OSError, ValueError):
-            return cls()
+            with open(path, "rb") as fh:
+                text = _text_of(fh.read())
+        except (OSError, ValueError) as exc:
+            cfg = cls()
+            cfg.load_notes = [f"settings file not readable, none of it is "
+                              f"used: {exc} ({path})"]
+            return cfg
+        names = [f.name for f in fields(cls)]
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            data = _what_can_be_read(text, names)
+            lost = [n for n in names if f'"{n}"' in text and n not in data]
+            said = [f"mistake in the settings file, line "
+                    f"{getattr(exc, 'lineno', '?')}: "
+                    + (f"not used: {', '.join(lost)}" if lost else
+                       "the settings that can be read are used")
+                    + f" ({path})"]
         if not isinstance(data, dict):
             cfg = cls()
             cfg.load_notes = [f"ignoring {path}: it does not hold settings"]
             return cfg
         usable, wrong = cls._of_the_right_kind(data)
         cfg = cls(**usable)
-        cfg.load_notes = [
+        cfg.load_notes = said + [
             f'ignoring "{name}" in {path}: it should be {kind}'
             for name, kind in wrong] + cfg._sanitise(path)
+        # Only what looks like a setting misspelt: a file may hold those of
+        # another version, which is nothing to bother anybody with.
+        for name in data:
+            if name in names or name == "tyre_service_time":
+                continue
+            meant = difflib.get_close_matches(str(name), names, 1, 0.8)
+            if meant:
+                cfg.load_notes.append(f'"{name}" is no setting, do you mean '
+                                      f'"{meant[0]}"? ({path})')
         if "tyre_service_time" in data:
             cfg.load_notes.append(
                 f'ignoring "tyre_service_time" in {path}: it timed a whole tyre '
@@ -294,6 +376,12 @@ class Config:
             elif isinstance(default, (int, float)) or "float" in kind \
                     or "int" in kind:
                 ok, want = number, "a number"
+                low, high = LIMITS.get(f.name, (None, None))
+                if ok and low is not None and not low <= value <= high:
+                    ok, want = False, f"a number from {low:g} to {high:g}"
+                elif ok and "float" not in kind:
+                    ok, want = value == int(value), "a whole number"
+                    value = int(value)
             elif isinstance(default, dict) or "dict" in kind:
                 ok, want = isinstance(value, dict), "a group in braces"
             elif isinstance(default, (list, tuple)) or "list" in kind:
@@ -330,9 +418,7 @@ class Config:
 
     def save(self, path: Optional[str] = None) -> str:
         path = path or default_config_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(asdict(self), fh, indent=2)
+        _write(path, asdict(self))
         return path
 
     # Settings the overlay window itself owns and may write back. Everything
@@ -358,18 +444,17 @@ class Config:
         data: dict = {}
         if os.path.exists(path):
             try:
-                with open(path, "r", encoding="utf-8") as fh:
-                    data = json.load(fh)
-            except (OSError, json.JSONDecodeError):
+                with open(path, "rb") as fh:
+                    data = json.loads(_text_of(fh.read()))
+            except (OSError, ValueError):
                 return path
             if not isinstance(data, dict):
                 return path
         for name in self.UI_OWNED:
-            data[name] = getattr(self, name)
+            if name in data or getattr(self, name) != getattr(type(self)(), name):
+                data[name] = getattr(self, name)
         # A practice source found in the file is the old bug's leftover.
         if data.get("source") in RUNTIME_ONLY_SOURCES:
             data["source"] = "auto"
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
+        _write(path, data)
         return path
