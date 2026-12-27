@@ -79,6 +79,7 @@ tools/shortcut.py          what make-shortcut.bat runs
 tools/scenarios.py         whole races driven by the screen's advice: run before and after a strategy change
 tools/burns.py             made usd/burns.py from TinyPedal's files; the app never reads TinyPedal
 tools/manual.py            the manual's text; builds docs/Ultimate-Strategy-Dash-Manual.pdf
+usd/tyres.py             do four new tyres win their time back at the next stop
 usd/damage.py            what damage costs a lap, from your own laps; is the repair worth it
 usd/chime.py             the sound when the Save Target changes (winsound); played from `_tick` only
 usd/ui.py                the tkinter overlay. Thin shell over render.py.
@@ -87,7 +88,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1208 tests. UI tests need a display and skip without one.
+tests/                   1229 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -284,6 +285,12 @@ These were each arrived at the hard way. Do not relax them without asking.
    one version): `render.repair_tile`. **It names the break-even**
    (`repair_pays`, 27 Dec 2026): repair seconds, plus the lane with no stop planned, over
    the laps after the first lap the stop can be made on (from the planned one it read 30 s).
+   **New tyres or not** (`usd/tyres.py`, 27 Dec 2026, asked for by the owner): in the tyre
+   tile, `render.tyre_tile`. Wear is `wearables.tires` (tread LEFT, 1.0 new, FL FR RL RR)
+   on the `TireManagement` page, from two published programs, NOT seen live yet: check
+   `tyres_left` in the first race log. It advises only: the plan goes by the pit menu.
+   KEEP needs every curve against a change, NEW every curve for one; silence is meant.
+   KEEP was tested on 2,113 last stops, NEW could not be: do not drop the LIKELY.
    **Then which side of it you are on** (`usd/damage.py`, asked for the same day): own
    clean laps before and since the hit. NOT WORTH IT was right 97%, PAYS OFF 66% (45 calls, +31 s
    each), so that says LIKELY and is held to stops made anyway and repairs up to 60 s: beyond

@@ -230,7 +230,7 @@ def lemans(pdf: Pdf) -> None:
                "the fill is enough for dry laps. In a race that has been mostly "
                "dry, rain is planned to last half an hour. A wet track usually "
                "gets quicker, so an extra lap is more often possible there "
-               "than in the dry. When to change tyres is up to you.")
+               "than in the dry. When to change to wet tyres or back is up to you.")
     pdf.bullet("An obligatory stop, its window or a minimum stop time is not "
                "read. Watch those yourself.")
 
@@ -843,6 +843,16 @@ def assumptions(pdf: Pdf) -> None:
         "changes take is remembered per class between races, so the next "
         "race starts from your own crew's figure rather than the config's "
         "13 s.")
+    pdf.para(
+        "In Le Mans Ultimate the tile also says whether four new tyres win their "
+        "time back. NO NEW TYRES NEEDED: leave them on. 4 TYRES NOT WORTH IT, in "
+        "yellow: the pit menu changes them, take them off it. SET 4, NEW TYRES "
+        "LIKELY PAY OFF, in yellow: put them on it. It goes by how worn yours are, "
+        "how fast they go and the laps still to come, after three laps. In a race of "
+        "45 minutes a change never pays; with about an hour and a half to go it can. "
+        "When it is too close, wet, or one tyre is much worse than the rest, "
+        "it says nothing. It looks at time only, and was measured for Hypercar, "
+        "LMP2 and GT3.")
     pdf.para(
         "New tyres are cold, and in Le Mans Ultimate that is counted too: 5 s "
         "for four, 3.3 s in a Hypercar, half for one or two, most of it on the "

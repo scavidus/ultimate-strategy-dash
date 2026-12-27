@@ -167,6 +167,9 @@ class Snapshot:
     # Tyres the pit menu is set to change at the next stop, 0-4. None when the
     # menu could not be read; no tyres are planned then.
     pit_menu_tyres: Optional[int] = None
+    # The tread left on your tyres, front left to rear right, 1.0 is new. None
+    # when the game does not say (RaceRoom: not read, what it costs is not known).
+    tyres_left: Optional[tuple[float, float, float, float]] = None
     # The race obliges everybody to stop once (RaceRoom's pit window).
     must_stop: bool = False
     # Seconds from now until that window opens and closes; None without one.

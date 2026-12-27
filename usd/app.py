@@ -28,6 +28,7 @@ from .strategy import (SAVE_COST_SHARE, SAVE_WINS_BY, CarTiming, FuelSettings, S
                        GAME_COUNTS, aim_burn, save_base, save_step)
 from .tracks import (COLD_OUT_LAP, PIT_LANE_LENGTH_M, class_lane, cold_tyres,
                      lmu_stop_loss, match_track, net_lane_loss)
+from .tyres import CLASSES, TyreWatch
 from .weather import SHOWER, pace_ahead
 
 # How to drive a stint, from free to strict: `_steady_calls`.
@@ -68,6 +69,8 @@ class Readout:
     tyre_text: str = ""
     tyre_count: int = 0
     tyres_from: str = "unread"
+    # Whether four new ones win their time back: "keep", "new", "" (`tyres.py`).
+    tyre_advice: str = ""
     # The tyres an obligatory stop has to change, when the menu has fewer on.
     tyres_short: int = 0
     # Those an obligatory stop still has to change, and how it stands: "todo",
@@ -444,6 +447,7 @@ class Engine:
         self._covering = False
         self._first_lap_pace = False    # nothing but opening laps to go by
         self._damage = DamageWatch()
+        self._tyres = TyreWatch()
         self._damage_sky = False
         self._result: Optional[list] = None     # `_race_result`: None until asked for
         # The flag's lap and the pit lap on screen, as race laps; 0 for none.
@@ -680,6 +684,7 @@ class Engine:
             self._watch_the_car(snap)
             self.estimator.update(snap)
             self._watch_the_damage(snap)
+            self._watch_the_tyres(snap)
             self._last_snapshot = snap
             self._last_read = time.monotonic()
             me = snap.player
@@ -701,6 +706,26 @@ class Engine:
         used = self.estimator.energy if snap.has_energy else self.estimator.tank
         self._damage.update(me.laps_completed, me.last_lap_time or 0.0, me.in_pits,
                             snap.repair_seconds, used.last_burn)
+
+    def _watch_the_tyres(self, snap: Snapshot) -> None:
+        me, was = snap.player, self._last_snapshot
+        if was is not None and (snap.session_elapsed + NEW_SESSION_REWIND
+                                < was.session_elapsed):
+            self._tyres.start_over()
+        if me is not None:
+            self._tyres.update(me.laps_completed, snap.tyres_left, me.in_pits,
+                               self.estimator.sky.wet or (snap.raining or 0.0) > 0.0)
+
+    def _tyre_advice(self, plan, est: Estimate) -> str:
+        """New tyres at the next stop or not, by what they win to the flag."""
+        g, name = getattr(plan, "strategy", None), self._my_class()
+        if g is None or not g.stops_left or not any(
+                c in name.lower() for c in CLASSES):
+            return ""
+        return self._tyres.call(
+            g.stop_laps, plan.laps_to_flag, est.my_pace or 0.0,
+            self.tyre_time_for(4)[0] + cold_tyres(name), "hyper" in name.lower(),
+            est.my_fraction)
 
     # Seconds without a reading after which the numbers on screen are taken
     # away: a fill worked out before the game went quiet still looks live.
@@ -2164,6 +2189,7 @@ class Engine:
             pays = repair_pays(plan, hurt, lane.seconds)
             verdict = self._damage.judge(pays, extra_stop=not (g and g.stops_left))
             loss = self._damage.loss
+        advice = "" if timed or est.in_pits else self._tyre_advice(plan, est)
         if hot:
             # First: the one warning there is still time to do something about.
             warnings.insert(0, hot)
@@ -2175,6 +2201,7 @@ class Engine:
             pit_lane_text=lane.text, pit_lane_known=lane.known,
             normal_burn=settings.normal_per_lap, normal_from=self.normal_from,
             repair_pays=pays, repair_verdict=verdict, damage_loss=loss,
+            tyre_advice=advice,
         )
 
     def close(self) -> None:

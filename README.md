@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.24.0.** What changed in each version:
+**Version 8.25.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -169,7 +169,7 @@ The window is laid out for a glance on a straight, top to bottom:
    to fill to `IF YOU STOP NOW`, or with no stop left the laps of VE or fuel
    in the car (green with a lap to spare at the flag, yellow with less, red
    up to a lap short); the tyres at the stop (**`+13s` `4 TYRES`** or **`NO`
-   `TYRE CHANGE`**); and the damage repair (**`+30s` `REPAIR IF 1.2s A LAP
+   `TYRE CHANGE`**, and whether new ones pay, see [Tyres](#tyres)); and the damage repair (**`+30s` `REPAIR IF 1.2s A LAP
    SLOWER`** or **`NO` `DAMAGE`**). Tyres are read from the game's pit menu; the repair only in Le
    Mans Ultimate, as RaceRoom does not give its time. With no stop
    left the first is what is **in the tank** and the third what will be left
@@ -397,7 +397,7 @@ burn: yours if you have driven them, else worked out from the cars that have. On
 a drying track the rest of the race is planned dry, so a fill made then is enough
 for dry laps. In a race that has been dry for the most part, rain is planned to
 last half an hour. A wet track usually gets quicker, so an extra lap is more often
-possible there than in the dry. When to change tyres is up to you.
+possible there than in the dry. When to change to wet tyres or back is up to you.
 
 **RaceRoom** does not say how wet it is, so nothing changes by itself there.
 
@@ -806,6 +806,29 @@ read, never changed. When it cannot be read — the shared memory source alone,
 or a game build that names its rows differently — the tile says
 `TYRES > NOT READ` and no tyres are planned: a stop planned too short only
 ever makes the app ask for more fuel, never less.
+
+**Whether four new tyres pay off** at the next stop is in the same tile, in Le Mans
+Ultimate, once you have driven three laps:
+
+| The tile | What it means |
+|---|---|
+| `NO` `NEW TYRES NEEDED` | Leave them on: a change would not win its time back |
+| `+13s` `4 TYRES NOT WORTH IT` (yellow) | The pit menu changes them, but that costs more than it wins. Take them off the menu |
+| `SET 4` `NEW TYRES LIKELY PAY OFF` (yellow) | The pit menu leaves them on. Four new ones probably win back more than they cost |
+| `+13s` `4 TYRES LIKELY PAY OFF` | The pit menu changes them, and that is probably right |
+| `NO` `TYRE CHANGE` or `+13s` `4 TYRES` | Too close to say, or not known |
+
+It goes by how worn your tyres are, how fast they go, the laps and stops still to
+come and what a change costs: the 13 s, and 5 s for cold tyres. What worn tyres cost a lap
+was measured in 181 stored races: about 0.3 to 0.5 s once a fifth to a half of the
+tread is gone. So in a race of 45 minutes the answer is always to leave them on;
+with about an hour and a half to go it can be worth it. At 2,113 last stops where the
+dash would have said leave them on, the drivers who changed lost 12 to 15 s by it.
+
+It only looks at time. It says nothing for a set that would be worn out (75% gone)
+before the stop after, when one tyre is much more worn than the rest, in the wet and
+after it until other tyres are on, with one or two tyres in the menu, in RaceRoom, and
+in classes other than Hypercar, LMP2 and GT3, where it was not measured.
 
 - The stop is then charged the fuelling plus the tyre change: for one or two
   tyres `tyre_change_time_two` (5 s; 15 s in RaceRoom), and for three or four

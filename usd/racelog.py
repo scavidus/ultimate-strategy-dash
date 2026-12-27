@@ -189,6 +189,10 @@ class RaceLog:
             out["repair_pays"] = [_r(x, 2) if x is not None and x < 1e6 else None
                                   for x in (r.repair_pays, r.damage_loss)]
             out["repair_verdict"] = r.repair_verdict
+            # New tyres: the tread left, and what was said of changing them.
+            out["tyres_left"] = ([round(x, 3) for x in snap.tyres_left]
+                                 if snap.tyres_left else None)
+            out["tyre_advice"] = r.tyre_advice
             # What the game expects a lap to use: how good is that, per track?
             out["expected"] = [_r(snap.expected_energy, 3), _r(snap.expected_fuel, 3)]
         p = r.plan

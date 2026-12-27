@@ -35,7 +35,7 @@ from .render import (Goal, advice, burn_to_spare,
                      goal_view, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
-                     repair_tile, risk_label, stint_words, to_run_text,
+                     repair_tile, risk_label, stint_words, to_run_text, tyre_tile,
                      with_laps, wrap_width)
 
 # The size the layout was drawn at. Every font, gap and fixed dimension in
@@ -1609,20 +1609,10 @@ class Overlay(tk.Tk):
             self._set_tile(self.tile_tyres, str(r.tyres_owed),
                            "TYRES SET" if call == "set" else "TYRES OBLIGATORY",
                            TYRE_CALL[call])
-        elif getattr(r, "tyres_from", "unread") != "menu":
-            self._set_tile(self.tile_tyres, "--", "TYRES  >  NOT READ", DIM)
-        elif r.tyres:
-            count = getattr(r, "tyre_count", 4)
-            n = count if 0 < count < 4 else 4
-            # The seconds only ("+13s"); measured or config is in the console.
-            what = "TYRE" if n == 1 else "TYRES"
-            if r.tyre_text:
-                self._set_tile(self.tile_tyres, f"+{r.tyre_text.split(' ')[0]}",
-                               f"{n} {what}", FG)
-            else:
-                self._set_tile(self.tile_tyres, str(n), what, FG)
         else:
-            self._set_tile(self.tile_tyres, "NO", "TYRE CHANGE", DIM)
+            value, caption, tone = tyre_tile(r)
+            self._set_tile(self.tile_tyres, value, caption,
+                           {"do": WARN, "on": FG}.get(tone, DIM))
 
     def _pill(self, label, text: str, colour: str) -> None:
         label.config(text=text, fg=ON_COLOUR if text else colour,

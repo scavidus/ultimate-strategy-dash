@@ -189,6 +189,20 @@ def parse_expected_usage(data: Any) -> tuple[float, float]:
     return read("virtualEnergyFractionPerLap", 100.0), read("fuelConsumption", 1.0)
 
 
+def parse_tyres_left(data: Any) -> Optional[tuple]:
+    """The tread left per tyre, FL FR RL RR, 1.0 is new; None if not served.
+
+    `wearables.tires` on the page the expected use comes from.
+    """
+    worn = data.get("wearables") if isinstance(data, dict) else None
+    row = worn.get("tires") if isinstance(worn, dict) else None
+    if not isinstance(row, list) or len(row) != 4 or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            and 0.0 <= v <= 1.0 for v in row) or not any(row):
+        return None
+    return tuple(float(v) for v in row)
+
+
 # Key names the ratio has appeared under.
 FUEL_RATIO_KEYS = [
     "fuelRatio", "fuel_ratio", "FUEL RATIO", "fuelratio",
@@ -509,6 +523,8 @@ class LmuRestSource(TelemetrySource):
         self._ratio_at = 0.0
         self._ratio_backoff = 5.0
         self.pit_menu_tyres: Optional[int] = None
+        self.tyres_left: Optional[tuple] = None
+        self._tyres_left_at = -1e9
         self._menu_at = -1e9
         self._menu_ok_at = -1e9
         self._menu_backoff = 3.0
@@ -763,17 +779,22 @@ class LmuRestSource(TelemetrySource):
         self._side.join(self.SIDE_WAIT)
 
     def refresh_usage(self, now: float) -> tuple[float, float]:
-        """What the game expects a lap to use, asked every 10 s. A page that
-        does not answer leaves the last figure; one without it clears it."""
+        """What the game expects a lap to use, and the tread left, asked every
+        10 s. A page that does not answer leaves the last figure (the tread for
+        a minute only: it goes on); one without it clears it."""
         if now - self._usage_at < 10.0:
             return self.expected_usage
         self._usage_at = now
         try:
-            self.expected_usage = parse_expected_usage(self.get(USAGE_PATH))
+            page = self.get(USAGE_PATH)
+            self.expected_usage = parse_expected_usage(page)
+            self.tyres_left, self._tyres_left_at = parse_tyres_left(page), now
         except urllib.error.HTTPError as exc:
             exc.close()
         except Exception:
             pass
+        if now - self._tyres_left_at > 60.0:
+            self.tyres_left = None
         return self.expected_usage
 
     def refresh_pit_menu(self, now: float, in_pits: bool = False) -> Optional[int]:
@@ -1010,6 +1031,7 @@ class LmuRestSource(TelemetrySource):
             fuel_is_reported=fuel_reported,
             fuel_ratio=ratio,
             pit_menu_tyres=menu_tyres,
+            tyres_left=self.tyres_left,
             repair_seconds=repair,
             repair_choice=self.repair_choice,
             expected_energy=self.expected_usage[0],

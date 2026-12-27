@@ -10,6 +10,19 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.25.0 — 2026-12-27
+
+- **The tyre tile says whether new tyres pay off** (Le Mans Ultimate). NO NEW TYRES
+  NEEDED: leave them on. 4 TYRES NOT WORTH IT, in yellow: take them off the pit menu.
+  SET 4, NEW TYRES LIKELY PAY OFF, in yellow: put them on it. When it is too close to
+  say, the tile is as it was.
+- It goes by how worn your tyres are, how fast they go, and the laps and stops still to
+  come. What worn tyres cost a lap was measured in 181 stored races. In a race of 45
+  minutes a change does not pay; with about an hour and a half to go it can.
+- It says nothing in the wet, when one tyre is much more worn than the rest, in
+  RaceRoom, or in classes other than Hypercar, LMP2 and GT3.
+- The race log now also has how worn your tyres are.
+
 ## 8.24.0 — 2026-12-27
 
 - **A report after the race.** Double-click `report.bat` for one page about your last race: what

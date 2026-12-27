@@ -723,6 +723,32 @@ def repair_tile(snap, pays: Optional[float] = None,
     return "NO", "DAMAGE", False
 
 
+def tyre_tile(r) -> tuple[str, str, str]:
+    """The tyre tile without a stop that is obliged: (value, caption, tone).
+
+    What the pit menu does, and whether that pays (`tyres.judge`): nothing said
+    when it is close, not known, or only some tyres are on. tone "do" is for you
+    to change the menu, "on" adds time to the stop, "" neither.
+    """
+    if getattr(r, "tyres_from", "unread") != "menu":
+        return "--", "TYRES  >  NOT READ", ""
+    advice = "" if r.pit_stop else getattr(r, "tyre_advice", "")
+    if not r.tyres:
+        if advice == "new":
+            return "SET 4", "NEW TYRES LIKELY PAY OFF", "do"
+        return "NO", "NEW TYRES NEEDED" if advice == "keep" else "TYRE CHANGE", ""
+    count = getattr(r, "tyre_count", 4)
+    n = count if 0 < count < 4 else 4
+    what = f"{n} TYRE" if n == 1 else f"{n} TYRES"
+    # The seconds only ("+13s"); measured or config is in the console.
+    value = f"+{r.tyre_text.split(' ')[0]}" if r.tyre_text else str(n)
+    if n == 4 and advice == "keep":
+        return value, "4 TYRES NOT WORTH IT", "do"
+    if n == 4 and advice == "new":
+        return value, "4 TYRES LIKELY PAY OFF", "on"
+    return value, what if r.tyre_text else what.split(" ")[1], "on"
+
+
 def limit_warnings(plan, est) -> list[str]:
     """The warnings about fuel against energy."""
     from .energy import stint_limit
@@ -1439,6 +1465,11 @@ def format_readout(r: Readout, width: int = 66) -> str:
                 out.append(f"          since the hit you are {loss:+.1f}s a lap: "
                            + {"no": "not worth it", "yes": "likely pays off"}.get(
                                r.repair_verdict, "too close to tell"))
+    said = getattr(r, "tyre_advice", "")
+    if said:
+        out.append("  Tyres: " + ("four new ones likely win their time back" if
+                                  said == "new" else
+                                  "new ones do not win their time back"))
     if r.pit_lane_text:
         out.append(f"  Pit lane {r.pit_lane_text}   (lost per stop: "
                    f"{p.pit_loss:.0f}s with the service)")
