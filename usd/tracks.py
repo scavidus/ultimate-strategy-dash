@@ -49,6 +49,8 @@ PIT_LANE_LENGTH_M: dict[str, float] = {
 # Fuji is left out: one race, 35 to 49 s.
 LMU_STOP_LOSS: dict[str, float] = {
     "Circuit de la Sarthe": 30.1,                       # 683 stops
+    # The same pits, without the chicanes. One stop there: 25.9 (30 Dec 2026).
+    "Circuit de la Sarthe Mulsanne": 30.1,
     "Bahrain International Circuit": 28.6,              # 216
     "Autodromo Enzo e Dino Ferrari": 33.5,              # 205
     "Autodromo Nazionale Monza": 29.0,                  # 180

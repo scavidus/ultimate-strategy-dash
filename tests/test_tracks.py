@@ -177,6 +177,10 @@ class TestInTheEngine(unittest.TestCase):
         self.assertAlmostEqual(spa.seconds + spa.crew, 20.7)
         self.assertAlmostEqual(endurance.seconds + endurance.crew, 48.8)
         self.assertTrue(spa.known)
+        # Le Mans without the chicanes has the same pits. By the lane's length it was 41.
+        self.assertEqual(
+            resolve_pit_lane(cfg, "Circuit de la Sarthe Mulsanne", 226.7, 13561.0).seconds,
+            resolve_pit_lane(cfg, "Circuit de la Sarthe").seconds)
         # An LMP2 loses more at the same track.
         self.assertAlmostEqual(resolve_pit_lane(
             cfg, "Circuit de Spa-Francorchamps", car_class="LMP2_ELMS").seconds,

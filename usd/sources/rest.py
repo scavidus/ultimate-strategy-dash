@@ -522,6 +522,7 @@ class LmuRestSource(TelemetrySource):
         self._ratio_path: Optional[str] = None
         self._ratio_at = 0.0
         self._ratio_backoff = 5.0
+        self._ratio_car: Optional[tuple] = None     # (class, car) it is of
         self.pit_menu_tyres: Optional[int] = None
         self.tyres_left: Optional[tuple] = None
         self._tyres_left_at = -1e9
@@ -864,6 +865,20 @@ class LmuRestSource(TelemetrySource):
             self.repair_seconds = damage
         return self.repair_seconds
 
+    def _ratio_of(self, me: Optional[CarSnapshot]) -> None:
+        """Another car: its ratio is asked for at once.
+
+        An LMP2 has none, so the asking slows to once in two minutes. In a GT3
+        straight after one the tank read 0 L for that long (30 Dec 2026).
+        """
+        car = (me.car_class, me.vehicle) if me is not None else None
+        if car is None or car == self._ratio_car:
+            return
+        if self._ratio_car is not None:
+            self.detected_ratio, self._ratio_path = None, None
+            self._ratio_at, self._ratio_backoff = -1e9, 5.0
+        self._ratio_car = car
+
     def refresh_fuel_ratio(self, now: float,
                            in_pits: bool = False) -> Optional[float]:
         """Ask the car what Fuel Ratio it is set to.
@@ -971,6 +986,7 @@ class LmuRestSource(TelemetrySource):
         me = cars[mine] if mine is not None else None
         my_row = rows[mine] if mine is not None else {}
         in_pits = bool(me and me.in_pits)
+        self._ratio_of(me)
         for payload in (session, standings):
             found = as_fuel_ratio(find_deep(payload, FUEL_RATIO_KEYS))
             if found:

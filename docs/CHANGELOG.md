@@ -10,6 +10,14 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.26.2 — 2026-12-30
+
+- Fixed: after changing from an LMP2 to a GT3 with the dash running, the fuel could read 0 L
+  for up to two minutes. The new car's fuel is now read at once.
+- Fixed: Le Mans without the chicanes (Mulsanne) was planned with a pit lane of 41 s, worked
+  out from its length. It now has the time measured for Le Mans: 30 s for a GT3, 34 s for an
+  LMP2, until you have made a stop there yourself.
+
 ## 8.26.1 — 2026-12-30
 
 - Fixed: a trip to the garage in practice could be timed as a pit stop. At Le Mans that made

@@ -361,6 +361,26 @@ class TestFuelRatioFromApi(unittest.TestCase):
         src._ratio_at = 0.0              # let it re-poll
         self.assertAlmostEqual(src.read().fuel_ratio, 0.92)
 
+    def test_another_car_is_asked_for_its_ratio_at_once(self):
+        class Garage(FakeRest):
+            ratio = None
+
+            def get(self, path):
+                if "RepairAndRefuel" in path:
+                    return {"fuelRatio": self.ratio} if self.ratio else {}
+                return super().get(path)
+        # Nothing but the garage page gives a ratio here.
+        src = Garage(session={"currentET": 1.0, "endET": 2000.0})
+        src.open()
+        src.read()
+        # A long run in a car without one: asked every two minutes by now.
+        src._ratio_car, src._ratio_backoff = ("LMP2_ELMS", "another car"), 120.0
+        src.ratio = 0.83
+        self.assertAlmostEqual(src.read().fuel_ratio, 0.83)
+        # And from one GT3 to the next: never the ratio of the car before.
+        src._ratio_car, src.ratio = ("LMGT3", "another car"), None
+        self.assertIsNone(src.read().fuel_ratio)
+
     def test_it_re_reads_far_more_often_while_in_the_pits(self):
         src = FakeRest()
         src.open()
