@@ -1070,6 +1070,14 @@ LANE_LOSS_MIN, LANE_LOSS_MAX = 5.0, 90.0
 SLOW_INLAP_SECONDS = 10.0
 
 
+def far_apart(a: float, b: float, seconds: float, pace: Optional[float]) -> bool:
+    """Whether two places on the lap, as fractions, are further apart than any
+    car drives in that time: put in the garage, not driven to the pits. The
+    short way round, as the lap count and the fraction do not turn as one."""
+    gone = abs(a - b) % 1.0
+    return min(gone, 1.0 - gone) > 3.0 * max(0.0, seconds) / (pace or 60.0) + 0.03
+
+
 @dataclass
 class LaneLossLearner:
     """What the pit lane costs at this track, measured from your own stops.
@@ -1104,9 +1112,17 @@ class LaneLossLearner:
     _last_lap: Optional[int] = None
     _cross: Optional[tuple] = None        # (time, lap) of the last crossing
     _visit: Optional[dict] = None
+    _seen: Optional[tuple] = None         # (time, fraction) of the last frame
 
     def new_session(self) -> None:
-        self._last_lap = self._cross = self._visit = None
+        self._last_lap = self._cross = self._visit = self._seen = None
+
+    def garage(self) -> None:
+        """Not a stop but a trip to the garage. At Le Mans one in practice was
+        timed as a lane of 21 s, for 42, and the race planned with it (30 Dec
+        2026): the game puts you there from anywhere on the lap."""
+        if self._visit is not None and not self._visit["void"]:
+            self._visit["void"] = "the garage, not a stop"
 
     def held(self) -> None:
         """Waiting out a minimum stop on the way out says nothing of the lane."""
@@ -1128,6 +1144,7 @@ class LaneLossLearner:
                 self._visit = None
             self._cross = (at, lap)
         self._last_lap = lap
+        seen, self._seen = self._seen, (t, fraction)
 
         if in_pits:
             if self._visit is None:
@@ -1142,6 +1159,9 @@ class LaneLossLearner:
                                "void": ("no line crossed before the stop"
                                         if self._cross is None else None),
                                "entry": (t, lap, fraction)}
+                if seen is not None and far_apart(seen[1], fraction,
+                                                  t - seen[0], pace):
+                    self.garage()
             v = self._visit
             if v["out"]:
                 # In again before the line: a penalty on the way out, or the
@@ -1465,6 +1485,8 @@ class Estimator:
         self.lane.update(snap.session_elapsed, me.laps_completed,
                          me.lap_fraction(snap.track_length), me.lap_distance,
                          me.in_pits, self._tracker(me.slot_id).pace)
+        if self.service.in_garage:
+            self.lane.garage()
         if snap.min_stop_left is not None:
             self.lane.held()
 

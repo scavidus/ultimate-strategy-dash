@@ -270,6 +270,35 @@ class TestLaneLossLearner(unittest.TestCase):
         self.assertEqual(len(lane.samples), 1)
         self.assertAlmostEqual(lane.samples[0], 25.0, delta=0.6)
 
+    def test_the_garage_is_not_a_lane(self):
+        # Le Mans, 30 Dec 2026: from a sixth of the lap to the garage, out
+        # again, and 21 s of "lane" where it is 42.
+        lane = LaneLossLearner()
+        self.drive(lane, [(0, 16, 1, False, False)])
+        for i in range(56):             # there at once, at the pits' own place
+            lane.update(16.0 + i / 4, 2, 0.007, 95.0, True, self.PACE)
+        self.drive(lane, [(30, 48, 2, True, False), (48, 130, 2, False, False)],
+                   seen_the_line=False)
+        lane.update(130.0, 3, 0.0, 9999.0, False, self.PACE)
+        self.assertEqual(lane.samples, [])
+        self.assertIn("garage", lane.last_attempt["why"])
+        # The stop after it is timed as usual.
+        self.drive(lane, [(130, 215, 3, False, False), (215, 225, 3, True, False),
+                          (225, 255, 3, True, True), (255, 270, 3, True, False),
+                          (270, 285, 3, False, False)], seen_the_line=False)
+        lane.update(285.0, 4, 0.0, 9999.0, False, self.PACE)
+        self.assertEqual(len(lane.samples), 1)
+
+    def test_a_tank_that_jumps_is_the_garage_too(self):
+        # Sent there from the pit entry, the place on the lap says nothing.
+        from usd.energy import ServiceLearner
+        service = ServiceLearner()
+        service.update(10.0, 30.0, False, 1, 900.0, 5.0)
+        service.update(10.5, 0.0, True, 1, 950.0, 5.0)
+        self.assertFalse(service.in_garage)
+        service.update(11.0, 75.0, True, 1, 950.0, 5.0)
+        self.assertTrue(service.in_garage)
+
     def test_started_mid_lap_just_before_a_stop_it_is_not_timed(self):
         # The line crossed in the lane must not be taken for the start of it.
         lane = LaneLossLearner()

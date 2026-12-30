@@ -88,7 +88,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1232 tests. UI tests need a display and skip without one.
+tests/                   1234 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -651,7 +651,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     96 s slow made a 116 s "lane", rejected, nothing learned. Each visit
     leaves `ServiceLearner.last_visit` and `LaneLossLearner.last_attempt`
     (kept + why), written once to the race log as `stop_note`/`lane_note`
-    - never as `lane`, which is the lane in force.
+    - never as `lane`, which is the lane in force. **The garage is no stop**
+    (`LaneLossLearner.garage`, 30 Dec 2026): a place on the lap or a tank that jumps.
+    One in practice at Le Mans was learnt as a lane of 21 s for 42. A stop driven in
+    practice is learnt as in a race.
 
 27. **Wet and dry laps are kept apart** (24 Dec 2026): pace, burn and the normal
     burn (key suffix `|wet`). `turn()` swaps them, the lap it turns on is

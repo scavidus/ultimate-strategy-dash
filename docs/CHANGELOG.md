@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.26.1 — 2026-12-30
+
+- Fixed: a trip to the garage in practice could be timed as a pit stop. At Le Mans that made
+  the pit lane 21 s instead of 42, and the race was planned with it. A stop you drive to
+  yourself in practice is still measured, as in a race.
+
 ## 8.26.0 — 2026-12-30
 
 - **The laps of each stint are on the timeline**, beside PUSH, HOLD or SAVE: what is left of

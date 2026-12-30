@@ -587,6 +587,11 @@ class ServiceLearner:
             self._high = (session_time, level)
             self._hose_gap = dt
 
+    @property
+    def in_garage(self) -> bool:
+        """The tank jumped this visit, as no crew fills it."""
+        return self._teleported
+
     def _left(self, now: float) -> None:
         """Moving again: how long since it was last seen standing."""
         if (self._still_from is not None and self._prev is not None
