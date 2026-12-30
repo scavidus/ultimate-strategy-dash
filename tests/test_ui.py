@@ -392,7 +392,8 @@ class TestOverlayRenders(unittest.TestCase):
         top = app.lbl_goal_lap.winfo_rooty()
         # The lap stands still and the box keeps its width, whatever they say.
         wide = set()
-        for goal in (Goal("pit in", "3.0", "laps", "lap 7", step="+0"),
+        for goal in (Goal("pit in", "3.0", "laps", "lap 7", step="NONE",
+                          step_laps="30.1 laps"),
                      Goal("pit in", "130.0", "laps", "lap 207", step="+4",
                           step_laps="1.0 lap"),
                      Goal("no stop if you save", "30.4", "laps", "27 or 28",

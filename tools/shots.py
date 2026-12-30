@@ -228,6 +228,7 @@ def shoot(name: str, r) -> str:
     if not start:
         if r.pit_stop and r.plan is not None:
             r.plan = r.plan.made_now()      # as the engine does on pit entry
+            r.estimate.in_pits = True
         r.tyres_from = "menu"
         if r.snapshot is None:
             r.snapshot = Snapshot(repair_seconds=0.0, repair_choice="clean")

@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.25.0.** What changed in each version:
+**Version 8.26.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -218,6 +218,9 @@ your place.
     could cost a stop.
   - **`SAVE`** (blue): save fuel, to the burn under the goal.
 
+  Beside the word stand the laps: what is left of this stint, to a tenth
+  (`PUSH 7.6`), and all of the next (`PUSH 11`).
+
   It is about fuel only, not tyres or traffic. The next stint's word is a
   forecast. A stricter word shows at once, an easier one after a minute.
 - **The lap to pit on already holds the saving.** The dash never asks for a
@@ -230,7 +233,8 @@ your place.
   says so at once when up to 5% less burn spares the stop.
 - **In Le Mans Ultimate it also says what to set as Save Target** on the
   car's fuel page: **`SAVE TARGET +1`** in a box in the big panel, with the laps that
-  page then shows (`12.9 LAPS`), for the fuel-saving lights. It is always there; `+0` means the fuel page gets you there without one.
+  page then shows (`12.9 LAPS`), for the fuel-saving lights. It is always there; `NONE`, as on the
+  car's own page, means the fuel page gets you there without one.
   **A sound tells you when it changes**: two rising tones for a higher step, two falling
   ones for a lower. The new step has to stand for 2 seconds first. `save_target_volume`
   sets how loud, 0 is off; it plays on the Windows default sound device.
@@ -309,7 +313,7 @@ your place.
 - **The fill** — `THEN FILL TO` (RaceRoom: `THEN ADD`) is for the stop in the goal, made on that lap,
   so it does not change because the window has opened. With more than one stop
   to go the next is a full tank, and the line under it gives the last one:
-  `LAST STOP: 62 ON LAP 70`. Too far out to call the lap count it is tagged
+  `LAST STOP: 62% ON LAP 70`. Too far out to call the lap count it is tagged
   `ESTIMATE`. What to take if you came in right now is the second tile:
   `(SAFE)` means it covers an extra lap too.
 

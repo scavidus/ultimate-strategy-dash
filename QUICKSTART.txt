@@ -168,7 +168,8 @@ on: it cannot watch the game from another machine.
    if you stop now / tyres / damage); and the bar.
 
    PUSH: no need to save. HOLD: fine as you drive now, but pushing harder
-   could cost a stop. SAVE: save fuel, to the burn under the goal.
+   could cost a stop. SAVE: save fuel, to the burn under the goal. The
+   number beside it is the laps left in this stint, or all of the next.
 
    The lap it names may take some fuel saving: it is then blue, with the
    burn to stay under.

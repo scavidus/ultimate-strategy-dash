@@ -24,7 +24,7 @@ class TestTheChime(unittest.TestCase):
                 self.chime.see(step, lap, start + 5 * n + i / 2)
 
     def test_up_and_down_each_once(self):
-        self.run_steps("+2", "+3", "+0")
+        self.run_steps("+2", "+3", "NONE")
         self.assertEqual(self.played, [self.up, self.down])
 
     def test_the_first_is_no_change(self):
@@ -39,12 +39,12 @@ class TestTheChime(unittest.TestCase):
     def test_a_change_over_the_pits_is_heard_afterwards(self):
         self.run_steps("+2", "", "+2")
         self.assertEqual(self.played, [])
-        self.run_steps("", "+0", start=20.0)
+        self.run_steps("", "NONE", start=20.0)
         self.assertEqual(self.played, [self.down])
 
     def test_another_race_starts_afresh(self):
         self.run_steps("+3", lap=30)
-        self.run_steps("+0", lap=0, start=10.0)
+        self.run_steps("NONE", lap=0, start=10.0)
         self.assertEqual(self.played, [])
 
     def test_volume(self):

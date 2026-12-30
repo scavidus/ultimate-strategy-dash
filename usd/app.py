@@ -1511,6 +1511,10 @@ class Engine:
         done = kw["me"].laps_done
         if now < self._plan_at or done < self._plan_laps:
             self._flag_lap = self._pit_lap = 0
+            # Another session. In the garage after practice the tank read empty:
+            # that SAVE stood on the race's grid, where the clock stands still
+            # and no minute ever passes (30 Dec 2026).
+            self._calls, self._easier_since = (None, None), [None, None]
         self._plan_at, self._plan_laps = now, done
         kw.update(now=now, keep_room=keep_room,
                   keep_stop=max(0, self._pit_lap - done))

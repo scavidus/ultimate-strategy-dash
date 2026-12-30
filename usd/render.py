@@ -209,6 +209,23 @@ def stint_words(plan, est) -> tuple:
     return "save" if burn_too_high(plan, est) else now, then
 
 
+def stint_laps(plan, est) -> tuple:
+    """The laps beside those words (the owner, 30 Dec 2026): what is left of
+    this stint, to a tenth and as the goal has it, and all of the next, whole."""
+    g = plan.strategy
+    if g is None:
+        return "", ""
+    ends = list(g.stop_laps) + [g.flag_laps]
+    if not g.stop_laps:
+        now = laps_likely_text(plan)
+    else:
+        now = f"{max(0.0, ends[0] - est.my_fraction):.1f}"
+    if getattr(est, "in_pits", False):
+        now = ""                        # this one is over
+    then = ends[1] - ends[0] if len(ends) > 1 else 0
+    return now, str(then) if then > 0 else ""
+
+
 def save_gain(g) -> str:
     """What the save being followed wins: "saves a stop, 30 s"."""
     if not g.following_save or not g.options:
@@ -246,7 +263,9 @@ def goal_view(plan, est, box: Optional[str] = None, seconds: float = 0.0,
             # Whatever goes, never our own burn: the game's step keeps nothing.
             parts.pop(next(i for i in range(len(parts) - 1, -1, -1) if i == 0
                            or not parts[i].startswith(("stay under", "burn ", "aim for"))))
-        goal = replace(goal, note="  -  ".join(parts), step=f"+{step}",
+        goal = replace(goal, note="  -  ".join(parts),
+                       # NONE, as the game has it (the owner, 30 Dec 2026).
+                       step=f"+{step}" if step else "NONE",
                        step_laps=f"{left} {laps_word(left)}" if step and laps else "")
     return goal
 
@@ -479,7 +498,8 @@ def _fill_to_view(plan, est, tip, in_pits, split_threshold):
         return Fill("then fill to", "", plan.fill_to, "safe",
                     note="last stop: " + (
                         "" if getattr(est, "menu_adds", False) else
-                        f"{fill_percent(last.fill_to)} on ")
+                        f"{fill_percent(last.fill_to)}"
+                        f"{' L' if est.limit_unit == 'L' else '%'} on ")
                     + f"lap {lap_number(est, last.crossing)}"
                     ), (g.stop_laps or (plan.laps_before_stop,))[0]
     note = _fill_note(last.fill_to, est)

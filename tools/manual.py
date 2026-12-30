@@ -367,7 +367,7 @@ def reading_it(pdf: Pdf) -> None:
     pdf.para(
         "It is worked out for the stop on the lap in the goal, so an open pit "
         "window does not move it. With more than one stop to go the next is a "
-        "full tank, and the line under it gives the last: LAST STOP: 62 ON LAP "
+        "full tank, and the line under it gives the last: LAST STOP: 62% ON LAP "
         "70. While the flag is too far off to call it is tagged ESTIMATE. "
         "What to take if you came in this lap is the second tile. In the pits, "
         "the plan made on the way in is held until you leave.")
@@ -401,7 +401,8 @@ def reading_it(pdf: Pdf) -> None:
                "PUSH - no need to save, even at your hardest five laps plus "
                "4%. HOLD - the plan holds at the burn you are on, but pushing "
                "harder could cost a stop. SAVE - save fuel, to the burn under "
-               "the goal. It is about fuel only, not tyres or traffic, and "
+               "the goal. The number beside it is the laps left in this stint, "
+               "to a tenth, and all the laps of the next. It is about fuel only, not tyres or traffic, and "
                "the next stint's word is a forecast.")
     pdf.bullet("The lap already holds the saving. The dash never asks for a "
                "number of laps to save. It plans a save only when that takes "
@@ -416,7 +417,7 @@ def reading_it(pdf: Pdf) -> None:
                "more, and leave no more than three stops: further from the "
                "flag, just drive.")
     pdf.bullet("In Le Mans Ultimate it also says what to set as Save Target on "
-               "the car's fuel page: SAVE TARGET +1 in a box in the big panel, with the laps that page then shows (+0: it gets you there without one), for the "
+               "the car's fuel page: SAVE TARGET +1 in a box in the big panel, with the laps that page then shows (NONE: it gets you there without one), for the "
                "fuel-saving lights. The game's step gets you there with an "
                "empty tank, the dash's figure keeps 1 L or 1% VE: stay a "
                "little on the saving side of the lights. Is the usage on the "

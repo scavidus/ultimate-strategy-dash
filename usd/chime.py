@@ -71,14 +71,14 @@ class StepChime:
         self._laps = 0
 
     def see(self, step: str, laps: int, now: float) -> None:
-        """`step` as shown ("+3", "" with none), `laps` driven, `now` in s."""
+        """`step` as shown ("+3", "NONE", "" where there is none to set), `laps` driven, `now` in s."""
         if laps < self._laps:
             self.known = self._new = None       # another race
         self._laps = laps
         if not step:
             self._new = None                    # in the pits: the last one stands
             return
-        value = int(step)
+        value = 0 if step == "NONE" else int(step)
         if self.known is None:
             self.known = value                  # the first is no change
         if value == self.known:

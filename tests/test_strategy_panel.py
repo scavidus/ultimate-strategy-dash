@@ -589,7 +589,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         self.show(fastest(96.0, 7100.0),
                   estimate(laps_done=4, burn_ratio=0.97, menu_ratio=0.99))
         self.app.update()
-        self.assertEqual(self.stints()[0], "SAVE")
+        self.assertRegex(self.stints()[0], r"^SAVE \d+\.\d$")
         self.assertRegex(self.app.lbl_goal_note.cget("text"),
                          r"OR LESS  -  SAVES A STOP, \d+ S$")
 
@@ -599,7 +599,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         p.strategy.calls = ("push", "push")
         self.show(p, replace(estimate(laps_done=2), energy_last_lap=limit * 0.9))
         self.app.update()
-        self.assertEqual(self.stints(), ["PUSH", "PUSH"])
+        self.assertEqual([w.split()[0] for w in self.stints()], ["PUSH", "PUSH"])
         self.assertNotIn("OR LESS", self.app.lbl_goal_note.cget("text"))
         self.show(p, replace(estimate(laps_done=2), energy_last_lap=limit * 0.99))
         self.assertIn("OR LESS", self.app.lbl_goal_note.cget("text"))
@@ -682,7 +682,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
                 self.assertLessEqual(w.winfo_reqheight(), w.winfo_height(), goal)
         for fill in (Fill("then fill to", "safe", 88.0, "safe", "risky", 88.0, "88 L"),
                      Fill("then fill to", "", 100.0,
-                          note="last stop: 100 on lap 888"),
+                          note="last stop: 100% on lap 888"),
                      Fill("need to finish", "", 100.0, "safe",
                           "if", 100.0, "100 L",
                           laps="28.8 LAPS", risky_laps="29.8 LAPS"),
@@ -849,7 +849,7 @@ class TestTheWindowShowsIt(unittest.TestCase):
         app = self.show(p)
         last = p.strategy.last_stop
         self.assertEqual(app.lbl_add.cget("text"), "100")
-        self.assertIn(f"LAST STOP: {fill_percent(last.fill_to)} "
+        self.assertIn(f"LAST STOP: {fill_percent(last.fill_to)}% "
                       f"ON LAP {20 + last.crossing}", app.lbl_fill_note.cget("text"))
         self.assertIn("THEN 1 MORE STOP", app.lbl_goal_note.cget("text"))
 
@@ -2143,6 +2143,41 @@ class TestHowToDriveTheStint(unittest.TestCase):
         self.assertEqual(eng._steady_calls(40.0, push)[0], "hold")
         self.assertEqual(eng._steady_calls(80.0, push)[0], "hold")
         self.assertEqual(eng._steady_calls(101.0, push)[0], "push")
+
+
+    def test_another_session_starts_the_words_afresh(self):
+        """SAVE from the garage, on an empty tank after practice, stood on the
+        race's grid: its minute never passed there (30 Dec 2026)."""
+        eng = Engine(Config(source="sim", log_races=False))
+        self.addCleanup(eng.close)
+        kw = dict(leader=CarTiming(0.3, 97.55, 1, 30.0), time_remaining=5400.0,
+                  fuel_now=100.0, settings=SETTINGS, max_save_laps=3.0)
+        me = CarTiming(0.0, 107.5)
+        eng._plan_at, eng._calls = 5406.8, ("push", "save")
+        p = eng._steady_plan(now=0.2, keep_room=0.0, me=me, **kw)
+        self.assertNotIn("save", p.strategy.calls)
+
+    def test_the_laps_beside_the_words(self):
+        """This stint to a tenth, as the goal; the next one whole."""
+        from usd.render import goal_view, stint_laps
+        p = plan(36.7, 6400.0, frac=0.5)
+        e = estimate(laps_done=19)
+        e = replace(e, my_fraction=0.5)
+        g = p.strategy
+        self.assertEqual(stint_laps(p, e), (
+            goal_view(p, e).number, str(g.stop_laps[1] - g.stop_laps[0])))
+        self.assertEqual(stint_laps(p, replace(e, in_pits=True))[0], "")
+        # The last stint: to the flag, and nothing after it.
+        p = plan(62.5, 900.0)
+        self.assertEqual(stint_laps(p, e), (goal_view(p, e).number, ""))
+
+    def test_the_last_stops_fill_has_its_unit(self):
+        from usd.render import fill_view
+        p = plan(36.7, 6400.0, frac=0.5)
+        tip = SimpleNamespace(to_finish=False, take=None, level="ok", split=False)
+        for unit, said in (("L", " L on lap"), ("%VE", "% on lap")):
+            e = replace(estimate(laps_done=19), limit_unit=unit)
+            self.assertIn(said, fill_view(p, e, tip).note)
 
 
 class TestUsingUpWhatIsLeft(unittest.TestCase):

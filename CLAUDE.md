@@ -88,7 +88,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1229 tests. UI tests need a display and skip without one.
+tests/                   1232 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -287,8 +287,8 @@ These were each arrived at the hard way. Do not relax them without asking.
    the laps after the first lap the stop can be made on (from the planned one it read 30 s).
    **New tyres or not** (`usd/tyres.py`, 27 Dec 2026, asked for by the owner): in the tyre
    tile, `render.tyre_tile`. Wear is `wearables.tires` (tread LEFT, 1.0 new, FL FR RL RR)
-   on the `TireManagement` page, from two published programs, NOT seen live yet: check
-   `tyres_left` in the first race log. It advises only: the plan goes by the pit menu.
+   on the `TireManagement` page, from two published programs; seen live 30 Dec 2026 (an
+   LMP2 at Le Mans: 0.957 to 0.913 over five laps front left). It advises only: the plan goes by the pit menu.
    KEEP needs every curve against a change, NEW every curve for one; silence is meant.
    KEEP was tested on 2,113 last stops, NEW could not be: do not drop the LIKELY.
    **Then which side of it you are on** (`usd/damage.py`, asked for the same day): own
@@ -675,7 +675,10 @@ These were each arrived at the hard way. Do not relax them without asking.
     PUSH only when the plan holds at `_hard_burn` (rule 31). Beside the stop's
     lap when a stint is too short on the line. On PUSH the burn limit is left
     out until within 2% of it: it read as being asked to save. HOLD was added to the
-    two words asked for, and kept by the owner.
+    two words asked for, and kept by the owner. The stint's laps stand beside the word
+    (the owner, 30 Dec 2026; `stint_laps`): this one's to go, to a tenth, the next one's
+    whole. The words start afresh in another session: the minute is of the session
+    clock, which stands still on the grid, and a SAVE from the garage stood there.
 33. **Last stint: the burn shown leaves the reserve (1 L or 1 %VE), once the lap count is certain;
     until then after every lap that could still come, one more at the least** (the owner,
     24 Dec 2026: at most 1% at the line; 26 Dec: 1 L or 1 %VE). `aim_burn`, mode "aim".
@@ -743,8 +746,8 @@ These were each arrived at the hard way. Do not relax them without asking.
     ends, or each lap saved would take a step off.
     **It is always up, as SAVE TARGET in a box of its own** (the owner, 26 Dec 2026: `StepBox`,
     bottom right in the goal panel, the lap number over it in the middle cell, and the box of one width:
-    neither may move; the burn gauge, the lap and the box are one column, `_goal_column`): +0
-    only where the page's own count reaches the lap needed. "Nothing to save for" is not
+    neither may move; the burn gauge, the lap and the box are one column, `_goal_column`): +0, shown
+    as NONE like the game's page (the owner, 30 Dec 2026), only where the page's own count reaches the lap needed. "Nothing to save for" is not
     enough: laps saved already are not on the page, and +0 there aimed two laps short. None (not shown) where the game has none to set. It stands
     through the opening lap's count, and a break under `STEP_KEPT` restarts no count.
     **A dash restarted in mid-race goes on where it was** (`RACE_STATE`, `race.json`, by

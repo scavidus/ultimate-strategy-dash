@@ -107,7 +107,7 @@ class TestOnTheDash(unittest.TestCase):
         self.assertEqual(goal.step, "+1")
         self.assertTrue(goal.note.startswith(f"stay under {target:.2f} %"), goal.note)
         p.strategy.save_step = 0        # always there where the game has it
-        self.assertEqual(goal_view(p, e).step, "+0")
+        self.assertEqual(goal_view(p, e).step, "NONE")
         p.strategy.save_step = None
         self.assertEqual(goal_view(p, e).step, "")
         # Too long for the line: anything goes before our own burn.

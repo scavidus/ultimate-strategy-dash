@@ -10,6 +10,17 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.26.0 — 2026-12-30
+
+- **The laps of each stint are on the timeline**, beside PUSH, HOLD or SAVE: what is left of
+  this stint, to a tenth (PUSH 7.6), and all of the next one (PUSH 11).
+- **SAVE TARGET says NONE** instead of +0, as the car's own fuel page does.
+- The fill for the last stop has its unit: LAST STOP: 34 L ON LAP 22, or 62% for a car on
+  virtual energy.
+- Fixed: SAVE could stand at the second stint on the grid while the plan asked for no
+  saving. It came from the garage, where the tank had read empty after practice, and it
+  stayed until the race had run for a minute.
+
 ## 8.25.0 — 2026-12-27
 
 - **The tyre tile says whether new tyres pay off** (Le Mans Ultimate). NO NEW TYRES

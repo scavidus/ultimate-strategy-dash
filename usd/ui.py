@@ -32,7 +32,7 @@ from .render import (Goal, advice, burn_to_spare,
                      extra_lap_aboard, extra_lap_shown, fill_percent,
                      fill_beside, fill_unit, fill_view, fuel_laps_text,
                      finish_view, start_lines, to_add,
-                     goal_view, stop_now_is_safe,
+                     goal_view, stint_laps, stop_now_is_safe,
                      lap_number, laps_likely_text, laps_text, limit_name,
                      flag_laps_text, odds_position, one_less_likely, ratio_advice,
                      repair_tile, risk_label, stint_words, to_run_text, tyre_tile,
@@ -619,7 +619,7 @@ class StepBox(Canvas):
         laps = caps(laps)
         x = (width - number.measure(step) - (self._between + small.measure(laps)
                                              if laps else 0)) / 2
-        write(x, self._lines[1], step, number, FG if step == "+0" else STRAT)
+        write(x, self._lines[1], step, number, FG if step == "NONE" else STRAT)
         write(x + number.measure(step) + self._between, self._lines[1], laps,
               small, FG)
 
@@ -1998,9 +1998,10 @@ class Overlay(tk.Tk):
                       # The window's last lap, in the window's colour.
                       SAFE if window is not None and k == window[1]
                       else colour if is_last else DIM, "stop_lap")
-        self._write_stints(p, e, x0, x1, at, rx, ticks, mid)
-        # A stint too short on the line for its word: beside the stop's lap.
-        words = stint_words(p, e)
+        words, laps = stint_words(p, e), stint_laps(p, e)
+        self._write_stints(words, laps, x0, x1, at, rx, ticks, mid)
+        # A stint too short on the line for its word and laps: beside the
+        # stop's lap.
         missing = [(call, i) for i, (call, tag) in enumerate(
             zip(words, ("stint", "next_stint")))
             if call and not c.find_withtag(tag)]
@@ -2008,7 +2009,7 @@ class Overlay(tk.Tk):
             left = name_at[0] + texts[0] / 2 + int(12 * s)
             rest = [name_at[i] - texts[i] / 2 for i in name_at if i > 0]
             room = min(rest + [flag_x - (word + self.f_mid.measure(flag_text)) / 2])
-            parts = [(("NOW ", "THEN ")[i] + call.upper(), call, i)
+            parts = [(f"{('NOW', 'THEN')[i]} {call.upper()} {laps[i]}".strip(), call, i)
                      for call, i in missing]
             gap = int(12 * s)
             wide = sum(self.f_cap.measure(t) + gap for t, _, _ in parts)
@@ -2019,20 +2020,27 @@ class Overlay(tk.Tk):
                                   fill=STINT_COLOURS[call][i], font=self.f_cap,
                                   tags="next_stint" if i else "stint")
                     left += self.f_cap.measure(text) + gap
+                missing = []
+        if missing:
+            # No room there either: the word alone, if that fits on the line.
+            alone = [None, None]
+            for call, i in missing:
+                alone[i] = call
+            self._write_stints(alone, ("", ""), x0, x1, at, rx, ticks, mid)
 
-    def _write_stints(self, p, e, x0, x1, at, rx, ticks, mid) -> None:
-        """PUSH, HOLD or SAVE in a gap in the line, in the middle of this stint
-        and of the next, which is a forecast and so less bright (the owner,
+    def _write_stints(self, words, laps, x0, x1, at, rx, ticks, mid) -> None:
+        """PUSH, HOLD or SAVE and the stint's laps in a gap in the line,
+        in the middle of this stint and of the next, which is a forecast and so less bright (the owner,
         24 Dec 2026). Left out where the stint is too short on the line."""
         c, s = self.timeline, self.ui_scale
         ends = [x0] + at + [x1]
-        for i, call in enumerate(stint_words(p, e)):
+        for i, call in enumerate(words):
             if call is None or i + 1 >= len(ends):
                 continue
             left = ends[i] + (rx if i else 0)
             right = ends[i + 1] - (0 if i + 1 == len(ends) - 1 or i in ticks
                                    else rx)
-            text = call.upper()
+            text = f"{call.upper()} {laps[i]}".strip()
             half = self.f_pin.measure(text) / 2 + int(8 * s)
             if right - left < 2 * half + int(24 * s):
                 continue
@@ -2055,7 +2063,8 @@ class Overlay(tk.Tk):
                    sum(map(self.f_goal_lap.measure, ("28", "OR", "28"))) + 2 * space,
                    self.f_goal_lap.measure("LAP") + space
                    + self.f_goal_lap.measure("888"),
-                   note.measure("SAVE TARGET"), step.measure("+3")
+                   note.measure("SAVE TARGET"),
+                   max(step.measure("+3"), step.measure("NONE"))
                    + round(0.6 * note.measure("0")) + note.measure("30.1 LAPS"))
 
     def _cell_pad(self) -> int:
