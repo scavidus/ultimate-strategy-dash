@@ -18,6 +18,11 @@ on: it cannot watch the game from another machine.
    on the desktop and in the Start menu. Start it from there: no terminal.
 
 
+   A newer version is offered on the waiting screen when the dash opens.
+   DOWNLOAD fetches the zip with your browser: close the dash and copy what
+   is in it over the dash's folder. Your settings are kept.
+
+
 2. CHECK IT CAN SEE THE GAME  (once)
 ------------------------------------
    Start your game and get into a RACE session - on track, engine running.

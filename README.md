@@ -9,7 +9,7 @@ hold or save** on this stint and the next.
 |---|---|
 | ![Le Mans Ultimate: a level to fill to, in virtual energy](docs/overlay.png) | ![RaceRoom: litres to add](docs/raceroom.png) |
 
-**Version 8.26.3.** What changed in each version:
+**Version 8.27.0.** What changed in each version:
 [docs/CHANGELOG.md](docs/CHANGELOG.md) (also as
 [a PDF](docs/Ultimate-Strategy-Dash-Changelog.pdf) beside the manual). `run.bat --version`
 says which one you are running.
@@ -474,6 +474,14 @@ Run `make-shortcut.bat` again after moving the folder or installing a newer
 Python. If the dash stops on an error it says so in a box, and the details are in
 `%APPDATA%\usd\app.log`.
 
+**A newer version** is offered on the waiting screen when the dash opens:
+`DOWNLOAD` lets your browser fetch the zip, `NOT NOW` leaves it until the next
+time. Close the dash and copy what is in the zip over the dash's folder; your
+settings and what it has learnt are kept elsewhere (`%APPDATA%\usd`). For this
+the dash asks GitHub for one small file, once each time it opens, and sends
+nothing about you or your races. It is the only time it goes online;
+`"check_updates": false` in the settings stops it.
+
 Optionally `build-exe.bat` produces a standalone `dist\UltimateStrategyDash.exe` via
 PyInstaller, so Python is not needed to run it afterwards.
 
@@ -665,6 +673,7 @@ run.bat --write-config
 | `pit_loss_uncertainty` | One sigma on any stop's lane time, seconds, fed into the odds. Default 5.0; 0 trusts the figure exactly |
 | `leader_stops` | The leader's remaining stops. `null` (default) works it out, see [Does the leader have to stop again?](#does-the-leader-have-to-stop-again); a number forces it. `l` sets it live |
 | `leader_pit_loss` | The leader's whole stop, seconds. `null` (default) works it out from the fuel they still need |
+| `check_updates` | Look on GitHub for a newer version when the dash opens, and offer it on the waiting screen. Default `true` |
 | `log_races` / `log_dir` | Write a per-session log of what every plan was built from (default on, `%APPDATA%\usd\logs`) |
 | `learned_file` | Where measured lane and tyre times are kept between races. Default `learned.json` beside the config; written only while `log_races` is on. `race.json` beside it lets a dash restarted in mid-race go on where it was |
 | `confidence` | Extra caution beyond the extra lap, e.g. covering a chance of two. Cannot reduce the count |

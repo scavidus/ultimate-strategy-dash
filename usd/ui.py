@@ -18,10 +18,11 @@ import re
 import sys
 import time
 import tkinter as tk
+import webbrowser
 from tkinter import font as tkfont
 from typing import Optional
 
-from . import __version__
+from . import __version__, update
 from .app import FINISHED, Engine, Readout
 from .chime import StepChime
 from .config import Config
@@ -991,10 +992,53 @@ class Overlay(tk.Tk):
         self.wait_pills = tk.Frame(box, bg=PANEL)
         self.wait_pills.pack(pady=self._pad(10, 0))
         self._wait_missing = None
+        # A newer version, along the bottom. Made before the finish screen, so
+        # that and START WITH lie over it; placed, so it moves nothing.
+        self.offer = tk.Frame(card, bg=PANEL)
+        self.lbl_offer = Label(self.offer, text="", bg=PANEL, fg=FG,
+                               font=self.f_note, justify="center",
+                               wraplength=wrap_width(self.win_w))
+        self.lbl_offer.pack()
+        self.offer_pills = tk.Frame(self.offer, bg=PANEL)
+        self.offer_pills.pack(pady=self._pad(6, 0))
+        self.offer_yes = Pill(self.offer_pills, "download", SAFE, self.f_pill,
+                              under=PANEL, cursor="hand2")
+        self.offer_no = Pill(self.offer_pills, "not now", DIM, self.f_pill,
+                             under=PANEL, cursor="hand2")
+        for pill, act in ((self.offer_yes, self._take_offer),
+                          (self.offer_no, self.offer.place_forget)):
+            pill.pack(side="left", padx=self._pad(9))
+            pill.bind("<Button-1>", lambda e, act=act: act())
+        self._offered = ""
         # The finish screen, over all of it, once the flag has been taken.
         self.finish = tk.Canvas(card, bg=PANEL, highlightthickness=0, bd=0)
         self._finish_view = None
         self.finish.bind("<Configure>", lambda e: self._draw_finish())
+
+    def watch_for_update(self, check) -> None:
+        """Offer what `check` (update.Check) finds, once it has its answer."""
+        if not check.done:
+            self.after(500, lambda: self.watch_for_update(check))
+        elif check.found:
+            self._offer(check.found)
+
+    def _offer(self, version: str) -> None:
+        self._offered = version
+        self.lbl_offer.config(text=f"version {version} is out, "
+                                   f"you have {__version__}")
+        self.offer.place(relx=0.5, rely=1.0, y=-self._pad(16), anchor="s")
+
+    def _take_offer(self) -> None:
+        """The browser downloads it; what is left to do is said here."""
+        try:
+            opened = webbrowser.open(update.download_url(self._offered))
+        except (webbrowser.Error, OSError):
+            opened = False
+        self.lbl_offer.config(
+            text="your browser is downloading it\nclose the dash, then copy "
+                 "what is in the zip over its folder" if opened else
+                 f"no browser opened. get it at github.com/{update.REPO}")
+        self.offer_pills.pack_forget()
 
     def _set_finish(self, view) -> None:
         """Show the finish screen for `view`, or take it away (None)."""
@@ -2361,6 +2405,8 @@ def run_window(cfg: Config, stop_in: int = 1,
 
     app = Overlay(cfg, stop_in=stop_in, config_path=config_path,
                   fullscreen=target is not None and cfg.fullscreen)
+    if cfg.check_updates and not cfg_source_is_sim(cfg):
+        app.watch_for_update(update.Check())
     # What quitting saves is where the window was left windowed, not the
     # corner of the display it was put on.
     cfg.window_x, cfg.window_y = saved_xy if target is not None else (

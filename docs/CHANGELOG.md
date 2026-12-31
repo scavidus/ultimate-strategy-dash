@@ -10,6 +10,14 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.27.0 — 2026-12-31
+
+- New: when the dash opens it looks on GitHub for a newer version. If there is one, the
+  waiting screen says so, with DOWNLOAD and NOT NOW. DOWNLOAD lets your browser fetch the
+  zip; nothing is replaced by itself. It never shows over a race, START WITH or the finish
+  screen, and without internet you notice nothing. `"check_updates": false` in the settings
+  switches it off.
+
 ## 8.26.3 — 2026-12-31
 
 - Fixed: a leader who ran down to 0% on the way to the pits was taken for one that need not

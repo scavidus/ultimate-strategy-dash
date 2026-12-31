@@ -287,6 +287,10 @@ class Config:
     # no title bar.
     fullscreen: bool = True
 
+    # Look on GitHub for a newer version when the window opens, and offer it on
+    # the waiting screen. false = never go online.
+    check_updates: bool = True
+
     # One JSON line every couple of seconds with what each plan was built
     # from, plus a line on entering and leaving the pits. What a surprise at
     # the flag gets diagnosed from. Default folder: %APPDATA%\usd\logs.

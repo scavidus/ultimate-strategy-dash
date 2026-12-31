@@ -84,11 +84,14 @@ usd/damage.py            what damage costs a lap, from your own laps; is the rep
 usd/chime.py             the sound when the Save Target changes (winsound); played from `_tick` only
 usd/ui.py                the tkinter overlay. Thin shell over render.py.
 usd/app.py               Engine: source selection/fallback, readout assembly
+usd/update.py            is there a newer version on GitHub: reads `__version__` on main, once, from `run_window` only.
+                         It offers the zip of tag vX.Y.Z on the waiting screen, so push main and tags TOGETHER.
+                         Never replaces files itself, never over a race, silent when offline
 usd/windowless.py        no terminal under pythonw: prints go to app.log, a crash gets a box
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1236 tests. UI tests need a display and skip without one.
+tests/                   1251 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes

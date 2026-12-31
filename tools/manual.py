@@ -182,6 +182,12 @@ def installing(pdf: Pdf) -> None:
         "no terminal. If the dash stops on an error it says so in a box, and "
         "the details are in app.log, beside the config file.")
     pdf.para(
+        "When it opens, the dash looks on GitHub for a newer version. If there "
+        "is one the waiting screen offers it: DOWNLOAD fetches the zip with "
+        "your browser. Close the dash and copy what is in the zip over its "
+        "folder; your settings are kept. \"check_updates\": false in the "
+        "config file switches it off.")
+    pdf.para(
         "Start it any time; on the grid is fine. At a track where you raced "
         "before in that class the plan is there at once; in Le Mans Ultimate "
         "many tracks also have a built-in burn. It says BURN FROM EARLIER RACES "
