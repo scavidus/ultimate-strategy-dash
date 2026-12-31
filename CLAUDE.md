@@ -88,7 +88,7 @@ usd/windowless.py        no terminal under pythonw: prints go to app.log, a cras
 usd/sources/             rest.py (LMU REST API, primary), sharedmem.py (rF2 plugin, fallback), sim.py,
                          r3e.py + r3elayout.py (RaceRoom's "$R3E" shared memory, after LMU's)
 usd/config.py            settings (%APPDATA%\usd\config.json)
-tests/                   1235 tests. UI tests need a display and skip without one.
+tests/                   1236 tests. UI tests need a display and skip without one.
 ```
 
 ## Rules that must survive future changes
@@ -810,6 +810,8 @@ flip is left for a leader whose fuel is not known.
   so `RaceEnd.i_am_leader` is about the flag, `Estimate.i_am_leader` about
   now. Lap scatter is SHARED by the front cars in the odds: drawn apart, the
   first of several is early every time, the direction that runs you dry.
+- **0% is "not readable", unless the car was at 2% or less just before** (`NEARLY_EMPTY`,
+  31 Dec 2026): then it is dry, keeps its last level and still owes its stop.
 - **A stop under way is frozen at the pit entry** (`_stop_under_way`): stops
   and margin as they were, less the seconds lost since (`spent`). Read live,
   the tank says "a stop owed" and then none with the hose still in.

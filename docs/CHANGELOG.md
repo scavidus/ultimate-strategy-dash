@@ -10,6 +10,12 @@ Versions before 3.0.0 were numbered afterwards, from the commit history
 (each is tagged in git, e.g. `v2.4.0`). The app itself reported `1.0.0`
 throughout that time.
 
+## 8.26.3 — 2026-12-31
+
+- Fixed: a leader who ran down to 0% on the way to the pits was taken for one that need not
+  stop again, until the refuelling began. The odds on the number of laps swung by it (at
+  Le Mans for half a minute), and in a close race a lap could have gone missing from the plan.
+
 ## 8.26.2 — 2026-12-30
 
 - Fixed: after changing from an LMP2 to a GT3 with the dash running, the fuel could read 0 L

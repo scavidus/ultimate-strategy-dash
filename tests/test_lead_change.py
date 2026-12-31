@@ -181,6 +181,33 @@ class TestFromTelemetry(unittest.TestCase):
         self.assertEqual((s.leader_stops_estimated, s.leader_stops_basis), (2, "set"))
         self.assertEqual(s.leader_stop_margin_laps, e.leader_stop_margin_laps)
 
+    def test_a_leader_who_runs_dry_still_owes_the_stop(self):
+        # Le Mans, 31 Dec 2026: 0.4%, then 0 to the pits, and no stop was counted.
+        est = Estimator()
+
+        def at(lap, part, level):
+            t = (lap - 1 + part) * 100.0
+            est.update(Snapshot(
+                session_elapsed=t, session_time_remaining=3000.0 - t,
+                virtual_energy=50.0, fuel_ratio=1.0, cars=[CarSnapshot(
+                    slot_id=n, driver=f"D{n}", is_player=n == 9, place_overall=n,
+                    laps_completed=lap, last_lap_time=100.0, time_into_lap=part * 100,
+                    lap_fraction_direct=part, energy_pct=level if n == 1 else 50.0)
+                    for n in (1, 9)]))
+            return est.estimate()
+        for lap in range(1, 6):
+            for part in (0.02, 0.5):
+                before = at(lap, part, 17.0 - 3.0 * (lap + part))
+        self.assertLess(before.leader_energy, 1.0)
+        dry = at(5, 0.9, 0.0)
+        self.assertEqual((dry.leader_stops_basis, dry.leader_stops_estimated),
+                         ("energy", before.leader_stops_estimated))
+        self.assertGreater(dry.leader_stops_estimated, 0)
+        self.assertEqual(dry.leader_energy_per_lap, before.leader_energy_per_lap)
+        self.assertGreater(at(6, 0.1, 80.0).leader_energy, 79.0)
+        # From plenty to nothing is a reading that fails, not a dry tank.
+        self.assertEqual(at(6, 0.2, 0.0).leader_stops_basis, "guess")
+
     def test_time_standing_in_the_box_is_not_distance(self):
         car = CarSnapshot(slot_id=1, time_into_lap=70.0, lap_fraction_direct=0.1)
         self.assertEqual(lap_fraction_of(car, 5000.0, 100.0), 0.7)

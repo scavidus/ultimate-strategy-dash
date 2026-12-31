@@ -30,6 +30,9 @@ MAX_SIGMA = 12.0
 # shown when whoever is P1 AT THE END comes round, which need not be whoever
 # is P1 now, so the front of the field is watched rather than one car.
 LEADER_POOL = 5
+# A car last read at this much energy or less, in %, and then at nothing has
+# run dry; one that read nothing all along cannot be measured.
+NEARLY_EMPTY = 2.0
 # What your class burns counts from this many cars on; not the very thirstiest.
 CLASS_CARS = 3
 CLASS_SHARE = 0.9
@@ -1264,6 +1267,7 @@ class Estimator:
         # Per car, as it was before it turned into the pits: (time, laps
         # round, what it owed).
         self._before_pits: dict[int, tuple] = {}
+        self._last_energy: dict[int, float] = {}      # slot -> last % above nought
         self.last: Optional[Snapshot] = None
         self._ve: Optional[float] = None
         # None until the first frame says which it is; then it stays put, so
@@ -1331,6 +1335,7 @@ class Estimator:
         self.car_energy.clear()
         self.class_energy.clear()
         self._before_pits.clear()
+        self._last_energy.clear()
         for tracker in (self.energy, self.tank, self.fuel):
             tracker.new_session()
         self.sky.new_session()
@@ -1389,8 +1394,16 @@ class Estimator:
             # an LMP2 a veFraction of 0.0 and, for other cars, often no fuel
             # fraction to fall back on - and a leader "on 0.0%" for a whole
             # race is a car nobody can measure, not one about to run dry.
+            # Unless it had next to nothing just before: that car IS dry. The
+            # leader at Le Mans read 0 for the last tenth of a lap to its stop
+            # and was taken for one that need not stop (31 Dec 2026).
+            dry = False
             if car.energy_pct is not None and car.energy_pct <= 0.0:
-                car.energy_pct = None
+                before = self._last_energy.get(car.slot_id, 100.0)
+                dry = before <= NEARLY_EMPTY
+                car.energy_pct = before if dry else None
+            elif car.energy_pct is not None:
+                self._last_energy[car.slot_id] = car.energy_pct
             # Nor is a lap of a second a lap: planned with, it is thousands
             # of stops for that car and a dash that hangs (27 Dec 2026).
             for name in ("last_lap_time", "best_lap_time", "estimated_lap_time"):
@@ -1399,9 +1412,12 @@ class Estimator:
             self._tracker(car.slot_id).update(car, snap.session_elapsed)
             # Only the front of the field: one of them will be shown the
             # flag, and tracking a whole grid buys nothing.
-            if car.energy_pct is not None and 0 < car.place_overall <= LEADER_POOL:
+            # A level that is held, not read, measures no burn.
+            if (car.energy_pct is not None and not dry
+                    and 0 < car.place_overall <= LEADER_POOL):
                 self._burn(car.slot_id).update(car, car.energy_pct, 100.0)
-            if (car.energy_pct is not None and not car.is_player and me is not None
+            if (car.energy_pct is not None and not dry
+                    and not car.is_player and me is not None
                     and car.car_class and car.car_class == me.car_class):
                 self.class_energy.setdefault(
                     car.slot_id, ConsumptionTracker(wet=self.sky.wet)
